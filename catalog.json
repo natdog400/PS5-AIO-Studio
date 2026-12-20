@@ -1,0 +1,417 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "webkit-autoloader",
+      "name": "WebKit Autoloader",
+      "author": "itsPLK",
+      "category": "Jailbreak",
+      "description": "Installs a home screen app that runs the WebKit exploit, Relapse and elfldr, then loads your payloads. Firmware 3.00 to 13.60. Reboot once after the installer runs.",
+      "repo": "itsPLK/ps5-webkit-autoloader",
+      "asset": "^webkit-autoloader-installer_.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "nexhen",
+      "name": "nexHEN",
+      "author": "ItsJokerZz",
+      "category": "HEN",
+      "description": "Homebrew enabler for PS5 and PS4. Adds the nexHEN toolbox, payload loader, FTP server and package installer.",
+      "repo": "ItsJokerZz/nexHEN",
+      "asset": "^nexHEN-PS5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "etahen-13.60",
+      "name": "etaHEN (11.00-13.60)",
+      "author": "GronedWaffel",
+      "category": "HEN",
+      "description": "Community port of etaHEN for firmware 11.00 to 13.60. Use it instead of nexHEN, not together with it.",
+      "repo": "GronedWaffel/etahen-13.60",
+      "asset": "^etaHEN-11\\.00-13\\.60\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "onionhen",
+      "name": "onionHEN",
+      "author": "aydencharles",
+      "category": "HEN",
+      "description": "Lightweight homebrew enabler payload (beta).",
+      "repo": "aydencharles/onionHEN",
+      "asset": "^OnionHEN\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "prospero-manager",
+      "name": "Prospero Manager",
+      "author": "notmaj0r",
+      "category": "Manager",
+      "description": "Web dashboard for your PS5 on port 7070. Files, saves, PKG installs, payloads, media, thermals and more.",
+      "repo": "notmaj0r/ProsperoMgr",
+      "asset": "^ProsperoMgr\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "payload-manager",
+      "name": "Payload Manager",
+      "author": "itsPLK",
+      "category": "Manager",
+      "description": "Web dashboard to import, manage and auto-load payloads. Adds a Payload Manager icon to the home screen.",
+      "repo": "itsPLK/ps5-payload-manager",
+      "asset": "^pldmgr_.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "payload-manager-x",
+      "name": "Payload Manager X",
+      "author": "bsk193",
+      "category": "Manager",
+      "description": "Fork of Payload Manager used by WebKit Autoloader X. Web dashboard on port 8084.",
+      "repo": "bsk193/ps5-payload-manager-x",
+      "asset": "^pldmgrx_.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "bfpilot",
+      "name": "BFpilot",
+      "author": "ItsBlurf",
+      "category": "Manager",
+      "description": "Browser file manager, archive extractor and PKG installer on port 5905. Runs as a payload, so it works without etaHEN.",
+      "repo": "ItsBlurf/BFpilot",
+      "asset": "^bfpilot\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "websrv",
+      "name": "websrv",
+      "author": "ps5-payload-dev",
+      "category": "Server",
+      "description": "Web server for the PS5 on port 8080. Used to serve homebrew web apps.",
+      "repo": "ps5-payload-dev/websrv",
+      "asset": "^websrv-ps5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ftpsrv",
+      "name": "ftpsrv",
+      "author": "ps5-payload-dev",
+      "category": "Server",
+      "description": "FTP server for the PS5 on port 2121. Gives file access over the network.",
+      "repo": "ps5-payload-dev/ftpsrv",
+      "asset": "^ftpsrv-ps5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "elfldr",
+      "name": "elfldr",
+      "author": "ps5-payload-dev",
+      "category": "Server",
+      "description": "ELF payload loader for the PS5 on port 9021. Receives payloads over the network.",
+      "repo": "ps5-payload-dev/elfldr",
+      "asset": "^elfldr-ps5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "shsrv",
+      "name": "shsrv",
+      "author": "ps5-payload-dev",
+      "category": "Tool",
+      "description": "Shell server on port 2323. Runs UNIX-like commands and lets Prospero Studio list and stop payloads.",
+      "repo": "ps5-payload-dev/shsrv",
+      "asset": "^shsrv-ps5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "klogsrv",
+      "name": "klogsrv",
+      "author": "ps5-payload-dev",
+      "category": "Server",
+      "description": "Kernel log server on port 3232. Streams the PS5 kernel log to the Logs page.",
+      "repo": "ps5-payload-dev/klogsrv",
+      "asset": "^klogsrv-ps5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "gdbsrv",
+      "name": "gdbsrv",
+      "author": "ps5-payload-dev",
+      "category": "Tool",
+      "description": "GDB debug server on port 2159. Lets developers debug homebrew with gdb.",
+      "repo": "ps5-payload-dev/gdbsrv",
+      "asset": "^gdbsrv-ps5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "nanodns",
+      "name": "nanoDNS",
+      "author": "drakmor",
+      "category": "Server",
+      "description": "Small DNS server payload. Local host setups use it to point console domains at a PC.",
+      "repo": "drakmor/nanoDNS",
+      "asset": "^nanodns\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "kstuff-ng",
+      "name": "kstuff-ng",
+      "author": "EchoStretch",
+      "category": "Tool",
+      "description": "Kernel patch payload used by many HEN setups to mount and run fake packages.",
+      "repo": "EchoStretch/kstuff-ng",
+      "asset": "^kstuff\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "shadowmountplus",
+      "name": "ShadowMountPlus",
+      "author": "drakmor",
+      "category": "Tool",
+      "description": "Mounts game folders and images (UFS, exFAT, PFS) from the internal drive or USB, so the console lists them as games.",
+      "repo": "drakmor/ShadowMountPlus",
+      "asset": "^shadowmountplus\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-app-dumper",
+      "name": "PS5 App Dumper",
+      "author": "EchoStretch",
+      "category": "Tool",
+      "description": "Dumps a game you own from the PS5 to a USB drive or console storage, with a web page. The Game Dump page starts it, dumps and copies the dump to this PC. Firmware 1.00 to 13.60; needs the ELF loader.",
+      "repo": "EchoStretch/ps5-app-dumper",
+      "asset": "^ps5-app-dumper.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "prosperostore",
+      "name": "ProsperoStore",
+      "author": "darkxex",
+      "category": "Store",
+      "kind": "app",
+      "app_id": "PPSA99000",
+      "description": "Native app store for the PS5 Homebrew Catalog (about 300 apps). Installs and updates homebrew from the console. Needs ShadowMountPlus (in the Store) to show on the home screen.",
+      "repo": "darkxex/ProsperoStore",
+      "asset": "^PPSA99000\\.zip$",
+      "install_dir": "/data/homebrew"
+    },
+    {
+      "id": "recompstore",
+      "name": "RecompStore",
+      "author": "elripalda",
+      "category": "Store",
+      "description": "Store for recompiled game ports, emulators, apps and tools. The installer ELF installs the RecompStore app. Bring your own game discs. Needs kstuff, the ELF loader and ShadowMountPlus.",
+      "repo": "elripalda/RecompStore",
+      "asset": "^RecompStore-Installer\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ghost-launcher",
+      "name": "Ghost Launcher",
+      "author": "theghostonline",
+      "category": "Store",
+      "kind": "app",
+      "app_id": "PPSA99490",
+      "description": "Homebrew store for theghostonline apps and community homebrew. Installs, updates, rolls back and opens apps from the console. Needs ShadowMountPlus 1.7 or newer; tested on 13.60.",
+      "repo": "theghostonline1/Ghost-Launcher",
+      "asset": "^Ghost-Launcher-PPSA99490\\.zip$",
+      "install_dir": "/data/homebrew"
+    },
+    {
+      "id": "jb-store",
+      "name": "JB Store",
+      "author": "Yahballon",
+      "category": "Store",
+      "kind": "app",
+      "app_id": "FAKE00666",
+      "description": "Open-source homebrew store. Reads its app list from the JB_STORE_REPO catalog on GitHub and checks downloads with SHA-256. Homebrew only, no games.",
+      "repo": "Yahballon/JB_STORE",
+      "asset": "^FAKE00666\\.zip$",
+      "install_dir": "/data/homebrew"
+    },
+    {
+      "id": "omega",
+      "name": "Omega",
+      "author": "TheCriicom",
+      "category": "Store",
+      "description": "Replacement home screen with a homebrew store (open-source apps only), music and radio, party chat and a phone remote. The installer ELF installs the Omega app. Needs websrv running and a HEN.",
+      "repo": "TheCriicom/omega-dashboard",
+      "asset": "^omega-installer\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "orbit-store",
+      "name": "Orbit Store",
+      "author": "saawant12",
+      "category": "Store",
+      "kind": "app",
+      "app_id": "PPSA99177",
+      "description": "Download manager and homebrew store app. Installs and updates apps from the console. Needs ShadowMountPlus to show on the home screen and the ELF loader on port 9021.",
+      "repo": "saawant12/orbit-store-ps5",
+      "asset": "^PPSA99177\\.zip$",
+      "install_dir": "/data/homebrew"
+    },
+    {
+      "id": "blackbox",
+      "name": "BlackBox",
+      "author": "D3ATHLY",
+      "category": "Store",
+      "kind": "app",
+      "app_id": "PPSA11453",
+      "description": "Storefront and download manager for PS5 homebrew. Installs from the console. Needs ShadowMountPlus to show on the home screen.",
+      "repo": "D3ATHLY/blackbox",
+      "asset": "^PPSA11453\\.zip$",
+      "install_dir": "/data/homebrew"
+    },
+    {
+      "id": "prosperostore-homebrew-page",
+      "name": "ProsperoStore (homebrew.page)",
+      "author": "blackbearreloaded",
+      "category": "Store",
+      "kind": "app",
+      "app_id": "PPSA99000",
+      "description": "Build of ProsperoStore that uses the homebrew.page catalog. Same title ID as ProsperoStore, so install one of the two. Needs ShadowMountPlus.",
+      "repo": "blackbearreloaded/ProsperoStore",
+      "asset": "^PPSA99000\\.zip$",
+      "install_dir": "/data/homebrew"
+    },
+    {
+      "id": "etahen",
+      "name": "etaHEN (AIO)",
+      "author": "LightningMods",
+      "category": "HEN",
+      "description": "Original all-in-one HEN payload by LightningMods: cheat menu, kstuff control, plugins and homebrew tools. Use it instead of nexHEN, not together with it.",
+      "repo": "etaHEN/etaHEN",
+      "asset": "^etaHEN-.*\\.bin$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "kstuff",
+      "name": "kstuff",
+      "author": "EchoStretch",
+      "category": "Tool",
+      "description": "Kernel patch payload used by many HEN setups to mount and run fake packages.",
+      "repo": "EchoStretch/kstuff",
+      "asset": "^kstuff\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "kstuff-lite",
+      "name": "kstuff-lite",
+      "author": "EchoStretch",
+      "category": "Tool",
+      "description": "Lite kstuff payload for firmware 1.00 to 13.60. ShadowMountPlus 1.7 and newer needs it.",
+      "repo": "EchoStretch/kstuff-lite",
+      "asset": "^kstuff\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-linux-loader",
+      "name": "PS5 Linux Loader",
+      "author": "ps5-linux",
+      "category": "Tool",
+      "description": "Payload that boots Linux on a jailbroken PS5. See the Linux guide on the Guides page for the setup steps.",
+      "repo": "ps5-linux/ps5-linux-loader",
+      "asset": "^ps5-linux-loader\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5upload",
+      "name": "ps5upload",
+      "author": "phantomptr",
+      "category": "Tool",
+      "description": "Fast file transfers from this PC to the PS5 and payload sending. File transfers need the PS5Upload PC app.",
+      "repo": "phantomptr/ps5upload",
+      "asset": "^ps5upload-.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "launcher5",
+      "name": "Launcher5",
+      "author": "cedsaill3",
+      "category": "Manager",
+      "description": "Game and app launcher with a cover flow view on the PS5.",
+      "repo": "cedsaill3/Launcher5",
+      "asset": "^launcher5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "garlic-savemgr",
+      "name": "Garlic SaveMgr",
+      "author": "earthonion",
+      "category": "Tool",
+      "description": "Back up, browse and decrypt game saves with a web page on the console.",
+      "repo": "earthonion/garlic-savemgr",
+      "asset": "^garlic-savemgr\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-pkg-manager",
+      "name": "PS5 Package Manager",
+      "author": "itsPLK",
+      "category": "Tool",
+      "description": "Package manager payload for a jailbroken PS5.",
+      "repo": "itsPLK/ps5-pkg-manager",
+      "asset": "^pkg-manager_.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "payload-manager-ng",
+      "name": "Payload Manager NG",
+      "author": "corgan2222",
+      "category": "Manager",
+      "description": "Fork of Payload Manager with a large built-in payload catalog, an apps tab and self-update. Web dashboard on port 8084.",
+      "repo": "corgan2222/ps5-payload-manager",
+      "asset": "^pldmgr-ng_.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "backpork",
+      "name": "BackPork",
+      "author": "bestpig",
+      "category": "Tool",
+      "description": "Lets you sideload system libraries into PS5 games.",
+      "repo": "bestpig/backpork",
+      "asset": "^ps5-backpork\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "bfplayer",
+      "name": "BFplayer",
+      "author": "ItsBlurf",
+      "category": "Tool",
+      "description": "Media player and media library payload with subtitle support. Standalone version.",
+      "repo": "ItsBlurf/BFplayer",
+      "asset": "^bfplayer-standalone\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "cheatrunner",
+      "name": "CheatRunner",
+      "author": "notmaj0r",
+      "category": "Tool",
+      "description": "Loads and applies game cheats. Send it, then browse and toggle cheats for supported titles on the console.",
+      "repo": "notmaj0r/CheatRunner",
+      "asset": "^CheatRunner\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-dump-forge",
+      "name": "PS5 Dump Forge",
+      "author": "quer3q",
+      "category": "Tool",
+      "description": "Toolkit for working with PS5 game dumps. This is the PS5 payload; the same release also has PC apps.",
+      "repo": "quer3q/ps5-dump-forge",
+      "asset": "^ps5-dump-forge-.*-ps5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "zftpd",
+      "name": "zftpd",
+      "author": "seregonwar",
+      "category": "Server",
+      "description": "Fast FTP server for PS5 and PC with an optional web file explorer. Firmware 1.00 to 14.10.",
+      "repo": "seregonwar/zftpd",
+      "asset": "^zftpd-ps5-v.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    }
+  ]
+}

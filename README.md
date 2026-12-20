@@ -1,0 +1,317 @@
+# Prospero Studio (working name)
+
+A PC-side all-in-one manager for a jailbroken PS5. It is the first step toward an
+"Arisen Studio for PS5": one app to jailbreak the console, browse homebrew, install it,
+send payloads, install PKG files, manage files, and find guides.
+
+Right now it works with PS5 only. Other consoles can be added later.
+
+## What it does today (v0.5)
+
+See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+- **Jailbreak** - the WebKit Autoloader (`itsPLK/ps5-webkit-autoloader` v0.9.0, firmware
+  3.00 to 13.60) built in. If your PS5 is already jailbroken, send the installer ELF to the
+  ELF loader, reboot once, and open the new "WebKit Autoloader" home screen app. If it is not
+  jailbroken yet, download and start the host tool (DNS 53 + HTTPS 443), set the PS5 DNS to
+  this PC, then open Settings > User's Guide on the PS5. The page also builds
+  `/data/ps5_autoloader/autoload.txt` and links to other autoloaders.
+- **Guides** - 55 checked links in 8 categories (Jailbreak, Store, HEN, Tool, Server, Manager,
+  Guide, App): catalogs, stores, Linux, emulators, remote loader, homebrew SDK and more. Search,
+  category chips, Copy link and Open in Store.
+- **Store** - homebrew catalog (in `catalog.json`, 40 items: stores, HENs, payloads, servers
+  and tools). **Add item** on the Store page opens a form that turns any GitHub release into a
+  Store card on this PC, saved in `data/custom_catalog.json`; **Check releases** shows the
+  release files to pick from, and custom cards have Edit and Remove. Every card, built-in or
+  custom, has the same version picker. It reads the latest GitHub
+  release, downloads the right file, checks its SHA-256, and installs it on the PS5 in one
+  click. The page asks GitHub for the newest release file of every item when it opens (**Check
+  latest versions** asks again; answers are cached for 30 minutes) and shows it on each card.
+  Press **Versions** on a card to see all releases, newest first, and install an older one.
+  An older ELF can have a different file name: **Install + Run** runs that version at once, and
+  its file stays next to the newer file in `/data/nexHEN/payloads`.
+  ELF payloads and installer ELFs go to `/data/nexHEN/payloads`; **Install + Run** also
+  sends them to the ELF loader. For ELF files, the old PS5 file is copied to `data/backups/`
+  first. **Native app ZIPs** (kind `app`) are unpacked and copied to `/data/homebrew/<app_id>`
+  over FTP; start them on the PS5 home screen with ShadowMountPlus on. **Install app** updates
+  them in place: files from the new ZIP replace files with the same name, older extra files
+  stay, and no whole-app backup is kept. **Check installed** marks *Installed* when the file is
+  on the PS5; for ELF files it marks *Update* when the size differs. For app ZIPs it only checks
+  for `eboot.bin`, so press **Install app** to update them.
+- **Store apps** - 8 homebrew stores can be installed from the Store: **ProsperoStore** (app
+  ZIP), **ProsperoStore (homebrew.page)** (app ZIP), **Orbit Store** (app ZIP), **BlackBox**
+  (app ZIP), **RecompStore** (installer ELF), **Ghost Launcher** (app ZIP), **JB Store** (app
+  ZIP) and **Omega** (installer ELF, home screen with a homebrew store).
+- **Game Dump** - dumps a game you own from the PS5 with **PS5 App Dumper** (v2.10,
+  `EchoStretch/ps5-app-dumper`, firmware 1.00 to 13.60). Start the payload with one press, pick
+  a title and a destination (USB drive or console storage), then press **Dump**. The page shows
+  progress, speed and the queue. Dumps are grouped by game: **Save to PC** copies the game
+  folder and all of its finished DLC folders to `data/dumps/` on this PC in one click, over FTP
+  in the background, with progress, cancel, resume and a size check at the end. **Copy to PS5**
+  copies a group from the PC back to the console for playing. It also lists dumps found over
+  FTP when the payload is off, and the PC copies with Open, Remove and Copy to PS5.
+- **PKG Installer** - send `.pkg` files from the PC to nexHEN's package installer on port 9090.
+  Drop one or more files, then press **Send to PS5**. You can cancel, pause, resume, retry or
+  remove queue items, switch **Delete .pkg after install**, queue a link or a `.pkg` path
+  already on the PS5, **pick a `.pkg` from the console** with Browse PS5, **check free space**
+  on the PS5, and see **recent installs**.
+- **Payloads** - a local ELF library in `data/payloads`. Add payloads, search them, send
+  them to the console (port 9021), download or delete them.
+- **Processes** - lists running processes over the shell server (shsrv, port 2323) and stops
+  payloads you pick, like Payload Manager does on the console. System processes are protected.
+  **Stop all my payloads** stops your payloads in one press. A console command box runs any
+  shsrv command.
+- **HEN** - reads and writes nexHEN's `config.ini` (service switches) and `payloads.ini`
+  (start order and autoload) over FTP. A change takes effect the next time nexHEN starts.
+- **Logs** - live kernel log from port 3232, with filter, pause, save and clear. Warning and
+  error lines are colored.
+- **Files** - FTP file manager for the console (port 2121): browse, upload, download, rename,
+  delete, make folders, **preview images and text**, **zip a folder** before download, and
+  **bookmark favorite folders**.
+- **Dashboard** - connection check that **refreshes every 15 seconds**, setup checklist, counts,
+  quick actions, and **Run full test** - one press checks every service and the main console
+  files and settings, and shows a Pass / Fail / Warn / Skip report with a Copy button.
+- **Settings** - PS5 IP address, ports (FTP, ELF loader, PKG installer, shell, kernel log), FTP
+  login, **Find my PS5** (scan the local network for the console), and **Reset settings**.
+
+## How the Jailbreak page works
+
+The WebKit Autoloader by itsPLK has two parts: an installer ELF for the PS5, and a host tool
+for the PC that serves the exploit page through the PS5 User's Guide.
+
+- **PS5 already jailbroken**: press **Install + Run on PS5** (or **Send installer to ELF
+  loader**). The installer is downloaded from GitHub, its SHA-256 is checked, and it is sent
+  to the ELF loader (port 9021). Reboot the PS5 once, then open **WebKit Autoloader** on the
+  home screen. It runs the exploit, Relapse and elfldr, then your payloads.
+- **PS5 not jailbroken yet**: press **Host tool (.py)** (Windows can also use `.exe`). Start
+  it with **Start host tool**. It listens on UDP 53 (DNS) and TCP 443 (HTTPS) and uses this
+  PC's LAN IP address. On the PS5: Settings > Network > Settings > Set Up Internet Connection >
+  Set Up Manually > DNS Settings > Primary DNS = this PC's address. Then open **Settings >
+  User's Guide**. The log is shown on the page; **Stop host tool** ends it.
+- **autoload.txt**: the autoload builder reads `/data/ps5_autoloader/autoload.txt` and can save
+  it. One file name per line; files are in `/data/ps5_autoloader/` on the PS5. A line like
+  `!1500` waits 1500 ms after the payload above it. When autoload.txt is missing, the Payload
+  Manager opens instead. A `ps5_autoloader` folder on a USB drive is used before internal
+  storage. Press **Start nexHEN at boot** to put `nexHEN.elf` first with a 5000 ms wait, so
+  nexHEN and its services are on after every boot.
+- Files on this PC: `data/payloads/` holds the installer and payload library,
+  `data/autoloader/` holds the host tool and `host.log`, `data/backups/` holds old PS5 files,
+  `data/history.json` holds the recent installs.
+
+## How the PKG Installer talks to nexHEN
+
+Taken from nexHEN's source (`source/daemon/source/pkg_server.cpp`). Port 9090 is an HTTP server:
+
+- `GET /state` - the installer queue: `{"deleteAfter": bool, "items": [...]}`. Each item has
+  `id`, `label`, `target`, `state`, `sent`, `size`, `pct` and `msg`. States: `uploading`,
+  `waiting`, `paused`, `installing`, `done`, `error`.
+- `POST /upload?name=<file>.pkg` - the body is the package file, with `Content-Length`. nexHEN
+  saves it in its `pkgs` folder on the console (`/data/nexHEN/pkgs/`), adds a queue item and
+  starts the install. It answers with the queue JSON, or HTTP 400 with an error.
+  A request with a different `Origin` header is rejected, so Prospero Studio sends none.
+- `POST /cancel?id=<id>` - cancels a queue item.
+- `POST /clear` - removes finished items from the queue.
+- `POST /pause?id=<id>`, `/resume?id=<id>`, `/retry?id=<id>`, `/remove?id=<id>` - queue actions.
+- `POST /toggle-delete` - switch "delete the .pkg after install". The queue JSON has `deleteAfter`.
+- `POST /add` with a text body - an absolute `.pkg` path on the PS5 or an `http(s)` link.
+  nexHEN queues it without an upload.
+
+The file is streamed from the browser through Prospero Studio to the PS5. No copy is made on
+this PC. If a package with the same name is still in the PS5 queue, the upload is refused until
+it finishes (nexHEN has the same rule).
+
+## How the Processes page talks to shsrv
+
+Taken from ps5-payload-dev/shsrv (`sh.c`). nexHEN includes shsrv as a service (`shsrv = true`
+in `config.ini`); it can also be installed from the Store.
+
+- shsrv listens on TCP port 2323 and speaks a simple telnet shell.
+- The prompt is `<current folder>$ ` (for example `/$ `). One command per line.
+- `ps` prints the process table: PID, state, app id, title id, memory and command.
+- `kill -s 9 <pid>` stops a process. Prospero Studio only shows a Stop button for processes
+  that are not system processes (payload `.elf`/`.bin` names and other non-`Sce` names).
+
+## How the HEN page edits nexHEN
+
+- `/data/nexHEN/config.ini` - the `[services]` switches (elfldr, ftpsrv, klogsrv, websrv,
+  shsrv, gdbsrv, rpcsrv). Only the `true`/`false` value is changed; comments and other lines stay.
+- `/data/nexHEN/payloads.ini` - one payload file name per line in start order.
+  `name.elf?autoload` starts that payload when nexHEN boots.
+- nexHEN reads both files when it starts, so restart nexHEN (or reload HEN) after a change.
+  Do not edit the same file in the nexHEN toolbox at the same time.
+
+## How game dumps work
+
+The Game Dump page drives PS5 App Dumper (`EchoStretch/ps5-app-dumper` v2.10) and copies the
+result to this PC.
+
+- **Start the dumper**: Start App Dumper downloads `ps5-app-dumper_v2.10.elf` from its GitHub
+  release, checks its SHA-256, keeps it in `data/payloads/`, copies it to
+  `/data/nexHEN/payloads` and sends it to the ELF loader (port 9021). The payload then serves
+  its web API on port 8081 (or the next free port up to 8090).
+- **Access code**: other devices need the 6-digit code the payload shows on the PS5 screen.
+  This app first reads the token and code in the payload's `config.ini` over FTP; if it cannot,
+  the page asks for the code. **Show code on TV** shows it again.
+- **Installed titles**: read from the payload (`/api/library`). Press **Dump** on one title, or
+  tick several and dump them as a queue. A title that is not running is started by the queue,
+  which waits 30 seconds (`queue_delay`) for the game to load. A title that is already running
+  is dumped directly. Starting a game for a dump closes the game that is running now; the page
+  asks first. The dump goes to a USB drive or to console storage (`/data`), in
+  `homebrew/ps5-app-dumper/dumps`; console storage always keeps 10 GB free.
+- **What can be dumped**: the dumper copies the game files from the console's mounted package.
+  A game that ShadowMountPlus serves from a dump folder shows MOUNT and cannot be dumped again;
+  close ShadowMountPlus or move that dump away first. DLC with content of its own is dumped
+  with the game, each as its own folder next to the game's.
+  Decryption, FSELF and backport stay at the payload's defaults; use **Open App Dumper
+  page** to change them or to move, rename or delete dumps on the PS5.
+- **Save to PC**: copies all finished dump folders of one game - the game folder and its DLC
+  folders (`<region>-<TITLEID>_00-<LABEL>-ac`) - from the PS5 to `data/dumps/<folder>` over FTP
+  in one background job. The dumper's `<folder>.dump-info.json` file is copied next to each
+  folder. **Cancel copy** stops it. Files already on the PC with the same size are skipped, so
+  press **Save to PC** again after a cancel to continue. Free space is checked before the copy
+  starts, and every file size is checked against the PS5 at the end. A dump that was cut short
+  is not copied. The dump on the PS5 stays where it is.
+- **Copy to PS5**: puts a group from this PC back on the console. The game folder goes to
+  `<drive>/homebrew/<folder>`, where ShadowMountPlus looks for games (one folder per title ID).
+  DLC folders go to `<drive>/homebrew/ps5-app-dumper/dumps/<folder>`, so they stay out of that
+  scan. Choose the drive, then press **Copy to PS5**. If a folder is already on the PS5 (the DLC
+  folder usually still is), the page asks first; **Replace folders that are already on the PS5**
+  skips that question. **Cancel copy** stops an upload, and the copy continues from the files
+  that are already on the PS5. Close the game on the PS5 before a folder is replaced. A copy
+  keeps files on the PS5 that have the same size (also after a cancel), sends the other files,
+  replaces files whose size differs, and removes files in that folder on the PS5 that are not
+  in the copy on this PC. Every size is checked at the end, and the history card shows a
+  **To PS5** entry.
+- **Playing DLC from folders**: a game copied back starts from its folder with ShadowMountPlus.
+  DLC folders are copied with it and are found by the App Dumper again, but a game started from
+  a folder does not load DLC by itself. To play DLC from dumps, the PS5 needs dlc_emu (not set
+  up by this app, not tested yet).
+- **When the payload is off**: the page looks for dumps in the default dump folders over FTP
+  (`/data/homebrew/ps5-app-dumper/dumps`, `/mnt/usb*/homebrew/ps5-app-dumper/dumps`), grouped by
+  game, so a dump can still be copied to the PC. **Copy to PS5** also works over FTP; then the
+  page lists the drives it can see (`/data`, `/mnt/usb*`, `/mnt/ext*`) and free space is not
+  known or checked.
+- **Only your own games**: dump only games you own, for your personal backup. Do not share or
+  sell dumps.
+
+## Requirements
+
+- Windows, macOS or Linux with Python 3.10 or newer. No extra packages are needed.
+  The launcher window uses `tkinter`, which comes with the Windows and macOS Python installers.
+  On Linux, install it with your package manager (for example `sudo apt install python3-tk`).
+  If `tkinter` is missing, start the app without the launcher.
+- A jailbroken PS5 with nexHEN loaded. Keep **ELF Loader** (9021), **FTP Server** (2121) and the
+  package installer (9090) on in nexHEN. For the Processes page, turn on **shsrv** (2323); for
+  the Logs page, turn on **klogsrv** (3232). The HEN page can switch both on.
+
+## Start
+
+Double-click `start.cmd` on Windows, run `./start.sh` on macOS or Linux, or run:
+
+    python app.py
+
+The web interface opens at http://127.0.0.1:8765/.
+Use `python app.py --no-browser` to skip the browser, or `--port 9000` to change the port.
+The server listens on localhost only. All paths are relative to the folder that holds
+`app.py`, so the project runs from any folder on any PC.
+
+### Launcher
+
+Double-click `launcher.cmd` on Windows, run `./launcher.sh` on macOS or Linux, or run
+`python launcher.py` to open the launcher window. It
+has one place to start and stop Prospero Studio on this PC, open the app in the browser, and
+start, stop or close all related processes (the app server and the WebKit Autoloader host
+tool). It also shows the PS5 connection state. **Stop all and close** stops the host tool and
+the app server, then closes the window. The app can still be started from `start.cmd`; the
+launcher finds and stops it too. On the command line: `python launcher.py --status`,
+`--start` and `--stop`. Use `--port 9000` or the `PROSPERO_STUDIO_PORT` environment variable
+when the app runs on another port. The app server log is written to `data/launcher.log`.
+
+## Move to another PC
+
+Clone the GitHub repository or copy the whole `prospero-studio` folder to the other PC, so
+that `app.py` sits in the `prospero-studio` folder. It needs no install and no extra packages.
+Your PS5 address and the other settings are kept in `data/config.json`: enter them again in
+**Settings** on the other PC, or copy that file over. The app makes the `data` folders by
+itself at the first start. `data/` is not in git, so your settings, downloads, dumps and logs
+stay on your own PC and are never uploaded. Set another data folder with the
+`PROSPERO_STUDIO_DATA` environment variable if you need to. Dumps and payloads saved on the old PC stay in its `data` folder;
+copy `data/dumps` or `data/payloads` over too if you need them.
+
+## First steps
+
+1. **Settings**: enter the PS5 IP address, then press **Save and test**. A green card means the
+   service is on.
+2. **Dashboard**: press **Run full test** to check everything in one go.
+3. **Jailbreak**: if the console is not jailbroken yet, start the host tool and follow the
+   steps on the page. If it is, send the installer and reboot once.
+4. **Store**: press **Install + Run** or **Install** on a payload or installer ELF. For a store
+   app (native app ZIP), press **Install app**. For an older version, press **Versions** on the
+   card first.
+5. **PKG Installer**: drop a `.pkg` on the page, then press **Send to PS5**.
+6. **Game Dump**: press **Start App Dumper**, pick a game you own and a destination, press
+   **Dump**, then **Save to PC** when the dump is finished. **Save to PC** takes the DLC folders
+   of the game with it; **Copy to PS5** puts them back.
+
+## Add homebrew to the store or the guides
+
+- Store, in the app: open **Store**, press **Add item**, fill in the name, GitHub repository and
+  description, then press **Check releases** and click the release file to use. The item is
+  saved in `data/custom_catalog.json` on this PC and gets the full card with newest version,
+  SHA-256 check, install buttons and the **Versions** picker. Press **Edit** or **Remove** on a
+  custom card to change it. A custom item also works for a release file with a short name.
+- Store, built-in list: edit `catalog.json`. Each item has `id`, `name`, `author`, `category`, `description`,
+  `repo` (GitHub owner and repository), `asset` (a regular expression that picks the release
+  file, for example `^nexHEN-PS5\.elf$`), and `install_dir` (the folder on the PS5 for the file).
+  For a native PS5 app ZIP, also add `"kind": "app"` and `"app_id"` (the title ID, for example
+  `PPSA99000`), and set `install_dir` to `/data/homebrew`. The Store unpacks the ZIP, checks for
+  `eboot.bin` and `sce_sys`, and copies the app folder to `/data/homebrew/<app_id>`.
+- Guides: edit `resources.json`. Each entry has a title, a category, a link, and an optional
+  `store` id that shows an **Open in Store** button.
+
+## Files
+
+- `app.py` - local web server and API.
+- `launcher.py`, `launcher.cmd` and `launcher.sh` - the launcher window to start and stop all
+  related processes.
+- `start.cmd` and `start.sh` - start the app directly.
+- `LICENSE` - MIT license. `CREDITS.md` - credits for every Store project and Guide link.
+- `.gitignore` - keeps `data/`, caches and local files out of git.
+- `ps5link/` - PS5 connection code: `settings.py`, `console.py` (port check), `ftpclient.py`,
+  `payloads.py` (ELF loader), `pkg.py` (nexHEN package installer), `store.py` (catalog,
+  resources and GitHub releases), `discover.py` (network scan), `shell.py` (shsrv shell and
+  processes), `klog.py` (live kernel log), `nexhen.py` (config.ini and payloads.ini over FTP),
+  `autoloader.py` (WebKit Autoloader, host tool, autoload.txt),   `dumper.py` (PS5 App Dumper
+  client, dump listing, copy to PC and back), `selftest.py` (full PS5 test), `history.py` (recent
+  installs).
+- `CHECKLIST.md` - the master feature checklist (done and to do).
+- `web/` - the user interface (HTML, CSS, JavaScript).
+- `catalog.json` - the homebrew list for the Store.
+- `resources.json` - the links for the Guides page.
+- `data/` - created on the first run: `config.json`, `payloads/` (your library), `apps/`
+  (app ZIPs from the Store), `dumps/` (game dumps copied to this PC), `cache/`, `tmp/`,
+  `backups/`, `autoloader/` (host tool and log), `history.json`, `custom_catalog.json`
+  (custom Store items), `launcher.log`.
+
+## Credits and license
+
+- **License:** MIT. See `LICENSE`. You can use, change and share this project, also in other
+  projects, as long as the copyright notice and license stay with it.
+- **Credits:** `CREDITS.md` lists every developer and project in the Store and Guides, with
+  links to their GitHub repositories or sites. All homebrew stays the property of its own
+  developer and keeps its own license. Prospero Studio only links to and downloads from the
+  developers' official releases. Do not share dumps of games you do not own.
+- **Contributions:** issues and pull requests are welcome. Keep the code portable (no
+  hardcoded paths or personal data) and do not commit your `data/` folder.
+
+## Limits and next steps
+
+- `CHECKLIST.md` lists all remaining work. Big ones: a larger remote Store catalog, save
+  backup (needs a console-side helper), and a one-click Windows `.exe`.
+- The read-only **Run full test** on the Dashboard passed on a real PS5 with nexHEN loaded
+  (all 6 services, FTP, config.ini, payloads.ini, package installer, shell, kernel log and
+  GitHub). Actions that write to the PS5 (installs, dumps, HEN saves) are tested against
+  local fake services, not yet on a real console. Test one small install or dump first.
+  DLC playback from folder dumps needs dlc_emu on the PS5 and is not tested.
+- The Processes page needs shsrv on the PS5. Without it, the page shows a notice and links to
+  the HEN page and the Store.

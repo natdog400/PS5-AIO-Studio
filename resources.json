@@ -1,0 +1,523 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "webkit-autoloader",
+      "name": "PS5 WebKit Autoloader",
+      "category": "Jailbreak",
+      "author": "itsPLK",
+      "description": "Turns the WebKit browser exploit into a home screen app. Firmware 3.00 to 13.60. Runs the exploit and elfldr, then loads your payloads. Works fully offline since v0.9.0.",
+      "how": "Already jailbroken: press Install + Run on the Jailbreak page of this app. Not jailbroken yet: download and start the host tool on the Jailbreak page, then open User's Guide on the PS5.",
+      "url": "https://github.com/itsPLK/ps5-webkit-autoloader",
+      "store": "webkit-autoloader"
+    },
+    {
+      "id": "bundle-guide",
+      "name": "PS5 Bundle Autoloader guide",
+      "category": "Jailbreak",
+      "author": "1nk1",
+      "description": "Step-by-step guide to the WebKit Autoloader: install, update, autoload.txt, apps and tools. Written for firmware 13.60.",
+      "how": "Read it in your browser before you start. It also explains what to do if a step fails.",
+      "url": "https://1nk1.github.io/ps5-bundle-autoloader/docs/02-autoloader.html"
+    },
+    {
+      "id": "y2jb-autoloader",
+      "name": "Y2JB Autoloader",
+      "category": "Jailbreak",
+      "author": "itsPLK",
+      "description": "Autoloader entry through the YouTube app, from the same author as the WebKit Autoloader.",
+      "how": "Follow the README and release notes on GitHub. The release file is large (download0.dat), so use a good network connection.",
+      "url": "https://github.com/itsPLK/ps5-y2jb-autoloader"
+    },
+    {
+      "id": "bdjb-autoloader",
+      "name": "BD-JB Autoloader",
+      "category": "Jailbreak",
+      "author": "itsPLK",
+      "description": "Autoloader entry through a Blu-ray disc (BD-JB). The release is an ISO image to burn.",
+      "how": "Read the README on GitHub first. You need a writable Blu-ray disc and a disc writer.",
+      "url": "https://github.com/itsPLK/ps5-bdjb-autoloader"
+    },
+    {
+      "id": "lua-autoloader",
+      "name": "Lua Autoloader",
+      "category": "Jailbreak",
+      "author": "itsPLK",
+      "description": "Autoloader entry through a Lua game, from the same project family as the WebKit Autoloader.",
+      "how": "Read the README and release notes on GitHub for the files you need.",
+      "url": "https://github.com/itsPLK/ps5-lua-autoloader"
+    },
+    {
+      "id": "unified-autoloader",
+      "name": "PS5 Unified Autoloader",
+      "category": "Jailbreak",
+      "author": "itsPLK",
+      "description": "Shared payload loader used by the autoloaders. It bundles Payload Manager so you can add payloads from a browser.",
+      "how": "It comes with the autoloaders. Get the standalone ELF from GitHub if you want to update it yourself.",
+      "url": "https://github.com/itsPLK/ps5-unified-autoloader"
+    },
+    {
+      "id": "wamphyre-autoloader",
+      "name": "Wamphyre Autoloader",
+      "category": "Jailbreak",
+      "author": "Wamphyre",
+      "description": "WebKit autoloader fork for firmware 7.00 to 13.60 with extra anti-crash checks. With no autoload.txt it starts a built-in payload chain.",
+      "how": "Already jailbroken: send installer.elf from the GitHub release to elfldr. Not jailbroken: run wamphyre-autoloader-host.py from the release on a PC.",
+      "url": "https://github.com/Wamphyre/wamphyre-autoloader"
+    },
+    {
+      "id": "webkit-autoloader-x",
+      "name": "WebKit Autoloader X",
+      "category": "Jailbreak",
+      "author": "bsk193",
+      "description": "Fork of the WebKit Autoloader that starts Payload Manager X on port 8084 at every launch. It installs as a separate 'Jailbreak' app.",
+      "how": "Use its installer ELF from the GitHub release, or the host tool for a console that is not jailbroken yet.",
+      "url": "https://github.com/bsk193/ps5-webkit-autoloader-x"
+    },
+    {
+      "id": "webkit-autoloader-pinky",
+      "name": "PS5 WebKit Autoloader (MikePinku fork)",
+      "category": "Jailbreak",
+      "author": "pinkythegawd",
+      "description": "Fork for firmware 1.00 to 5.50 and 7.00 to 13.60. It offers the umtx2, Poops and Relapse chains.",
+      "how": "Follow the README and release notes on GitHub.",
+      "url": "https://github.com/pinkythegawd/ps5-webkit-autoloader"
+    },
+    {
+      "id": "relapse",
+      "name": "Relapse exploit",
+      "category": "Jailbreak",
+      "author": "ntfargo",
+      "description": "Kernel exploit chain for firmware 7.00 to 13.60. The autoloaders run it for you.",
+      "how": "You do not run it by hand. Install a current autoloader (for example the WebKit Autoloader) to get a tested copy.",
+      "url": "https://github.com/ntfargo/Relapse-Exploit"
+    },
+    {
+      "id": "wobkot",
+      "name": "Wobkot",
+      "category": "Jailbreak",
+      "author": "ufm42",
+      "description": "WebKit userland for PS4 and PS5. It is the base that the WebKit Autoloader and Relapse use.",
+      "how": "It is included in the autoloaders. Get the source code from GitHub.",
+      "url": "https://github.com/ufm42/wobkot"
+    },
+    {
+      "id": "nexhen",
+      "name": "nexHEN",
+      "category": "HEN",
+      "author": "ItsJokerZz",
+      "description": "Homebrew enabler with a toolbox, ftpsrv, elfldr, the package installer, websrv, shsrv and more. Works on PS5 and PS4.",
+      "how": "Install from the Store and send it to the ELF loader. Keep nexHEN loaded to use the FTP, PKG, Processes and HEN pages of this app.",
+      "url": "https://github.com/ItsJokerZz/nexHEN",
+      "store": "nexhen"
+    },
+    {
+      "id": "etahen-1360",
+      "name": "etaHEN (11.00 to 13.60 port)",
+      "category": "HEN",
+      "author": "GronedWaffel",
+      "description": "Community port of etaHEN for firmware 11.00 to 13.60. An alternative to nexHEN for compatible setups.",
+      "how": "Install from the Store, or get the ELF from the GitHub release. Do not run nexHEN and etaHEN together.",
+      "url": "https://github.com/GronedWaffel/etahen-13.60",
+      "store": "etahen-13.60"
+    },
+    {
+      "id": "etahen",
+      "name": "etaHEN (official)",
+      "category": "HEN",
+      "author": "etaHEN",
+      "description": "The original all-in-one HEN payload. Check the release notes for the firmware list before you install it.",
+      "url": "https://github.com/etaHEN/etaHEN",
+      "how": "Get the release for your firmware from GitHub. For a 13.60 console, use the 11.00 to 13.60 port entry instead."
+    },
+    {
+      "id": "onionhen",
+      "name": "onionHEN",
+      "category": "HEN",
+      "author": "aydencharles",
+      "description": "Lightweight homebrew enabler payload (beta).",
+      "how": "Install from the Store or get OnionHEN.elf from the GitHub release.",
+      "url": "https://github.com/aydencharles/onionHEN",
+      "store": "onionhen"
+    },
+    {
+      "id": "kstuff-ng",
+      "name": "kstuff-ng",
+      "category": "HEN",
+      "author": "EchoStretch",
+      "description": "Kernel patch payload used by many HEN setups. It adds fake package support on newer firmware.",
+      "how": "Install from the Store. Load it the way your HEN or autoload.txt expects.",
+      "url": "https://github.com/EchoStretch/kstuff-ng",
+      "store": "kstuff-ng"
+    },
+    {
+      "id": "kstuff-lite",
+      "name": "kstuff-lite",
+      "category": "HEN",
+      "author": "EchoStretch",
+      "description": "Another kstuff build, used inside etaHEN setups. Load only one kstuff payload at a time.",
+      "how": "Get kstuff.elf from the GitHub release. Do not install it over kstuff-ng in the same payload folder.",
+      "url": "https://github.com/EchoStretch/kstuff-lite"
+    },
+    {
+      "id": "shadowmountplus",
+      "name": "ShadowMountPlus",
+      "category": "Tool",
+      "author": "drakmor",
+      "description": "Mounts game folders and images (UFS, exFAT, PFS) from the internal drive or USB, so the console lists them as games.",
+      "how": "Install from the Store or get shadowmountplus.elf from the GitHub release.",
+      "url": "https://github.com/drakmor/ShadowMountPlus",
+      "store": "shadowmountplus"
+    },
+    {
+      "id": "ps5-app-dumper",
+      "name": "PS5 App Dumper",
+      "category": "Tool",
+      "author": "EchoStretch",
+      "description": "Dumps a game you own from the PS5 to a USB drive or console storage (v2.10). Its web page lists titles, starts a game, shows progress and has a queue for up to 64 titles.",
+      "how": "Use the Game Dump page in this app: press Start App Dumper, pick a game and a destination, press Dump, then Save to PC. Dump only games you own. Close ShadowMount while dumping if you want to dump a game it already serves from a folder.",
+      "url": "https://github.com/EchoStretch/ps5-app-dumper",
+      "store": "ps5-app-dumper"
+    },
+    {
+      "id": "ps5upload",
+      "name": "PS5Upload",
+      "category": "App",
+      "author": "phantomptr",
+      "description": "PC, phone and browser app with a PS5 helper: upload, install, browse files, back up, convert and dump. Firmware 1.00 to 14.10.",
+      "how": "Get the app from the GitHub releases and read its PS5 setup steps. On the console card press Send helper; the helper listens on port 9120.",
+      "url": "https://github.com/phantomptr/ps5upload"
+    },
+    {
+      "id": "alembic",
+      "name": "Alembic",
+      "category": "Tool",
+      "author": "fthdgn",
+      "description": "Converts PS5 and PS4 games between dump folders, exFAT, FFPKG and FFPFS images, and dumps a running game. Runs on the PS5 as an app or payload, or on a PC. Work in progress: keep a backup.",
+      "how": "Read the README on GitHub. Start a game, then pick Images and Dump a game. PS4 games cannot be dumped yet.",
+      "url": "https://github.com/fthdgn-gh/Alembic"
+    },
+    {
+      "id": "ps5-backup-center",
+      "name": "PS5 Backup Center",
+      "category": "App",
+      "author": "consolecenterstudio",
+      "description": "PS5 app and web page (port 52370) to copy, move and back up games, apps, saves and DLC between internal storage, USB drives, NAS and another PS5.",
+      "how": "Download the release from GitHub and read its install notes. Pair devices with the 6-digit code. It backs up and transfers games; use the Game Dump page to dump an installed game.",
+      "url": "https://github.com/consolecenterstudio/ps5-backup-center"
+    },
+    {
+      "id": "ftpsrv",
+      "name": "ftpsrv",
+      "category": "Server",
+      "author": "ps5-payload-dev",
+      "description": "FTP server on port 2121. nexHEN includes it, and it also runs on its own.",
+      "how": "Install from the Store. The Files page and the Store need it on.",
+      "url": "https://github.com/ps5-payload-dev/ftpsrv",
+      "store": "ftpsrv"
+    },
+    {
+      "id": "ftpsrv-ng",
+      "name": "ftpsrv NG build",
+      "category": "Server",
+      "author": "drakmor",
+      "description": "Alternative FTP server build used by some newer setups.",
+      "how": "Get ftpsrv-ps5.elf from the GitHub release. Read the release notes for its options.",
+      "url": "https://github.com/drakmor/ftpsrv"
+    },
+    {
+      "id": "websrv",
+      "name": "websrv",
+      "category": "Server",
+      "author": "ps5-payload-dev",
+      "description": "Web server on port 8080 for homebrew web apps.",
+      "how": "Install from the Store or turn it on in the HEN page.",
+      "url": "https://github.com/ps5-payload-dev/websrv",
+      "store": "websrv"
+    },
+    {
+      "id": "elfldr",
+      "name": "elfldr",
+      "category": "Server",
+      "author": "ps5-payload-dev",
+      "description": "ELF payload loader on port 9021. It receives payloads from the Payloads page, the Store and the Jailbreak page.",
+      "how": "Install from the Store or keep it on in nexHEN.",
+      "url": "https://github.com/ps5-payload-dev/elfldr",
+      "store": "elfldr"
+    },
+    {
+      "id": "shsrv",
+      "name": "shsrv",
+      "category": "Server",
+      "author": "ps5-payload-dev",
+      "description": "Telnet-like shell server on port 2323. It powers the Processes page and the console command box.",
+      "how": "Install from the Store or turn it on in the HEN page.",
+      "url": "https://github.com/ps5-payload-dev/shsrv",
+      "store": "shsrv"
+    },
+    {
+      "id": "klogsrv",
+      "name": "klogsrv",
+      "category": "Server",
+      "author": "ps5-payload-dev",
+      "description": "Kernel log server on port 3232. It powers the Logs page.",
+      "how": "Install from the Store or turn it on in the HEN page.",
+      "url": "https://github.com/ps5-payload-dev/klogsrv",
+      "store": "klogsrv"
+    },
+    {
+      "id": "gdbsrv",
+      "name": "gdbsrv",
+      "category": "Server",
+      "author": "ps5-payload-dev",
+      "description": "GDB debug server on port 2159 for homebrew developers.",
+      "how": "Install from the Store or turn it on in the HEN page.",
+      "url": "https://github.com/ps5-payload-dev/gdbsrv",
+      "store": "gdbsrv"
+    },
+    {
+      "id": "nanodns",
+      "name": "nanoDNS",
+      "category": "Server",
+      "author": "drakmor",
+      "description": "Small DNS server payload. Local host setups use it to point console domains at a PC.",
+      "how": "Install from the Store or get nanodns.elf from the GitHub release.",
+      "url": "https://github.com/drakmor/nanoDNS",
+      "store": "nanodns"
+    },
+    {
+      "id": "prospero-manager",
+      "name": "Prospero Manager",
+      "category": "Manager",
+      "author": "notmaj0r",
+      "description": "Web dashboard on port 7070: files, saves, PKG installs, payloads, media, thermals and more.",
+      "how": "Install from the Store and open http://PS5-IP:7070/ in a browser.",
+      "url": "https://github.com/notmaj0r/ProsperoMgr",
+      "store": "prospero-manager"
+    },
+    {
+      "id": "payload-manager",
+      "name": "Payload Manager",
+      "category": "Manager",
+      "author": "itsPLK",
+      "description": "Web dashboard to import, manage and auto-load payloads. It adds a Payload Manager icon to the PS5 home screen.",
+      "how": "Install from the Store, or let the WebKit Autoloader start it when there is no autoload.txt.",
+      "url": "https://github.com/itsPLK/ps5-payload-manager",
+      "store": "payload-manager"
+    },
+    {
+      "id": "payload-manager-x",
+      "name": "Payload Manager X",
+      "category": "Manager",
+      "author": "bsk193",
+      "description": "Fork of Payload Manager used by WebKit Autoloader X. Web dashboard on port 8084.",
+      "how": "Install from the Store or get pldmgrx from the GitHub release.",
+      "url": "https://github.com/bsk193/ps5-payload-manager-x",
+      "store": "payload-manager-x"
+    },
+    {
+      "id": "bfpilot",
+      "name": "BFpilot",
+      "category": "Manager",
+      "author": "ItsBlurf",
+      "description": "Payload with a browser file manager, archive extractor and PKG installer on port 5905. It runs without etaHEN.",
+      "how": "Install from the Store, then open http://PS5-IP:5905/ in a browser.",
+      "url": "https://github.com/ItsBlurf/BFpilot",
+      "store": "bfpilot"
+    },
+    {
+      "id": "itemzflow",
+      "name": "Itemzflow",
+      "category": "Manager",
+      "author": "LightningMods",
+      "description": "Home screen launcher and file manager from the PS4 and PS5 homebrew scene.",
+      "how": "Check the GitHub release files for a PS5 build that matches your firmware.",
+      "url": "https://github.com/LightningMods/Itemzflow"
+    },
+    {
+      "id": "prosperostore",
+      "name": "ProsperoStore",
+      "category": "Store",
+      "author": "darkxex",
+      "description": "Native app store for the PS5 Homebrew Catalog (about 300 apps). Browse, install, update and remove homebrew from the console. Every download is checked against the signed catalog.",
+      "how": "Press Open in Store and use Install app. ShadowMountPlus must be on to show it on the PS5 home screen. You can also browse the same catalog at prosperostore.net in any browser.",
+      "url": "https://github.com/darkxex/ProsperoStore",
+      "store": "prosperostore"
+    },
+    {
+      "id": "recompstore",
+      "name": "RecompStore",
+      "category": "Store",
+      "author": "elripalda",
+      "description": "Store for native PS5 ports of recompiled games, emulators, apps and tools. Games use your own disc images; no game files are included.",
+      "how": "Press Open in Store and use Install + Run. The installer ELF puts RecompStore on the PS5. Needs kstuff, the ELF loader and ShadowMountPlus 1.7 Beta 5 or newer.",
+      "url": "https://github.com/elripalda/RecompStore",
+      "store": "recompstore"
+    },
+    {
+      "id": "ghost-launcher",
+      "name": "Ghost Launcher",
+      "category": "Store",
+      "author": "theghostonline",
+      "description": "Homebrew store for theghostonline apps and community homebrew. Installs, updates, rolls back and opens apps from the console. Every download is checked against a signed catalog.",
+      "how": "Press Open in Store and use Install app. ShadowMountPlus 1.7 or newer puts Ghost Launcher on the PS5 home screen. Tested on firmware 13.60. Needs Payload Manager for apps that come with a payload.",
+      "url": "https://github.com/theghostonline1/Ghost-Launcher",
+      "store": "ghost-launcher"
+    },
+    {
+      "id": "jb-store",
+      "name": "JB Store",
+      "category": "Store",
+      "author": "Yahballon",
+      "description": "Open-source homebrew store. Reads its app list from the JB_STORE_REPO catalog on GitHub and checks downloads with SHA-256. Homebrew only, no games.",
+      "how": "Press Open in Store and use Install app. ShadowMountPlus puts JB Store on the PS5 home screen. It needs an internet connection to read the catalog and download apps.",
+      "url": "https://github.com/Yahballon/JB_STORE",
+      "store": "jb-store"
+    },
+    {
+      "id": "omega",
+      "name": "Omega",
+      "category": "Store",
+      "author": "TheCriicom",
+      "description": "Replacement home screen with a homebrew store (open-source apps only), music and radio, party chat and a phone remote. It does not list or download commercial games.",
+      "how": "Press Open in Store and use Install + Run. The installer ELF installs Omega. Needs websrv running and a HEN such as OnionHEN or etaHEN. You can also install it from play.omegasuite.it/installa in the PS5 browser.",
+      "url": "https://github.com/TheCriicom/omega-dashboard",
+      "store": "omega"
+    },
+    {
+      "id": "ps5-homebrew-catalog",
+      "name": "PS5 Homebrew Catalog",
+      "category": "Guide",
+      "author": "darkxex and contributors",
+      "description": "Community list of native PS5 homebrew apps (about 300 at the end of 2026). Each entry points to the developer's own GitHub release.",
+      "how": "Browse the list on GitHub, or use the store front at prosperostore.net.",
+      "url": "https://github.com/darkxex/ps5-homebrew-catalog"
+    },
+    {
+      "id": "prosperostore-site",
+      "name": "ProsperoStore.net",
+      "category": "Guide",
+      "author": "darkxex, BlackBearReloaded",
+      "description": "Web store front for native PS5 homebrew apps. Downloads come from each developer's GitHub release.",
+      "how": "Open the site in any browser. Pick an app, then download its release file or copy its link.",
+      "url": "https://prosperostore.net/"
+    },
+    {
+      "id": "prosperocraft",
+      "name": "ProsperoCraft",
+      "category": "App",
+      "author": "mateo-cogeanu",
+      "description": "Native Minecraft Java Edition for PS5 with Fabric and Modrinth mods. You need an account that owns Minecraft Java Edition.",
+      "how": "Follow the install steps and download links in the GitHub README and releases.",
+      "url": "https://github.com/mateo-cogeanu/ProsperoCraft"
+    },
+    {
+      "id": "psbox",
+      "name": "PSBox Cloud Gaming",
+      "category": "App",
+      "author": "RafaelNGP",
+      "description": "Xbox Cloud Gaming app for a jailbroken PS5, with achievements synced to trophies.",
+      "how": "Get the package from the GitHub releases and follow the README setup steps.",
+      "url": "https://github.com/RafaelNGP/psbox-cloud-gaming"
+    },
+    {
+      "id": "pswloader",
+      "name": "PSWloader",
+      "category": "App",
+      "author": "mr-Native",
+      "description": "Experimental payload that boots Windows 11 on a jailbroken PS5. It needs the official Windows ISO and a Pro, Enterprise or Education licence. Tested on a PS5 Fat with 13.60.",
+      "how": "Read the README first. Get PSWloader.elf and the setup files from the GitHub releases.",
+      "url": "https://github.com/mr-Native/PSWloader"
+    },
+    {
+      "id": "ps5-linux-loader",
+      "name": "PS5 Linux Loader",
+      "category": "App",
+      "author": "EchoStretch",
+      "description": "Experimental payload that boots a custom Linux bootloader on a compatible PS5.",
+      "how": "Read the README carefully before you try it. It is for testing and development.",
+      "url": "https://github.com/EchoStretch/ps5-linux-loader"
+    },
+    {
+      "id": "brewology",
+      "name": "Brewology PS5 Store",
+      "category": "Guide",
+      "author": "Brewology",
+      "description": "Large directory of PS5 homebrew: apps, tools, payloads, emulators and guides. Each page links to the developer's download.",
+      "how": "Open the site and pick a category. Copy app folders to /data/homebrew, or install a .pkg from a link with the Install target box on the PKG Installer page.",
+      "url": "https://store.brewology.com/ps5/"
+    },
+    {
+      "id": "brewology-emulators",
+      "name": "PS5 emulators list",
+      "category": "Guide",
+      "author": "Brewology",
+      "description": "Emulators published for the PS5 homebrew scene, with install notes on each page.",
+      "how": "Open the list and pick an emulator. Read its page for the files you need.",
+      "url": "https://store.brewology.com/ps5/emulators/"
+    },
+    {
+      "id": "brewology-payloads",
+      "name": "PS5 payloads list",
+      "category": "Guide",
+      "author": "Brewology",
+      "description": "Payload index (69 payloads) with versions, dates and links.",
+      "how": "Open the list, pick a payload and download it. Add the ELF to the Payloads page of this app.",
+      "url": "https://store.brewology.com/ps5/payloads/"
+    },
+    {
+      "id": "brewology-tools",
+      "name": "PS5 tools list",
+      "category": "Guide",
+      "author": "Brewology",
+      "description": "Tools index (122 tools): cleanup, file upload, controller bridges, language tools and more.",
+      "how": "Open the list and read the install notes on each tool page.",
+      "url": "https://store.brewology.com/ps5/tools/"
+    },
+    {
+      "id": "scenegaming-tools",
+      "name": "scenegaming PS5 tools tracker",
+      "category": "Guide",
+      "author": "scenegaming",
+      "description": "Release tracker for PS5 autoloaders, payloads and homebrew, with firmware support notes.",
+      "how": "Open the page to see what is new and which firmware each tool supports.",
+      "url": "https://scenegaming.com/en/tools?platform=ps5"
+    },
+    {
+      "id": "fw1360-repos",
+      "name": "PS5 jailbreak repos for firmware 13.60",
+      "category": "Guide",
+      "author": "1nk1",
+      "description": "Tracked list of the components a 13.60 console uses (HEN, kstuff, autoloader, Payload Manager) and their versions.",
+      "how": "Open the list to compare the versions on your console with the newest ones on GitHub.",
+      "url": "https://gist.github.com/1nk1/86524828080b86acb10ae363276e2858"
+    },
+    {
+      "id": "ps5-payload-sdk",
+      "name": "PS5 Payload SDK",
+      "category": "Guide",
+      "author": "ps5-payload-dev",
+      "description": "Toolchain to build your own PS5 payloads and homebrew.",
+      "how": "Follow the README on GitHub to set up the SDK on your PC.",
+      "url": "https://github.com/ps5-payload-dev/sdk"
+    },
+    {
+      "id": "webkit-remote-loader",
+      "name": "WebKit Remote Loader",
+      "category": "Guide",
+      "author": "itsPLK",
+      "description": "Developer tool that sends and runs JavaScript payloads on port 9027. The WebKit Autoloader is based on it.",
+      "how": "Read the README on GitHub. It is for payload developers.",
+      "url": "https://github.com/itsPLK/ps5-webkit-remote-loader"
+    },
+    {
+      "id": "reddit-ps5homebrew",
+      "name": "r/ps5homebrew",
+      "category": "Guide",
+      "author": "Reddit community",
+      "description": "Community news, release posts and help for PS5 homebrew.",
+      "how": "Open the subreddit in a browser. Read the pinned guides before you ask a question.",
+      "url": "https://www.reddit.com/r/ps5homebrew/"
+    }
+  ]
+}

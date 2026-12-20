@@ -1,0 +1,25 @@
+# Local data (PS5 address, custom Store items, logs, downloaded files, dumps, caches)
+/data/
+
+# Freebuff Desktop project files (not part of the project)
+/.freebuff/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Local logs and builds
+*.log
+dist/
+build/
+*.spec

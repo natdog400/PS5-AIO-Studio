@@ -1,0 +1,801 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prospero Studio - PS5 homebrew manager</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true">
+  <span class="orb orb-a"></span>
+  <span class="orb orb-b"></span>
+  <span class="orb orb-c"></span>
+  <span class="grid-overlay"></span>
+</div>
+
+<svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></symbol>
+  <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 7h16l-1.2 12.1a2 2 0 0 1-2 1.9H7.2a2 2 0 0 1-2-1.9L4 7Z"/><path d="M8.5 10V6.5a3.5 3.5 0 0 1 7 0V10"/></symbol>
+  <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6"/><path d="M12 3.5v5.9"/><path d="m18.8 15.8-5-2.6"/></symbol>
+  <symbol id="i-pkg" viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5"/><path d="M12 12v9"/><path d="m8 5.2 8 4.5"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2Z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-10Z"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h9"/><path d="M17 6h3"/><circle cx="15" cy="6" r="2"/><path d="M4 12h3"/><path d="M11 12h9"/><circle cx="9" cy="12" r="2"/><path d="M4 18h9"/><path d="M17 18h3"/><circle cx="15" cy="18" r="2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 20v-4h-4"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v2.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V16"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M4 17v1.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V17"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="m6 7 .8 12.1A2 2 0 0 0 8.8 21h6.4a2 2 0 0 0 2-1.9L18 7"/><path d="M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="m13.5 6.5 3 3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 3 19.5h18L12 4Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17" r=".6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5-12-7.5Z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-7.5L21 11"/><path d="M5.5 9.5V19a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V9.5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10.5 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5"/><path d="M13.5 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Z"/><path d="M14 3v4h4"/></symbol>
+  <symbol id="i-console" viewBox="0 0 24 24"><path d="M7 7h10a4 4 0 0 1 4 4v3a3 3 0 0 1-5.3 1.9L15 15H9l-.7.9A3 3 0 0 1 3 14v-3a4 4 0 0 1 4-4Z"/><path d="M8 10.5v3M6.5 12h3"/><circle cx="16" cy="11" r=".7"/><circle cx="18" cy="13" r=".7"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9.5a13.5 13.5 0 0 1 18 0"/><path d="M6.5 13a8.5 8.5 0 0 1 11 0"/><path d="M10 16.5a3.5 3.5 0 0 1 4 0"/><circle cx="12" cy="19.5" r=".6"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5.5c0 4.3 2.9 8 7 9.5 4.1-1.5 7-5.2 7-9.5V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5.5v13M15 5.5v13"/></symbol>
+  <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8 10.5V8a4 4 0 0 1 7.6-1.7"/><path d="M12 14.5v2.5"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4.5 5.5A2.5 2.5 0 0 1 7 3h12.5v15H7a2.5 2.5 0 0 0-2.5 2.5v-15Z"/><path d="M4.5 20.5A2.5 2.5 0 0 1 7 18h12.5v3H7a2.5 2.5 0 0 1-2.5-2.5Z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9"/><path d="M10 13h4"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark"><span>PS</span></div>
+      <div class="brand-text">
+        <div class="brand-name">Prospero Studio</div>
+        <div class="brand-sub">PS5 homebrew manager</div>
+      </div>
+    </div>
+    <nav class="nav" aria-label="Main">
+      <button class="nav-item active" data-page="dashboard"><svg class="icon"><use href="#i-dashboard"/></svg><span>Dashboard</span></button>
+      <button class="nav-item" data-page="jailbreak"><svg class="icon"><use href="#i-unlock"/></svg><span>Jailbreak</span></button>
+      <button class="nav-item" data-page="store"><svg class="icon"><use href="#i-store"/></svg><span>Store</span></button>
+      <button class="nav-item" data-page="games"><svg class="icon"><use href="#i-disc"/></svg><span>Game Dump</span><span id="nav-games-badge" class="nav-badge" hidden></span></button>
+      <button class="nav-item" data-page="installer"><svg class="icon"><use href="#i-pkg"/></svg><span>PKG Installer</span><span id="nav-installer-badge" class="nav-badge" hidden></span></button>
+      <button class="nav-item" data-page="payloads"><svg class="icon"><use href="#i-bolt"/></svg><span>Payloads</span></button>
+      <button class="nav-item" data-page="processes"><svg class="icon"><use href="#i-cpu"/></svg><span>Processes</span></button>
+      <button class="nav-item" data-page="hen"><svg class="icon"><use href="#i-shield"/></svg><span>HEN</span></button>
+      <button class="nav-item" data-page="logs"><svg class="icon"><use href="#i-pulse"/></svg><span>Logs</span></button>
+      <button class="nav-item" data-page="files"><svg class="icon"><use href="#i-folder"/></svg><span>Files</span></button>
+      <button class="nav-item" data-page="guides"><svg class="icon"><use href="#i-book"/></svg><span>Guides</span></button>
+      <button class="nav-item" data-page="settings"><svg class="icon"><use href="#i-settings"/></svg><span>Settings</span></button>
+    </nav>
+    <div id="side-console" class="side-console">
+      <div class="side-console-top">
+        <span class="side-label">Console</span>
+        <span id="side-state" class="side-pill off">Not set</span>
+      </div>
+      <div id="side-host" class="side-host">Not set</div>
+      <div id="side-dots" class="side-dots"></div>
+    </div>
+    <div class="side-foot">v0.4 &middot; PS5 only</div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h1 id="page-title">Dashboard</h1>
+        <p id="page-sub">Your PS5 at a glance.</p>
+      </div>
+      <div class="topbar-actions">
+        <span id="top-status" class="status-pill off"><span class="dot"></span><span id="top-status-text">No console set</span></span>
+        <button id="refresh-btn" class="btn btn-soft btn-icon" title="Refresh"><svg class="icon"><use href="#i-refresh"/></svg></button>
+      </div>
+    </header>
+
+    <!-- Dashboard -->
+    <section id="page-dashboard" class="page active">
+      <div class="dash-grid">
+        <div class="card conn-card pop" style="--d:0ms">
+          <div class="card-head">
+            <div class="head-icon"><svg class="icon"><use href="#i-console"/></svg></div>
+            <div class="head-text">
+              <h2>PS5 connection</h2>
+              <p class="muted small">Live check of the services on your console.</p>
+            </div>
+            <span id="dash-host" class="pill">Not set</span>
+          </div>
+          <div id="dash-services" class="svc-grid"></div>
+          <div class="card-foot">
+            <button class="btn btn-soft btn-sm" data-goto="settings"><svg class="icon"><use href="#i-settings"/></svg><span>Change address</span></button>
+          </div>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat-tile pop" style="--d:60ms">
+            <div class="stat-icon tint-blue"><svg class="icon"><use href="#i-bolt"/></svg></div>
+            <div class="stat-num" id="stat-payloads">0</div>
+            <div class="stat-label">Payloads in library</div>
+          </div>
+          <div class="stat-tile pop" style="--d:120ms">
+            <div class="stat-icon tint-violet"><svg class="icon"><use href="#i-store"/></svg></div>
+            <div class="stat-num" id="stat-store">0</div>
+            <div class="stat-label">Homebrew in store</div>
+          </div>
+          <div class="stat-tile pop" style="--d:180ms">
+            <div class="stat-icon tint-cyan"><svg class="icon"><use href="#i-pkg"/></svg></div>
+            <div class="stat-num" id="stat-queue">0</div>
+            <div class="stat-label">Installs in queue</div>
+          </div>
+          <div class="stat-tile pop" style="--d:240ms">
+            <div class="stat-icon tint-green"><svg class="icon"><use href="#i-wifi"/></svg></div>
+            <div class="stat-num stat-word" id="stat-console">Not set</div>
+            <div class="stat-label">Console state</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card pop" style="--d:250ms">
+        <div class="card-head">
+          <div class="head-icon tint-green"><svg class="icon"><use href="#i-shield"/></svg></div>
+          <div class="head-text">
+            <h2>Full PS5 test</h2>
+            <p class="muted small">Checks every service, the FTP files, nexHEN settings, the package installer, the shell, the kernel log and GitHub. Run it with the PS5 on.</p>
+          </div>
+          <div class="queue-head-actions">
+            <button id="selftest-copy" class="btn btn-soft btn-sm" type="button" hidden><svg class="icon"><use href="#i-file"/></svg><span>Copy report</span></button>
+            <button id="selftest-run" class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Run full test</span></button>
+          </div>
+        </div>
+        <div id="selftest-summary" class="selftest-summary muted small">No test run yet. Turn the PS5 on, then press Run full test.</div>
+        <div id="selftest-list" class="selftest-list"></div>
+      </div>
+
+      <div class="card pop" style="--d:280ms">
+        <div class="card-head">
+          <div class="head-icon"><svg class="icon"><use href="#i-sparkles"/></svg></div>
+          <div class="head-text">
+            <h2>Quick actions</h2>
+            <p class="muted small">Jump straight into the common jobs.</p>
+          </div>
+        </div>
+        <div class="action-grid">
+          <button class="action-tile" data-goto="store">
+            <span class="action-icon tint-violet"><svg class="icon"><use href="#i-store"/></svg></span>
+            <span class="action-text"><b>Browse the store</b><small>Install PS5 homebrew in one click</small></span>
+            <svg class="icon action-arrow"><use href="#i-arrow"/></svg>
+          </button>
+          <button class="action-tile" data-goto="games">
+            <span class="action-icon tint-cyan"><svg class="icon"><use href="#i-disc"/></svg></span>
+            <span class="action-text"><b>Dump a game</b><small>Dump your own PS5 game, then save it to this PC</small></span>
+            <svg class="icon action-arrow"><use href="#i-arrow"/></svg>
+          </button>
+          <button class="action-tile" data-goto="installer">
+            <span class="action-icon tint-cyan"><svg class="icon"><use href="#i-pkg"/></svg></span>
+            <span class="action-text"><b>Install a .pkg</b><small>Send a package to nexHEN</small></span>
+            <svg class="icon action-arrow"><use href="#i-arrow"/></svg>
+          </button>
+          <button class="action-tile" data-goto="payloads">
+            <span class="action-icon tint-blue"><svg class="icon"><use href="#i-bolt"/></svg></span>
+            <span class="action-text"><b>Send a payload</b><small>Push an ELF to the loader</small></span>
+            <svg class="icon action-arrow"><use href="#i-arrow"/></svg>
+          </button>
+          <button class="action-tile" data-goto="files">
+            <span class="action-icon tint-green"><svg class="icon"><use href="#i-folder"/></svg></span>
+            <span class="action-text"><b>Browse files</b><small>Move files over FTP</small></span>
+            <svg class="icon action-arrow"><use href="#i-arrow"/></svg>
+          </button>
+          <button class="action-tile" data-goto="processes">
+            <span class="action-icon tint-blue"><svg class="icon"><use href="#i-cpu"/></svg></span>
+            <span class="action-text"><b>Stop a payload</b><small>See and stop processes on the PS5</small></span>
+            <svg class="icon action-arrow"><use href="#i-arrow"/></svg>
+          </button>
+          <button class="action-tile" data-goto="logs">
+            <span class="action-icon tint-violet"><svg class="icon"><use href="#i-pulse"/></svg></span>
+            <span class="action-text"><b>Watch the log</b><small>Live kernel log from the console</small></span>
+            <svg class="icon action-arrow"><use href="#i-arrow"/></svg>
+          </button>
+          <button class="action-tile" data-goto="jailbreak">
+            <span class="action-icon tint-cyan"><svg class="icon"><use href="#i-unlock"/></svg></span>
+            <span class="action-text"><b>Jailbreak your PS5</b><small>WebKit Autoloader and autoload.txt</small></span>
+            <svg class="icon action-arrow"><use href="#i-arrow"/></svg>
+          </button>
+          <button class="action-tile" data-goto="guides">
+            <span class="action-icon tint-green"><svg class="icon"><use href="#i-book"/></svg></span>
+            <span class="action-text"><b>Find more homebrew</b><small>Guides and links to get tools</small></span>
+            <svg class="icon action-arrow"><use href="#i-arrow"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="card pop" style="--d:340ms">
+        <div class="card-head">
+          <div class="head-icon"><svg class="icon"><use href="#i-shield"/></svg></div>
+          <div class="head-text">
+            <h2>Setup checklist</h2>
+            <p class="muted small">Steps from your PC to your PS5. The list updates with the live check.</p>
+          </div>
+          <span id="setup-count" class="pill">0 / 7 done</span>
+        </div>
+        <ol id="setup-list" class="steps setup-steps"></ol>
+      </div>
+    </section>
+
+    <!-- Store -->
+    <section id="page-store" class="page">
+      <div class="toolbar pop" style="--d:0ms">
+        <div class="search-box">
+          <svg class="icon"><use href="#i-search"/></svg>
+          <input id="store-search" class="input input-search" type="search" placeholder="Search homebrew, authors, tools...">
+        </div>
+        <button id="store-latest" class="btn btn-soft" type="button" title="Ask GitHub for the newest release file of every item. The answer is cached for 30 minutes."><svg class="icon"><use href="#i-refresh"/></svg><span>Check latest versions</span></button>
+        <button id="store-check" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-shield"/></svg><span>Check installed</span></button>
+        <button id="store-add" class="btn btn-primary" type="button" title="Add your own item from any GitHub repository. It gets the same card and version picker as the built-in items."><svg class="icon"><use href="#i-plus"/></svg><span>Add item</span></button>
+        <div id="store-cats" class="chips"></div>
+        <span id="store-check-info" class="muted small"></span>
+        <span id="store-latest-info" class="muted small"></span>
+      </div>
+      <p class="store-note muted small">Each card shows the newest release on GitHub. Press <b>Versions</b> on a card to install an older release, for example when a newer one does not work on your PS5. Press <b>Add item</b> to add any GitHub project to the Store on this PC.</p>
+      <div id="store-grid" class="store-grid"></div>
+    </section>
+
+    <!-- Game Dump -->
+    <section id="page-games" class="page">
+      <div class="card pop" style="--d:0ms">
+        <div class="card-head">
+          <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-disc"/></svg></div>
+          <div class="head-text">
+            <h2>PS5 App Dumper</h2>
+            <p class="muted small">Dumps a game you own on the PS5 to a USB drive or console storage. This page then saves the dump folders to this PC over FTP, and copies them back to the PS5 for playing.</p>
+          </div>
+          <span id="games-dumper-pill" class="badge b-gray">Checking...</span>
+        </div>
+        <div id="games-dumper-notice" class="notice" hidden></div>
+        <div id="games-dumper-actions" class="card-foot" hidden></div>
+        <div id="games-code-box" class="games-code" hidden>
+          <div>
+            <b>Enter the access code from the PS5</b>
+            <span class="muted small">The App Dumper shows a 6-digit code on the PS5 screen when it starts. It is also in its config.ini. You only need the code once for this session.</span>
+          </div>
+          <div class="games-code-row">
+            <input id="games-code" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="off">
+            <button id="games-unlock-btn" class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-unlock"/></svg><span>Unlock</span></button>
+            <button id="games-show-code" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-eye"/></svg><span>Show code on TV</span></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="games-active" class="card games-active" hidden></div>
+
+      <div class="card pop" style="--d:60ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-console"/></svg></div>
+          <div class="head-text">
+            <h2>Installed titles</h2>
+            <p class="muted small">Pick a game and press Dump. If the game is not running, the App Dumper starts it, waits for it to load, then dumps it. Tick several games to dump them in one queue. The PS5 runs one game at a time. DLC with content of its own is dumped as separate folders next to the game: Save to PC copies them together with the game.</p>
+          </div>
+          <span id="games-title-count" class="pill">0</span>
+        </div>
+        <div id="games-dest"></div>
+        <div id="games-titles" class="games-list"></div>
+      </div>
+
+      <div class="card pop" style="--d:110ms">
+        <div class="card-head">
+          <div class="head-icon tint-blue"><svg class="icon"><use href="#i-folder"/></svg></div>
+          <div class="head-text">
+            <h2>Dumps on the PS5</h2>
+            <p class="muted small" id="games-dumps-sub">Dumps the App Dumper finds on USB drives and console storage, grouped by game. Save to PC copies the game folder and all of its finished DLC folders in one click.</p>
+          </div>
+          <button id="games-rescan" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div id="games-ps5-dumps" class="games-list"></div>
+      </div>
+
+      <div class="card pop" style="--d:160ms">
+        <div class="card-head">
+          <div class="head-icon tint-green"><svg class="icon"><use href="#i-download"/></svg></div>
+          <div class="head-text">
+            <h2>Dumps on this PC</h2>
+            <p class="muted small">Saved in <code id="games-pc-dir">data/dumps</code>. <span id="games-pc-space"></span> Each group is a game with its DLC folders. Copy to PS5 puts them back on the console; Remove deletes the whole group from this PC.</p>
+          </div>
+          <button id="games-open-pc" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-folder"/></svg><span>Open folder</span></button>
+        </div>
+        <div id="games-restore-panel"></div>
+        <div id="games-pc-dumps" class="games-list"></div>
+        <p class="games-legal muted small">Dump only games you own, for your own backup. Do not share or sell dumps. A dump can run from a folder with ShadowMountPlus; keep it for personal use.</p>
+      </div>
+    </section>
+
+    <!-- PKG Installer -->
+    <section id="page-installer" class="page">
+      <div class="card pop" style="--d:0ms">
+        <div class="card-head">
+          <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-pkg"/></svg></div>
+          <div class="head-text">
+            <h2>Send a package from this PC</h2>
+            <p class="muted small">Uses nexHEN's package installer on port 9090. The file goes to the console's pkgs folder and installs from there. A package still in the queue with the same name must finish first.</p>
+          </div>
+        </div>
+        <div id="pkg-notice" class="notice" hidden></div>
+        <div id="pkg-drop" class="dropzone" tabindex="0" role="button" aria-label="Choose a .pkg file">
+          <input id="pkg-input" type="file" accept=".pkg" multiple hidden>
+          <div id="pkg-drop-idle" class="drop-idle">
+            <div class="drop-icon"><svg class="icon"><use href="#i-upload"/></svg></div>
+            <div class="drop-title">Drop <b>.pkg</b> files here or click to choose</div>
+            <div class="drop-sub">Pick one or more packages. Each file is streamed straight to the PS5. No copy is made on this PC.</div>
+          </div>
+          <div id="pkg-drop-file" class="drop-file-wrap" hidden>
+            <div class="pkg-files-head">
+              <div class="file-badge">PKG</div>
+              <div class="file-meta">
+                <div id="pkg-file-name" class="file-name"></div>
+                <div id="pkg-file-size" class="file-sub"></div>
+              </div>
+              <div class="drop-actions">
+                <button id="pkg-send" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-upload"/></svg><span>Send to PS5</span></button>
+                <button id="pkg-change" class="btn btn-soft" type="button">Add another</button>
+              </div>
+            </div>
+            <div id="pkg-file-list" class="pkg-file-list" hidden></div>
+          </div>
+          <div id="pkg-progress" class="drop-progress" hidden>
+            <div class="bar big"><div id="pkg-progress-fill" class="bar-fill"></div></div>
+            <div class="progress-line"><span id="pkg-progress-text">Sending to PS5...</span><span id="pkg-progress-pct" class="progress-pct">0%</span></div>
+          </div>
+        </div>
+        <div class="install-alt">
+          <div class="alt-label"><b>Or install a link or a file already on the PS5</b><span>nexHEN downloads the link itself, or reads a .pkg from the console. Use links you trust.</span></div>
+          <div class="alt-row">
+            <input id="pkg-target" class="input" type="text" placeholder="https://example.com/game.pkg or /data/nexHEN/pkgs/game.pkg" spellcheck="false" autocomplete="off">
+            <button id="pkg-pick" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-folder"/></svg><span>Browse PS5</span></button>
+            <button id="pkg-target-go" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-link"/></svg><span>Install target</span></button>
+          </div>
+          <div id="pkg-pick-list" class="pkg-pick-list" hidden></div>
+          <div class="space-row">
+            <button id="pkg-space-btn" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-server"/></svg><span>Check PS5 free space</span></button>
+            <span class="muted small">Runs <code>df</code> in shsrv. It needs the shell server on.</span>
+          </div>
+          <pre id="pkg-space-out" class="term" hidden></pre>
+        </div>
+      </div>
+
+      <div class="card pop" style="--d:80ms">
+        <div class="card-head">
+          <div class="head-icon"><svg class="icon"><use href="#i-clock"/></svg></div>
+          <div class="head-text">
+            <h2>PS5 installer queue</h2>
+            <p class="muted small"><span id="pkg-live" class="live-dot"></span><span id="pkg-live-text">Live view of nexHEN's queue.</span></p>
+          </div>
+          <div class="queue-head-actions">
+            <button id="pkg-delafter" class="btn btn-soft btn-sm" type="button" disabled title="Ask nexHEN to delete each .pkg from the console after it installs."><svg class="icon"><use href="#i-trash"/></svg><span>Delete .pkg after install: Off</span></button>
+            <button id="pkg-clear" class="btn btn-soft btn-sm" disabled><svg class="icon"><use href="#i-trash"/></svg><span>Clear finished</span></button>
+          </div>
+        </div>
+        <div id="pkg-queue" class="queue"></div>
+      </div>
+
+      <div class="card pop" style="--d:160ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-clock"/></svg></div>
+          <div class="head-text">
+            <h2>Recent installs</h2>
+            <p class="muted small">Store installs, WebKit Autoloader installs and PKG uploads made from this PC.</p>
+          </div>
+          <button id="history-clear" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-trash"/></svg><span>Clear</span></button>
+        </div>
+        <div id="history-list" class="history-list"></div>
+      </div>
+    </section>
+
+    <!-- Payloads -->
+    <section id="page-payloads" class="page">
+      <div class="card pop" style="--d:0ms">
+        <div class="card-head">
+          <div class="head-icon tint-blue"><svg class="icon"><use href="#i-bolt"/></svg></div>
+          <div class="head-text">
+            <h2>Payload library</h2>
+            <p class="muted small">ELF files kept in <code>data/payloads</code> on this PC. <b>Send to PS5</b> pushes the file to the ELF loader (port 9021).</p>
+          </div>
+          <label class="btn btn-primary"><svg class="icon"><use href="#i-plus"/></svg><span>Add payload</span><input id="payload-upload" type="file" multiple accept=".elf,.bin" hidden></label>
+        </div>
+        <div id="payload-drop" class="dropzone dropzone-sm" tabindex="0" role="button" aria-label="Add ELF files to your payload library">
+          <div class="drop-slim"><svg class="icon"><use href="#i-upload"/></svg><span>Drop ELF files here to add them to your library</span></div>
+        </div>
+        <div class="toolbar payload-toolbar">
+          <div class="search-box">
+            <svg class="icon"><use href="#i-search"/></svg>
+            <input id="payload-search" class="input input-search" type="search" placeholder="Search your payloads...">
+          </div>
+          <span id="payload-count" class="muted small"></span>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Name</th><th>Size</th><th>Modified</th><th></th></tr></thead>
+            <tbody id="payload-list"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Processes -->
+    <section id="page-processes" class="page">
+      <div id="proc-notice"></div>
+      <div class="card pop" style="--d:0ms">
+        <div class="card-head">
+          <div class="head-icon tint-blue"><svg class="icon"><use href="#i-cpu"/></svg></div>
+          <div class="head-text">
+            <h2>Running processes</h2>
+            <p class="muted small">Uses the shell server (shsrv, port <span id="proc-port">2323</span>) to list processes and stop payloads, like Payload Manager does on the PS5.</p>
+          </div>
+          <button id="proc-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div class="toolbar proc-toolbar">
+          <div class="search-box">
+            <svg class="icon"><use href="#i-search"/></svg>
+            <input id="proc-search" class="input input-search" type="search" placeholder="Filter by name or PID...">
+          </div>
+          <label class="check"><input id="proc-hide-system" type="checkbox" checked><span>Hide system processes</span></label>
+          <span id="proc-count" class="muted small"></span>
+          <button id="proc-stop-all" class="btn btn-soft btn-sm danger" type="button" disabled><svg class="icon"><use href="#i-stop"/></svg><span>Stop all my payloads</span></button>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>PID</th><th>Name</th><th>State</th><th>Memory</th><th></th></tr></thead>
+            <tbody id="proc-list"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card pop" style="--d:80ms">
+        <div class="card-head">
+          <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-console"/></svg></div>
+          <div class="head-text">
+            <h2>Console command</h2>
+            <p class="muted small">Runs a command in shsrv, like <code>ps</code>, <code>ls /data</code> or <code>df</code>.</p>
+          </div>
+        </div>
+        <form id="shell-form" class="path-bar">
+          <div class="path-input-wrap">
+            <svg class="icon"><use href="#i-console"/></svg>
+            <input id="shell-cmd" class="input" type="text" placeholder="ps" spellcheck="false" autocomplete="off">
+          </div>
+          <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-play"/></svg><span>Run</span></button>
+        </form>
+        <pre id="shell-out" class="term" hidden></pre>
+      </div>
+    </section>
+
+    <!-- HEN -->
+    <section id="page-hen" class="page">
+      <div id="hen-notice"></div>
+      <div class="card pop" style="--d:0ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-shield"/></svg></div>
+          <div class="head-text">
+            <h2>nexHEN services</h2>
+            <p class="muted small">Reads <code>/data/nexHEN/config.ini</code> over FTP. A change takes effect the next time nexHEN starts (reboot or reload nexHEN).</p>
+          </div>
+        </div>
+        <div id="hen-services" class="toggle-grid"></div>
+        <div class="card-foot">
+          <button id="hen-save-services" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-check"/></svg><span>Save services</span></button>
+        </div>
+      </div>
+      <div class="card pop" style="--d:80ms">
+        <div class="card-head">
+          <div class="head-icon tint-blue"><svg class="icon"><use href="#i-bolt"/></svg></div>
+          <div class="head-text">
+            <h2>Payloads at startup</h2>
+            <p class="muted small">Reads <code>/data/nexHEN/payloads.ini</code> and the payloads folder over FTP. Ticked payloads start when nexHEN starts, in this order.</p>
+          </div>
+        </div>
+        <div id="hen-payloads" class="hen-payloads"></div>
+        <div class="card-foot">
+          <button id="hen-save-payloads" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-check"/></svg><span>Save startup list</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Logs -->
+    <section id="page-logs" class="page">
+      <div class="card pop" style="--d:0ms">
+        <div class="card-head">
+          <div class="head-icon tint-green"><svg class="icon"><use href="#i-pulse"/></svg></div>
+          <div class="head-text">
+            <h2>Kernel log</h2>
+            <p class="muted small"><span id="log-live" class="live-dot"></span><span id="log-live-text">Not connected.</span></p>
+          </div>
+          <div class="queue-head-actions">
+            <button id="log-pause" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-pause"/></svg><span>Pause</span></button>
+            <button id="log-save" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-download"/></svg><span>Save</span></button>
+            <button id="log-clear" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-trash"/></svg><span>Clear</span></button>
+          </div>
+        </div>
+        <div class="toolbar">
+          <div class="search-box">
+            <svg class="icon"><use href="#i-search"/></svg>
+            <input id="log-filter" class="input input-search" type="search" placeholder="Filter lines...">
+          </div>
+          <span id="log-count" class="muted small"></span>
+        </div>
+        <div id="log-view" class="term log-view" tabindex="0"></div>
+      </div>
+    </section>
+
+    <!-- Files -->
+    <section id="page-files" class="page">
+      <div class="card pop" style="--d:0ms">
+        <div class="path-bar">
+          <button id="file-up" class="btn btn-soft btn-icon" title="Up one folder"><svg class="icon"><use href="#i-up"/></svg></button>
+          <div class="path-input-wrap">
+            <svg class="icon"><use href="#i-folder"/></svg>
+            <input id="file-path" class="input" type="text" placeholder="/" spellcheck="false" autocomplete="off">
+          </div>
+          <button id="file-go" class="btn btn-primary">Go</button>
+        </div>
+        <div id="file-quick" class="chips"></div>
+        <div id="file-bookmarks" class="chips" hidden></div>
+        <div class="file-toolbar">
+          <label class="btn btn-primary btn-sm"><svg class="icon"><use href="#i-upload"/></svg><span>Upload file</span><input id="file-upload" type="file" multiple hidden></label>
+          <button id="file-newfolder" class="btn btn-soft btn-sm"><svg class="icon"><use href="#i-plus"/></svg><span>New folder</span></button>
+          <button id="file-bookmark" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-plus"/></svg><span>Bookmark folder</span></button>
+          <button id="file-zip" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-archive"/></svg><span>Download .zip</span></button>
+          <span id="file-count" class="muted small"></span>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Name</th><th>Size</th><th>Modified</th><th></th></tr></thead>
+            <tbody id="file-list"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Jailbreak -->
+    <section id="page-jailbreak" class="page">
+      <div class="card pop" style="--d:0ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-unlock"/></svg></div>
+          <div class="head-text">
+            <h2>WebKit Autoloader</h2>
+            <p class="muted small">Adds a home screen app that runs the WebKit exploit, starts elfldr and loads your payloads. Firmware 3.00 to 13.60. Source: <a href="https://github.com/itsPLK/ps5-webkit-autoloader" target="_blank" rel="noopener">itsPLK/ps5-webkit-autoloader</a></p>
+          </div>
+          <span id="jail-tag" class="pill">Checking release...</span>
+        </div>
+        <div id="jail-info" class="jail-info"></div>
+        <div class="jail-split">
+          <div class="jail-box">
+            <h3><span class="badge b-green">PS5 already jailbroken</span></h3>
+            <p class="muted small">Send the installer ELF to the ELF loader. The installer runs on the PS5, opens the browser to cache the autoloader page, adds the <b>WebKit Autoloader</b> app to the home screen, then exits.</p>
+            <div class="card-foot">
+              <button id="jail-install" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Install + Run on PS5</span></button>
+              <button id="jail-library" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-download"/></svg><span>Save installer to library</span></button>
+            </div>
+            <ol class="steps jail-steps">
+              <li><span class="step-num">1</span><div><b>Run the installer</b><span>Press Install + Run (or launch the ELF from Payload Manager on the PS5). Wait until the PS5 returns to the home screen.</span></div></li>
+              <li><span class="step-num">2</span><div><b>Reboot the PS5 once</b><span>Turn the console off and on again, not rest mode.</span></div></li>
+              <li><span class="step-num">3</span><div><b>Launch WebKit Autoloader</b><span>Start the new <b>WebKit Autoloader</b> app on the home screen and do not press anything. The exploit runs, then the loader starts.</span></div></li>
+              <li><span class="step-num">4</span><div><b>Wait for the notifications</b><span>Your payloads start from <code>/data/ps5_autoloader/autoload.txt</code>. With no autoload.txt, Payload Manager starts instead.</span></div></li>
+              <li><span class="step-num">5</span><div><b>Start nexHEN at boot</b><span>The autoloader starts its own elfldr and the payloads in autoload.txt below — not nexHEN. Press <b>Start nexHEN at boot</b> in the list below and save, so nexHEN and its services (FTP, PKG installer, shsrv) are on after every boot. Without autoload.txt the console starts Payload Manager only.</span></div></li>
+            </ol>
+          </div>
+          <div class="jail-box">
+            <h3><span class="badge b-amber">PS5 not jailbroken yet</span></h3>
+            <p class="muted small">Use this PC as the DNS and HTTPS host for the first install. The host tool listens on ports 53 (DNS), 443 (HTTPS) and 80 (HTTP). Allow it through the firewall when Windows asks.</p>
+            <div class="card-foot">
+              <button id="jail-host-py" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-download"/></svg><span>Host tool (.py)</span></button>
+              <button id="jail-host-exe" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-download"/></svg><span>Host tool (.exe)</span></button>
+              <button id="jail-host-start" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Start host tool</span></button>
+              <button id="jail-host-stop" class="btn btn-soft" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg><span>Stop host tool</span></button>
+            </div>
+            <div id="jail-host-status" class="notice soft" style="margin-top:10px"></div>
+            <pre id="jail-host-log" class="term" hidden></pre>
+            <ol class="steps jail-steps">
+              <li><span class="step-num">1</span><div><b>Download and start the host tool</b><span>Press <b>Host tool (.py)</b>, then <b>Start host tool</b>. Keep this PC on the same network as the PS5. The log shows the IP to use: <code id="jail-host-ip">this PC</code>.</span></div></li>
+              <li><span class="step-num">2</span><div><b>Set the PS5 DNS to this PC</b><span>PS5: Settings &rarr; Network &rarr; Settings &rarr; Set Up Internet Connection &rarr; Set Up Manually &rarr; DNS Settings &rarr; Primary DNS: <code id="jail-host-ip2">this PC</code>.</span></div></li>
+              <li><span class="step-num">3</span><div><b>Open User's Guide on the PS5</b><span>PS5: Settings &rarr; User's Guide. The host tool answers instead of Sony and runs the WebKit Autoloader installer.</span></div></li>
+              <li><span class="step-num">4</span><div><b>Reboot once, then launch the app</b><span>After the install, set the DNS back to Automatic, reboot the PS5, and launch <b>WebKit Autoloader</b> from the home screen.</span></div></li>
+              <li><span class="step-num">5</span><div><b>Start nexHEN and your tools at boot</b><span>The autoloader starts its own elfldr and the payloads in autoload.txt below. Press <b>Start nexHEN at boot</b> in the list below and save, so nexHEN and its services come up after every boot. Then come back to Prospero Studio.</span></div></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <div class="card pop" style="--d:60ms">
+        <div class="card-head">
+          <div class="head-icon tint-blue"><svg class="icon"><use href="#i-bolt"/></svg></div>
+          <div class="head-text">
+            <h2>Payloads to load after jailbreak (autoload.txt)</h2>
+            <p class="muted small">The autoloader reads <code>/data/ps5_autoloader/autoload.txt</code> after the exploit and starts elfldr. Files not yet in that folder are copied from <code>/data/nexHEN/payloads</code> or your library. A USB drive with a <code>ps5_autoloader</code> folder takes priority over the internal folder.</p>
+          </div>
+          <span id="auto-state" class="pill">Not loaded</span>
+        </div>
+        <div id="auto-notice"></div>
+        <div class="auto-grid">
+          <div class="auto-col">
+            <b>Add from your library <code>data/payloads</code></b>
+            <div id="auto-lib" class="auto-pick"></div>
+          </div>
+          <div class="auto-col">
+            <b>Add from the PS5 <code>/data/nexHEN/payloads</code></b>
+            <div id="auto-ps5" class="auto-pick"></div>
+          </div>
+        </div>
+        <div class="auto-selected">
+          <b>Load order</b>
+          <div id="auto-list" class="hen-payloads"></div>
+          <p class="muted small">A wait line (<code>!4000</code> = 4 seconds) goes after a payload to give the next one time. For example, <code>nexHEN.elf</code> with a 5000 ms wait gives its services time to start before the next payload. <b>Start nexHEN at boot</b> sets this up in one press.</p>
+        </div>
+        <div class="card-foot">
+          <button id="auto-preset" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-bolt"/></svg><span>Start nexHEN at boot</span></button>
+          <button id="auto-refresh" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh from PS5</span></button>
+          <button id="auto-save" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-check"/></svg><span>Save autoload.txt to PS5</span></button>
+        </div>
+      </div>
+
+      <div class="card pop" style="--d:120ms">
+        <div class="card-head">
+          <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-book"/></svg></div>
+          <div class="head-text">
+            <h2>Other ways to jailbreak</h2>
+            <p class="muted small">The WebKit Autoloader is the most common entry. If it does not fit your console or firmware, these projects use other entry points and chains.</p>
+          </div>
+          <button class="btn btn-soft btn-sm" type="button" data-goto="guides"><svg class="icon"><use href="#i-book"/></svg><span>All guides</span></button>
+        </div>
+        <div id="jail-others" class="mini-grid"></div>
+      </div>
+    </section>
+
+    <!-- Guides -->
+    <section id="page-guides" class="page">
+      <div class="toolbar pop" style="--d:0ms">
+        <div class="search-box">
+          <svg class="icon"><use href="#i-search"/></svg>
+          <input id="guides-search" class="input input-search" type="search" placeholder="Search homebrew, tools, guides...">
+        </div>
+        <div id="guides-cats" class="chips"></div>
+        <span id="guides-count" class="muted small"></span>
+      </div>
+      <div id="guides-grid" class="guides-grid"></div>
+    </section>
+
+    <!-- Settings -->
+    <section id="page-settings" class="page">
+      <div class="settings-grid">
+        <div class="card pop" style="--d:0ms">
+          <div class="card-head">
+            <div class="head-icon tint-blue"><svg class="icon"><use href="#i-console"/></svg></div>
+            <div class="head-text">
+              <h2>PS5 connection</h2>
+              <p class="muted small">Saved in <code>data/config.json</code> on this PC.</p>
+            </div>
+          </div>
+          <form id="settings-form" class="form">
+            <div class="field">
+              <span>PS5 IP address</span>
+              <div class="host-row">
+                <span class="input-icon"><svg class="icon"><use href="#i-wifi"/></svg><input id="set-host" class="input" type="text" placeholder="192.168.1.50" autocomplete="off" spellcheck="false"></span>
+                <button id="find-ps5" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-search"/></svg><span>Find my PS5</span></button>
+              </div>
+              <div id="find-results" class="find-results" hidden></div>
+            </div>
+            <div class="form-row">
+              <label class="field"><span>FTP port</span><input id="set-ftp-port" class="input" type="number" min="1" max="65535"></label>
+              <label class="field"><span>ELF loader port</span><input id="set-elf-port" class="input" type="number" min="1" max="65535"></label>
+            </div>
+            <div class="form-row three">
+              <label class="field"><span>PKG installer port</span><input id="set-pkg-port" class="input" type="number" min="1" max="65535"></label>
+              <label class="field"><span>Shell server port</span><input id="set-sh-port" class="input" type="number" min="1" max="65535"></label>
+              <label class="field"><span>Kernel log port</span><input id="set-klog-port" class="input" type="number" min="1" max="65535"></label>
+            </div>
+            <div class="form-row">
+              <label class="field"><span>FTP user</span><input id="set-ftp-user" class="input" type="text" autocomplete="off" spellcheck="false"></label>
+              <label class="field"><span>FTP password</span><input id="set-ftp-pass" class="input" type="password" autocomplete="off"></label>
+            </div>
+            <div class="form-actions">
+              <button id="save-settings" class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"/></svg><span>Save and test</span></button>
+              <button id="reset-settings" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Reset to defaults</span></button>
+            </div>
+          </form>
+          <div class="hint-list">
+            <b>nexHEN defaults</b>
+            <span>FTP server: port 2121, login anonymous</span>
+            <span>ELF loader: port 9021</span>
+            <span>Package installer: port 9090</span>
+            <span>Shell server (shsrv): port 2323</span>
+            <span>Kernel log (klogsrv): port 3232</span>
+          </div>
+        </div>
+        <div class="card pop" style="--d:80ms">
+          <div class="card-head">
+            <div class="head-icon tint-green"><svg class="icon"><use href="#i-server"/></svg></div>
+            <div class="head-text">
+              <h2>Services on your PS5</h2>
+              <p class="muted small">Checked after each save and refresh.</p>
+            </div>
+          </div>
+          <div id="settings-status"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="store-item-modal" class="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="store-item-title">
+    <div class="modal-head">
+      <b id="store-item-title">Add a store item</b>
+      <button id="store-item-close" class="btn btn-ghost btn-icon btn-sm" type="button" title="Close"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <form id="store-item-form" class="form">
+        <input id="si-edit-id" type="hidden">
+        <div class="form-row">
+          <label class="field"><span>Name</span><input id="si-name" class="input" type="text" maxlength="80" placeholder="For example Payload Manager NG" autocomplete="off" required></label>
+          <label class="field"><span>Author</span><input id="si-author" class="input" type="text" maxlength="80" placeholder="GitHub owner or team" autocomplete="off"></label>
+        </div>
+        <div class="form-row">
+          <label class="field"><span>Category</span>
+            <select id="si-category" class="input">
+              <option value="Tool">Tool</option>
+              <option value="Store">Store</option>
+              <option value="Jailbreak">Jailbreak</option>
+              <option value="HEN">HEN</option>
+              <option value="Manager">Manager</option>
+              <option value="Server">Server</option>
+            </select>
+          </label>
+          <label class="field"><span>Type</span>
+            <select id="si-kind" class="input">
+              <option value="elf">Payload (ELF or BIN)</option>
+              <option value="app">PS5 app (ZIP)</option>
+            </select>
+          </label>
+        </div>
+        <div class="field">
+          <span>GitHub repository</span>
+          <div class="host-row">
+            <input id="si-repo" class="input" type="text" placeholder="owner/repository" autocomplete="off" spellcheck="false" required>
+            <button id="si-probe" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-search"/></svg><span>Check releases</span></button>
+          </div>
+        </div>
+        <div id="si-probe-box" class="si-probe" hidden></div>
+        <div class="form-row">
+          <label class="field"><span>Release file match (regular expression)</span><input id="si-asset" class="input mono" type="text" placeholder="\.elf$" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span>Install folder on the PS5</span><input id="si-install-dir" class="input mono" type="text" placeholder="/data/nexHEN/payloads" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <label class="field" id="si-appid-field" hidden><span>App title ID (optional)</span><input id="si-appid" class="input mono" type="text" placeholder="PPSA99000" autocomplete="off" spellcheck="false"></label>
+        <label class="field"><span>Description</span><textarea id="si-desc" class="input" rows="3" maxlength="600" placeholder="What it does and what it needs on the PS5."></textarea></label>
+        <p class="muted small">Custom items are saved on this PC in <code>data/custom_catalog.json</code>. They use the same downloads, SHA-256 check and version picker as the built-in items.</p>
+        <div class="form-actions">
+          <button id="si-save" class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"/></svg><span>Save item</span></button>
+          <button id="si-cancel" class="btn btn-soft" type="button">Cancel</button>
+          <button id="si-delete" class="btn btn-ghost" type="button" hidden><svg class="icon"><use href="#i-trash"/></svg><span>Remove item</span></button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div id="preview-modal" class="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+    <div class="modal-head">
+      <b id="preview-title">Preview</b>
+      <button id="preview-close" class="btn btn-ghost btn-icon btn-sm" type="button" title="Close"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div id="preview-body" class="modal-body"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/web/app.js"></script>
+</body>
+</html>
