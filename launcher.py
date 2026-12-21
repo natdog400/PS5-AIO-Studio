@@ -350,7 +350,9 @@ def run_gui():
     def paint_button(key):
         b = ui["buttons"][key]
         if b["enabled"]:
-            fill, _hover, fg, border = BUTTONS[b["style"]]
+            fill, hover, fg, border = BUTTONS[b["style"]]
+            if ui.get("hover") == key:
+                fill = hover
         else:
             fill, fg, border = OFF
         canvas.itemconfigure(b["rect"], fill=fill, outline=border)
@@ -358,11 +360,16 @@ def run_gui():
 
     def hover_button(key, on):
         b = ui.get("buttons", {}).get(key)
-        if not b or not b["enabled"] or state["busy"]:
+        if not b:
             return
-        fill, hover, _fg, border = BUTTONS[b["style"]]
-        canvas.itemconfigure(b["rect"], fill=hover if on else fill, outline=border)
-        canvas.configure(cursor="hand2" if on else "")
+        if on:
+            ui["hover"] = key
+        elif ui.get("hover") == key:
+            ui["hover"] = None
+        paint_button(key)
+        hov = ui.get("hover")
+        hb = ui["buttons"].get(hov) if hov else None
+        canvas.configure(cursor="hand2" if (hb and hb["enabled"] and not state["busy"]) else "")
 
     def click_button(key):
         b = ui.get("buttons", {}).get(key)
@@ -436,7 +443,9 @@ def run_gui():
             for key, b in ui["buttons"].items():
                 b["enabled"] = bool(enabled.get(key))
                 paint_button(key)
-            canvas.configure(cursor="")
+            hov = ui.get("hover")
+            hb = ui["buttons"].get(hov) if hov else None
+            canvas.configure(cursor="hand2" if (hb and hb["enabled"] and not busy) else "")
 
     def build_ui():
         w = max(1, canvas.winfo_width())
@@ -445,6 +454,7 @@ def run_gui():
         ui.clear()
         ui["built"] = False
         ui["buttons"] = {}
+        ui["hover"] = None
 
         bg = make_bg(w, h)
         ui["bg"] = canvas.create_image(0, 0, anchor="nw", image=bg)
