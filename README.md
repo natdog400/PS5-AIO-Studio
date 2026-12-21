@@ -6,9 +6,22 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.0)
+## What it does today (v1.1)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+New in v1.1:
+
+- **Restore to PS5 for saves**: every save backup on this PC has a **Restore to PS5** button.
+  It also works after the save was deleted from the console, and sets the console's own
+  permissions (700 for folders, 600 for files). Tested on a real PS5 with PPSA21783.
+- **Fan send check**: **Send fan payload** reads `/data/fan_control.ini` on the PS5 first and
+  does not send the payload when the target or on/off value differs from the Monitor page.
+- **Safe Launch for PS4 titles**: Launch uses App Dumper when it is on. PS4 titles start only
+  through App Dumper, because a PS4 launch through shsrv made the shell server stop answering.
+  shsrv is used only for PS5 (`PPSA`) titles when App Dumper is off. Tested on a real PS5.
+- **Clearer autoload test text**: the full test warn now says that no `autoload.txt` is fine
+  when Payload Manager from WebKit Autoloader is used.
 
 New in v1.0:
 
@@ -323,7 +336,7 @@ result to this PC.
 
 ## Requirements
 
-- **Windows (no Python needed)**: download `Prospero-Studio-v1.0.exe` from the Releases page
+- **Windows (no Python needed)**: download `Prospero-Studio-v1.1.exe` from the Releases page
   on GitHub and double-click it. Windows may show a SmartScreen warning because the file has
   no paid publisher signature: press **More info**, then **Run anyway**. The app keeps its
   `data` folder next to the `.exe` (or in `%LOCALAPPDATA%\Prospero Studio\data` when that
@@ -349,7 +362,7 @@ The server listens on localhost only. All paths are relative to the folder that 
 
 ### Launcher
 
-With the Windows `.exe`, double-click `Prospero-Studio-v1.0.exe`. From source,
+With the Windows `.exe`, double-click `Prospero-Studio-v1.1.exe`. From source,
 double-click `launcher.cmd` on Windows, run `./launcher.sh` on macOS or Linux, or run
 `python launcher.py` to open the launcher window. It
 has one place to start and stop Prospero Studio on this PC, open the app in the browser, and

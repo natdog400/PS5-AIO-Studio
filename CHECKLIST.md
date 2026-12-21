@@ -4,7 +4,14 @@ The full feature list for the best PC-side PS5 toolkit. `[x]` means the feature 
 app now. `[ ]` means it is still to do. Items marked **(v0.3)** or **(v0.4)** were added in
 that round. Every section ends with what still needs a run on a real console.
 
-Status: **v1.0**. v1.0 adds the full Store (384 items: 92 built-in items and 292 native PS5
+Status: **v1.1**. v1.1 adds **Restore to PS5** on PC save backups, the fan send check
+against `/data/fan_control.ini` on the PS5, safe Launch for PS4 titles (App Dumper only;
+shsrv stays for PS5 `PPSA` titles), and clearer autoload test text. Tested on a real PS5:
+save restore with PPSA21783, fan send refused on mismatch and sent on match, PS4 launch
+refused with App Dumper off and both PS4 and PS5 launches through App Dumper, shell `ok`
+after each. The new buttons were not viewed in a browser.
+
+Earlier status: **v1.0**. v1.0 adds the full Store (384 items: 92 built-in items and 292 native PS5
 apps from the PS5 Homebrew Catalog), Store version checks without a GitHub token, and the
 FPKG/FFPKG/exFAT conversion with safe replace (see the Store, Game Dump and v0.9 sections).
 Local checks passed (Python compile, `node --check web/app.js`, Store API tests, release feed
