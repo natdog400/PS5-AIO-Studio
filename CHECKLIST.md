@@ -217,6 +217,7 @@ Everything a jailbroken PS5 user can do, and where the toolkit covers it today.
 
 - [x] **Reset settings to defaults** on the Settings page **(v0.4)**
 - [x] **Launcher window** (`launcher.cmd` / `launcher.py`, plus `launcher.sh`): start and stop the app, open it in the browser, start and stop the WebKit Autoloader host tool (downloads it first when needed), stop all related processes and close, with live PS5 status; also `--status`, `--start`, `--stop` and `--port` on the command line **(v0.5)**
+- [x] **Launcher window restyled** to match the Web UI: dark gradient background, rounded status cards with status pills, colored action buttons with hover effects, and status checks in a background thread so the window stays responsive **(v1.0)**
 - [x] **Portable and open source**: all paths are relative to the project folder, `start.sh` / `launcher.sh` for macOS and Linux, MIT `LICENSE`, `CREDITS.md` for every Store project and Guide link, and `.gitignore` keeps `data/` and caches out of git **(v0.5)**
 - [ ] Carry old settings forward after an update
 - [ ] One-click Windows `.exe` (PyInstaller) with an app icon, so users do not need Python

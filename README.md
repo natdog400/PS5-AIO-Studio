@@ -25,6 +25,10 @@ New in v1.0:
   a safe replace that keeps the old file (PS5 Dump Forge PC tool). Upload, copy, move and
   unpack limits were raised for large games. The Farming Simulator 25 FPKG built this way
   was installed and started on a real PS5.
+- **Modern launcher window**: the Tkinter launcher matches the Web UI, with a dark gradient
+  background, rounded status cards, status pills, colored action buttons with hover effects
+  and a live status that does not freeze the window. It still uses only the Python standard
+  library and keeps the same features and command line options.
 
 New in v0.9 (not yet run on a real PS5 - the console was off during the build):
 
@@ -329,7 +333,8 @@ Double-click `launcher.cmd` on Windows, run `./launcher.sh` on macOS or Linux, o
 `python launcher.py` to open the launcher window. It
 has one place to start and stop Prospero Studio on this PC, open the app in the browser, and
 start, stop or close all related processes (the app server and the WebKit Autoloader host
-tool). It also shows the PS5 connection state. **Stop all and close** stops the host tool and
+tool). It also shows the PS5 connection state. The window matches the Web UI style, with a
+dark gradient background, rounded cards, status pills and hover buttons. **Stop all and close** stops the host tool and
 the app server, then closes the window. The app can still be started from `start.cmd`; the
 launcher finds and stops it too. On the command line: `python launcher.py --status`,
 `--start` and `--stop`. Use `--port 9000` or the `PROSPERO_STUDIO_PORT` environment variable

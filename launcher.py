@@ -9,6 +9,7 @@ Command line:  python launcher.py --status   (print the status)
 import argparse
 import json
 import os
+import queue
 import subprocess
 import sys
 import threading
@@ -187,173 +188,457 @@ def _ps5_line(state):
 def run_gui():
     try:
         import tkinter as tk
+        from tkinter import font as tkfont
     except Exception as exc:  # pragma: no cover - depends on the Python build
         print("Cannot open the launcher window: %s" % exc, file=sys.stderr)
         print("On Linux, install tkinter (for example: sudo apt install python3-tk).")
         print("Or start Prospero Studio without the launcher: python app.py")
         return 1
 
+    P = {
+        "bg": "#060a16", "card": "#101731", "card_line": "#232e58",
+        "text": "#eef1fb", "muted": "#8f9cc0", "dim": "#6d7aa0",
+        "accent": "#6d8bff", "accent_hi": "#8b9dff", "accent2": "#a26bff",
+        "cyan": "#38d3f5", "good": "#3ce0a0", "bad": "#ff7185", "warn": "#ffc56b",
+    }
+    BUTTONS = {
+        # fill, hover fill, text, border
+        "primary": ("#6d8bff", "#8498ff", "#ffffff", "#6d8bff"),
+        "good": ("#1b8a66", "#23a57c", "#ffffff", "#1b8a66"),
+        "soft": ("#171f3d", "#222e59", "#dfe6ff", "#2c3868"),
+        "blue": ("#26346f", "#324590", "#e6ebff", "#3a4b9c"),
+        "danger": ("#3a1926", "#4d2133", "#ffb9c6", "#6b2b3d"),
+    }
+    OFF = ("#0f1631", "#5a668c", "#1b2445")
+    PILLS = {
+        "good": ("#0e2b25", "#23604f", "#3ce0a0"),
+        "bad": ("#30141d", "#6b2a3c", "#ff7185"),
+        "warn": ("#2e2513", "#6a5526", "#ffc56b"),
+        "plain": ("#131b38", "#2a3562", "#8f9cc0"),
+    }
+    MSG_COLORS = {"muted": P["muted"], "good": P["good"], "bad": P["bad"], "warn": P["warn"]}
+
+    def app_version():
+        try:
+            with open(os.path.join(ROOT, "ps5link", "__init__.py"), "r", encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("__version__"):
+                        return line.split("=", 1)[1].strip().strip("\"'")
+        except (OSError, IndexError):
+            pass
+        return ""
+
     app = AppProcess()
     root = tk.Tk()
     root.title("Prospero Studio Launcher")
-    root.geometry("580x590")
-    root.minsize(560, 580)
-    root.configure(bg="#0d1226")
+    root.geometry("660x624")
+    root.minsize(600, 610)
+    root.configure(bg=P["bg"])
+    try:
+        families = set(tkfont.families(root))
+    except Exception:
+        families = set()
 
-    bg = "#0d1226"
-    card = "#161d3a"
-    fg = "#e8ecf8"
-    muted = "#93a0c4"
-    accent = "#6d8bff"
-    good = "#3ce0a0"
-    bad = "#ff7185"
+    def pick(*names):
+        for name in names:
+            if name in families:
+                return name
+        return names[-1]
 
-    def label(text, size=10, color=fg, bold=False):
-        return tk.Label(root, text=text, font=("Segoe UI", size, "bold" if bold else "normal"),
-                        bg=bg, fg=color, anchor="w", justify="left")
+    UI = pick("Segoe UI Variable Display", "Segoe UI", "SF Pro Display", "Helvetica Neue", "Inter", "DejaVu Sans")
+    MONO = pick("Cascadia Mono", "Consolas", "SF Mono", "Menlo", "DejaVu Sans Mono", "Courier New")
 
-    title = label("Prospero Studio", 18, fg, True)
-    title.pack(fill="x", padx=22, pady=(18, 0))
-    label("PS5 homebrew manager for this PC", 10, muted).pack(fill="x", padx=22, pady=(0, 14))
+    canvas = tk.Canvas(root, bg=P["bg"], highlightthickness=0, bd=0)
+    canvas.pack(fill="both", expand=True)
 
-    app_frame = tk.Frame(root, bg=card, highlightthickness=1, highlightbackground="#26305a")
-    app_frame.pack(fill="x", padx=22, pady=(0, 10))
-    app_state = tk.Label(app_frame, text="Checking...", font=("Segoe UI", 10, "bold"),
-                         bg=card, fg=fg, anchor="w")
-    app_state.pack(fill="x", padx=14, pady=(10, 2))
-    app_url = tk.Label(app_frame, text=BASE + "/", font=("Consolas", 9), bg=card, fg=muted, anchor="w")
-    app_url.pack(fill="x", padx=14, pady=(0, 2))
-    ps5_state = tk.Label(app_frame, text="", font=("Segoe UI", 9), bg=card, fg=muted, anchor="w")
-    ps5_state.pack(fill="x", padx=14, pady=(0, 10))
+    state = {"status": None, "busy": False, "polling": False, "msg": "Ready.", "msg_kind": "muted"}
+    ui = {}
+    bg_cache = {}
+    tasks = queue.Queue()
 
-    host_frame = tk.Frame(root, bg=card, highlightthickness=1, highlightbackground="#26305a")
-    host_frame.pack(fill="x", padx=22, pady=(0, 10))
-    host_state = tk.Label(host_frame, text="", font=("Segoe UI", 10), bg=card, fg=fg, anchor="w")
-    host_state.pack(fill="x", padx=14, pady=(10, 2))
-    host_note = tk.Label(host_frame, text="Host tool serves the WebKit Autoloader page to your PS5 (User's Guide).",
-                         font=("Segoe UI", 9), bg=card, fg=muted, anchor="w")
-    host_note.pack(fill="x", padx=14, pady=(0, 10))
+    def rpts(x1, y1, x2, y2, r):
+        r = max(0.0, min(r, (x2 - x1) / 2.0, (y2 - y1) / 2.0))
+        return [
+            x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2,
+            x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1,
+        ]
 
-    buttons = tk.Frame(root, bg=bg)
-    buttons.pack(fill="x", padx=22, pady=(2, 8))
-    buttons.columnconfigure(0, weight=1)
-    buttons.columnconfigure(1, weight=1)
+    def rrect(x1, y1, x2, y2, r, **kw):
+        return canvas.create_polygon(rpts(x1, y1, x2, y2, r), smooth=True, splinesteps=24, **kw)
 
-    def mkbtn(text, row, col, cmd, color=accent, fgcolor="#ffffff"):
-        btn = tk.Button(buttons, text=text, command=cmd, font=("Segoe UI", 10, "bold"),
-                        bg=color, fg=fgcolor, activebackground=color, activeforeground=fgcolor,
-                        relief="flat", bd=0, padx=12, pady=9, cursor="hand2")
-        btn.grid(row=row, column=col, sticky="ew", padx=(0 if col == 0 else 6, 6 if col == 0 else 0), pady=5)
-        return btn
+    def make_bg(w, h):
+        sw, sh = max(2, (w + 3) // 4), max(2, (h + 3) // 4)
+        key = (sw, sh)
+        if key in bg_cache:
+            return bg_cache[key]
+        img = tk.PhotoImage(width=sw, height=sh)
+        top = (6, 10, 22)
+        bot = (10, 17, 40)
+        rows = []
+        for y in range(sh):
+            ty = y / max(1, sh - 1)
+            row = []
+            for x in range(sw):
+                tx = x / max(1, sw - 1)
+                r = top[0] + (bot[0] - top[0]) * ty
+                g = top[1] + (bot[1] - top[1]) * ty
+                b = top[2] + (bot[2] - top[2]) * ty
+                d1 = ((tx - 0.88) ** 2 + (ty - 0.02) ** 2) ** 0.5
+                i1 = max(0.0, 1.0 - d1 / 0.62) ** 2
+                r += 58 * i1
+                g += 74 * i1
+                b += 180 * i1
+                d2 = ((tx - 0.06) ** 2 + (ty - 0.97) ** 2) ** 0.5
+                i2 = max(0.0, 1.0 - d2 / 0.66) ** 2
+                r += 100 * i2
+                g += 48 * i2
+                b += 164 * i2
+                d3 = ((tx - 0.5) ** 2 + (ty - 0.42) ** 2) ** 0.5
+                i3 = max(0.0, 1.0 - d3 / 0.5) ** 2
+                r += 10 * i3
+                g += 36 * i3
+                b += 56 * i3
+                row.append("#%02x%02x%02x" % (
+                    min(255, int(r)), min(255, int(g)), min(255, int(b)),
+                ))
+            rows.append("{" + " ".join(row) + "}")
+        img.put(" ".join(rows))
+        img = img.zoom(4, 4)
+        bg_cache[key] = img
+        return img
 
-    msg = tk.Label(root, text="", font=("Segoe UI", 9), bg=bg, fg=muted, anchor="w")
-    msg.pack(fill="x", padx=22, pady=(2, 10))
-    refresh = {"busy": False}
+    def add_dot(x, y):
+        glow = canvas.create_oval(x - 9, y - 9, x + 9, y + 9, fill=P["card"], outline="")
+        dot = canvas.create_oval(x - 4.5, y - 4.5, x + 4.5, y + 4.5, fill=P["dim"], outline="")
+        return glow, dot
 
-    def set_msg(text, color=muted):
-        msg.configure(text=text, fg=color)
+    def set_dot(info, color, glow_color):
+        canvas.itemconfigure(info[0], fill=glow_color)
+        canvas.itemconfigure(info[1], fill=color)
 
-    def update_state():
-        state = app_status()
-        running = state["running"]
-        app_state.configure(text="Prospero Studio: running" if running else "Prospero Studio: stopped",
-                            fg=good if running else bad)
-        if running:
-            ps5_state.configure(text=_ps5_line(state))
-            host_state.configure(text=_host_line(state.get("host")),
-                                 fg=good if (state.get("host") or {}).get("running") else fg)
-            start_btn.configure(state="disabled")
-            host_start_btn.configure(state="disabled" if (state.get("host") or {}).get("running") else "normal")
-            host_stop_btn.configure(state="normal" if (state.get("host") or {}).get("running") else "disabled")
-            stop_btn.configure(state="normal")
-            open_btn.configure(state="normal")
+    def add_pill(x_right, y):
+        tid = canvas.create_text(x_right - 10, y, text="", anchor="e", fill=P["muted"], font=(UI, 8, "bold"))
+        rid = rrect(0, y - 10, 1, y + 10, 10, fill=P["card"], outline=P["card_line"])
+        canvas.tag_lower(rid, tid)
+        return {"rect": rid, "text": tid, "y": y}
+
+    def set_pill(info, text, kind="plain"):
+        fg = PILLS[kind][2]
+        canvas.itemconfigure(info["text"], text=text, fill=fg)
+        bbox = canvas.bbox(info["text"])
+        if not bbox:
+            return
+        pad = 9
+        y = info["y"]
+        canvas.coords(info["rect"], *rpts(bbox[0] - pad, y - 10, bbox[2] + pad, y + 10, 10))
+        canvas.itemconfigure(info["rect"], fill=PILLS[kind][0], outline=PILLS[kind][1])
+        canvas.tag_lower(info["rect"], info["text"])
+
+    def add_button(key, x, y, bw, bh, text, style, action):
+        fill, _hover, fg, border = BUTTONS[style]
+        tag = "b_" + key
+        rid = rrect(x, y, x + bw, y + bh, 11, fill=fill, outline=border, width=1, tags=("btn", tag))
+        tid = canvas.create_text(x + bw / 2, y + bh / 2, text=text, fill=fg, font=(UI, 10, "bold"), tags=("btn", tag))
+        ui["buttons"][key] = {
+            "rect": rid, "text": tid, "text_value": text, "style": style,
+            "action": action, "enabled": False,
+        }
+        canvas.tag_bind(tag, "<Enter>", lambda _e, k=key: hover_button(k, True))
+        canvas.tag_bind(tag, "<Leave>", lambda _e, k=key: hover_button(k, False))
+        canvas.tag_bind(tag, "<Button-1>", lambda _e, k=key: click_button(k))
+
+    def paint_button(key):
+        b = ui["buttons"][key]
+        if b["enabled"]:
+            fill, _hover, fg, border = BUTTONS[b["style"]]
         else:
-            ps5_state.configure(text="Not running. Press Start to open the app on this PC.")
-            host_state.configure(text="Host tool: starts with Prospero Studio")
-            start_btn.configure(state="normal")
-            host_start_btn.configure(state="disabled")
-            host_stop_btn.configure(state="disabled")
-            stop_btn.configure(state="disabled")
-            open_btn.configure(state="disabled")
-        if running and (state.get("host") or {}).get("running"):
-            host_note.configure(text="Running. Set the PS5 DNS to %s and open Settings > User's Guide." % (state["host"].get("lan_ip") or "this PC"))
+            fill, fg, border = OFF
+        canvas.itemconfigure(b["rect"], fill=fill, outline=border)
+        canvas.itemconfigure(b["text"], fill=fg)
+
+    def hover_button(key, on):
+        b = ui.get("buttons", {}).get(key)
+        if not b or not b["enabled"] or state["busy"]:
+            return
+        fill, hover, _fg, border = BUTTONS[b["style"]]
+        canvas.itemconfigure(b["rect"], fill=hover if on else fill, outline=border)
+        canvas.configure(cursor="hand2" if on else "")
+
+    def click_button(key):
+        b = ui.get("buttons", {}).get(key)
+        if not b or not b["enabled"] or state["busy"]:
+            return
+        b["action"]()
+
+    def set_msg(text, kind="muted"):
+        state["msg"] = text
+        state["msg_kind"] = kind
+        refresh_view()
+
+    def refresh_view():
+        if not ui.get("built"):
+            return
+        st = state["status"]
+        running = bool(st and st.get("running"))
+        host = (st or {}).get("host") if running else None
+        host_ok = bool(host and host.get("ok"))
+        host_running = bool(host_ok and host.get("running"))
+        host_ready = bool(host_ok and host.get("downloaded"))
+        busy = state["busy"]
+        checking = st is None
+
+        canvas.itemconfigure(ui["url"], text=BASE + "/")
+        if checking and not busy:
+            set_pill(ui["app_pill"], "Checking", "plain")
+            set_dot(ui["app_dot"], P["dim"], "#182242")
+            canvas.itemconfigure(ui["ps5"], text="Checking the local app...", fill=P["muted"])
+        elif running:
+            set_pill(ui["app_pill"], "Running", "good")
+            set_dot(ui["app_dot"], P["good"], "#123a31")
+            canvas.itemconfigure(ui["ps5"], text=_ps5_line(st), fill=P["muted"])
         else:
-            host_note.configure(text="Host tool serves the WebKit Autoloader page to your PS5 (User's Guide).")
+            set_pill(ui["app_pill"], "Stopped", "bad")
+            set_dot(ui["app_dot"], P["bad"], "#3a1a25")
+            canvas.itemconfigure(ui["ps5"], text="Not running. Press Start to open the app on this PC.", fill=P["muted"])
 
-    def tick():
-        if not refresh["busy"]:
-            update_state()
-        root.after(2000, tick)
+        if not running:
+            set_pill(ui["host_pill"], "With app", "plain")
+            set_dot(ui["host_dot"], P["dim"], "#182242")
+            canvas.itemconfigure(ui["host_note"], text="Serves the WebKit Autoloader page to your PS5 (User's Guide).")
+        elif host_running:
+            set_pill(ui["host_pill"], "Running", "good")
+            set_dot(ui["host_dot"], P["good"], "#123a31")
+            lan = (host or {}).get("lan_ip") or "this PC"
+            canvas.itemconfigure(
+                ui["host_note"],
+                text="Running. Set the PS5 DNS to %s and open Settings > User's Guide." % lan,
+            )
+        elif host_ready:
+            set_pill(ui["host_pill"], "Stopped", "warn")
+            set_dot(ui["host_dot"], P["warn"], "#3a2f18")
+            canvas.itemconfigure(ui["host_note"], text="Ready. Start it, then set the PS5 DNS to this PC and open Settings > User's Guide.")
+        else:
+            set_pill(ui["host_pill"], "Not downloaded", "plain")
+            set_dot(ui["host_dot"], P["dim"], "#182242")
+            canvas.itemconfigure(ui["host_note"], text="Start host tool downloads it, then serves the WebKit Autoloader page to your PS5 (User's Guide).")
 
-    def in_thread(work, done):
+        canvas.itemconfigure(ui["msg"], text=state["msg"], fill=MSG_COLORS.get(state["msg_kind"], P["muted"]))
+
+        enabled = {
+            "start": not running and not busy,
+            "open": running and not busy,
+            "stop": running and not busy,
+            "close_all": not busy,
+            "host_start": running and not host_running and not busy,
+            "host_stop": running and host_running and not busy,
+        }
+        if ui["buttons"]:
+            for key, b in ui["buttons"].items():
+                b["enabled"] = bool(enabled.get(key))
+                paint_button(key)
+            canvas.configure(cursor="")
+
+    def build_ui():
+        w = max(1, canvas.winfo_width())
+        h = max(1, canvas.winfo_height())
+        canvas.delete("all")
+        ui.clear()
+        ui["built"] = False
+        ui["buttons"] = {}
+
+        bg = make_bg(w, h)
+        ui["bg"] = canvas.create_image(0, 0, anchor="nw", image=bg)
+
+        m = 24
+        # Header
+        brand = rrect(m, 24, m + 46, 70, 13, fill=P["accent"], outline=P["accent_hi"], width=1)
+        glint = canvas.create_line(m + 8, 30, m + 38, 30, fill=P["accent_hi"], width=1)
+        canvas.create_text(m + 23, 48, text="PS", fill="#ffffff", font=(UI, 13, "bold"))
+        canvas.create_text(m + 60, 36, text="Prospero Studio", anchor="w", fill=P["text"], font=(UI, 19, "bold"))
+        canvas.create_text(m + 60, 61, text="PS5 homebrew manager for this PC", anchor="w", fill=P["muted"], font=(UI, 9))
+        ui["ver_pill"] = add_pill(w - m, 47)
+        version = app_version()
+        set_pill(ui["ver_pill"], ("v%s  \u00b7  PS5 only" % version) if version else "PS5 only", "plain")
+
+        card_x1, card_x2 = m, w - m
+        inner_x1, inner_x2 = card_x1 + 20, card_x2 - 20
+        wrap = max(200, inner_x2 - inner_x1)
+
+        # Prospero Studio card
+        app_y = 92
+        app_h = 268
+        app_y2 = app_y + app_h
+        rrect(card_x1, app_y, card_x2 + 1, app_y2, 16, fill=P["card"], outline=P["card_line"], width=1)
+        ui["app_dot"] = add_dot(inner_x1 + 7, app_y + 34)
+        canvas.create_text(inner_x1 + 23, app_y + 34, text="Prospero Studio", anchor="w", fill=P["text"], font=(UI, 12, "bold"))
+        ui["app_pill"] = add_pill(inner_x2, app_y + 33)
+        ui["url"] = canvas.create_text(inner_x1, app_y + 63, text=BASE + "/", anchor="w", fill=P["dim"], font=(MONO, 9))
+        ui["ps5"] = canvas.create_text(inner_x1, app_y + 82, text="", anchor="nw", width=wrap, fill=P["muted"], font=(UI, 9))
+        canvas.create_line(inner_x1, app_y + 140, inner_x2, app_y + 140, fill=P["card_line"])
+        gap = 10
+        bw = (inner_x2 - inner_x1 - gap) / 2.0
+        row1 = app_y + 154
+        row2 = row1 + 50
+        add_button("start", inner_x1, row1, bw, 40, "Start Prospero Studio", "primary", act_start)
+        add_button("open", inner_x1 + bw + gap, row1, bw, 40, "Open in browser", "good", act_open)
+        add_button("stop", inner_x1, row2, bw, 40, "Stop Prospero Studio", "soft", act_stop)
+        add_button("close_all", inner_x1 + bw + gap, row2, bw, 40, "Stop all and close", "danger", act_close_all)
+
+        # Host tool card
+        host_y = app_y2 + 16
+        host_h = 186
+        host_y2 = host_y + host_h
+        rrect(card_x1, host_y, card_x2 + 1, host_y2, 16, fill=P["card"], outline=P["card_line"], width=1)
+        ui["host_dot"] = add_dot(inner_x1 + 7, host_y + 34)
+        canvas.create_text(inner_x1 + 23, host_y + 34, text="Autoloader host tool", anchor="w", fill=P["text"], font=(UI, 12, "bold"))
+        ui["host_pill"] = add_pill(inner_x2, host_y + 33)
+        ui["host_note"] = canvas.create_text(inner_x1, host_y + 54, text="", anchor="nw", width=wrap, fill=P["muted"], font=(UI, 9))
+        canvas.create_line(inner_x1, host_y + 104, inner_x2, host_y + 104, fill=P["card_line"])
+        add_button("host_start", inner_x1, host_y + 118, bw, 40, "Start host tool", "blue", lambda: act_host("start"))
+        add_button("host_stop", inner_x1 + bw + gap, host_y + 118, bw, 40, "Stop host tool", "blue", lambda: act_host("stop"))
+
+        # Footer
+        foot_y = min(h - 20, host_y2 + 22)
+        ui["msg"] = canvas.create_text(m, foot_y, text=state["msg"], anchor="w", fill=P["muted"], font=(UI, 9))
+        canvas.create_text(w - m, foot_y, text="Local only  \u00b7  port %d" % PORT, anchor="e", fill=P["dim"], font=(UI, 8))
+
+        ui["built"] = True
+        refresh_view()
+
+    def finish_task(fn):
         def run():
-            refresh["busy"] = True
+            state["busy"] = False
+            fn()
+            refresh_view()
+        tasks.put(run)
+
+    def run_task(work, on_done):
+        if state["busy"]:
+            return
+        state["busy"] = True
+        refresh_view()
+
+        def worker():
+            result = None
+            error = None
             try:
-                done(work())
-            finally:
-                refresh["busy"] = False
-                update_state()
-        threading.Thread(target=run, daemon=True).start()
+                result = work()
+            except Exception as exc:
+                error = exc
 
-    def on_start():
+            def done():
+                if error is not None:
+                    set_msg(str(error), "bad")
+                else:
+                    on_done(result)
+            finish_task(done)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def act_start():
         set_msg("Starting Prospero Studio...")
-        def work():
-            return app.start()
-        def done(ok):
-            set_msg("Prospero Studio is running." if ok else "Could not start. Check data/launcher.log.", good if ok else bad)
-        in_thread(work, done)
+        run_task(
+            lambda: app.start(),
+            lambda ok: set_msg(
+                "Prospero Studio is running." if ok else "Could not start. Check data/launcher.log.",
+                "good" if ok else "bad",
+            ),
+        )
 
-    def on_stop():
+    def act_stop():
         set_msg("Stopping Prospero Studio...")
-        def work():
-            return app.stop()
-        def done(ok):
-            set_msg("Prospero Studio stopped." if ok else "The app did not stop in time.", good if ok else bad)
-        in_thread(work, done)
+        run_task(
+            lambda: app.stop(),
+            lambda ok: set_msg(
+                "Prospero Studio stopped." if ok else "The app did not stop in time.",
+                "good" if ok else "bad",
+            ),
+        )
 
-    def on_open():
+    def act_open():
         webbrowser.open(BASE + "/")
-        set_msg("Opened " + BASE + "/ in your browser.")
+        set_msg("Opened %s/ in your browser." % BASE)
 
-    def on_host(action):
+    def act_host(action):
         set_msg("Starting the host tool..." if action == "start" else "Stopping the host tool...")
+
         def work():
             try:
                 host_action(action)
                 return True, ""
             except Exception as exc:
                 return False, str(exc)
+
         def done(result):
             ok, err = result
             if ok:
-                set_msg("Host tool started." if action == "start" else "Host tool stopped.", good)
+                set_msg("Host tool started." if action == "start" else "Host tool stopped.", "good")
             else:
-                set_msg("Host tool: " + err, bad)
-        in_thread(work, done)
+                set_msg("Host tool: " + err, "bad")
 
-    def on_close_all():
+        run_task(work, done)
+
+    def act_close_all():
         set_msg("Stopping all related processes...")
-        def work():
-            return app.stop()
+
         def done(ok):
             if ok:
                 set_msg("All stopped.")
                 root.after(600, root.destroy)
             else:
-                set_msg("Some processes did not stop. Check Task Manager.", bad)
-        in_thread(work, done)
+                set_msg("Some processes did not stop. Check Task Manager.", "bad")
 
-    start_btn = mkbtn("Start Prospero Studio", 0, 0, on_start, accent)
-    stop_btn = mkbtn("Stop Prospero Studio", 0, 1, on_stop, "#2b355f")
-    open_btn = mkbtn("Open in browser", 1, 0, on_open, "#1f9d74")
-    host_start_btn = mkbtn("Start host tool", 2, 0, lambda: on_host("start"), "#3a4b9c")
-    host_stop_btn = mkbtn("Stop host tool", 2, 1, lambda: on_host("stop"), "#3a4b9c")
-    close_btn = mkbtn("Stop all and close", 3, 0, on_close_all, "#8f2f45")
-    close_btn.grid_configure(columnspan=2)
+        run_task(lambda: app.stop(), done)
 
+    def pump():
+        try:
+            while True:
+                tasks.get_nowait()()
+        except queue.Empty:
+            pass
+        try:
+            root.after(50, pump)
+        except Exception:
+            pass
+
+    def poll():
+        if not state["polling"] and not state["busy"]:
+            state["polling"] = True
+
+            def worker():
+                try:
+                    st = app_status()
+                except Exception:
+                    st = None
+
+                def done():
+                    state["polling"] = False
+                    if st is not None and not state["busy"]:
+                        state["status"] = st
+                        refresh_view()
+
+                tasks.put(done)
+
+            threading.Thread(target=worker, daemon=True).start()
+        root.after(2000, poll)
+
+    resize = {"id": None}
+
+    def on_configure(event):
+        if event.widget is not canvas:
+            return
+        if resize["id"]:
+            try:
+                root.after_cancel(resize["id"])
+            except Exception:
+                pass
+        resize["id"] = root.after(80, build_ui)
+
+    canvas.bind("<Configure>", on_configure)
     root.protocol("WM_DELETE_WINDOW", root.destroy)
-    update_state()
-    root.after(2000, tick)
+    build_ui()
+    pump()
+    root.after(30, poll)
     root.mainloop()
     return 0
 
