@@ -57,6 +57,7 @@ const state = {
   updates: { items: [], loaded: false, loading: false, applying: false, error: "", time: 0 },
   repos: { items: [], loaded: false, open: null, releases: {}, busy: "" },
   dumpcheck: { timer: null, active: false, state: "idle", result: null },
+  forge: { data: null, timer: null, folder: "", format: "pkg" },
   page: "dashboard",
   storeFilter: { q: "", cat: "All" },
   storeChecked: null,
@@ -3171,16 +3172,17 @@ async function gamesTick() {
   g.tick++;
   if (copy.active && !dumpActive) {
     let finished = false;
+    let res = null;
     g.copyLock = true;
     try {
-      const res = await api("/api/games/copy");
+      res = await api("/api/games/copy");
       gamesApplyCopy(res);
       finished = !(res.copy && res.copy.active);
     } catch (e) {
       /* try again on the next tick */
     }
     g.copyLock = false;
-    if (finished && res.copy && res.copy.state === "done" && g.restore) g.restore = null;
+    if (finished && res && res.copy && res.copy.state === "done" && g.restore) g.restore = null;
     renderGames();
     if (finished) await loadGames();
     return;
@@ -3810,6 +3812,7 @@ function renderGames() {
   renderPs5Dumps(d, g, copyActive);
   renderRestorePanel(d, g, copyActive);
   renderPcDumps(d, g, copyActive);
+  renderForge();
   const pcDir = $("#games-pc-dir");
   if (pcDir) pcDir.textContent = d.dumpsDir || "data/dumps";
   const space = $("#games-pc-space");
@@ -4929,6 +4932,165 @@ async function deleteMedia(path, name, btn) {
   }
 }
 
+/* ---------- FPKG conversion with PS5 Dump Forge ---------- */
+
+function forgeFormatLabel(fmt) {
+  return fmt === "ffpkg" ? "FFPKG (.ffpkg)" : fmt === "exfat" ? "exFAT (.exfat)" : "FPKG (.pkg)";
+}
+
+function renderForge() {
+  const f = state.forge || {};
+  const c = f.data || {};
+  const active = !!c.active;
+  const d = (state.games && state.games.data) || {};
+  const folders = (d.pcDumps || [])
+    .filter((x) => x && x.isDump && !(x.isDlc || x.kind === "dlc"))
+    .slice()
+    .sort((a, b) => String(a.infoTitle || a.folder || "").localeCompare(String(b.infoTitle || b.folder || "")));
+  const sel = $("#forge-folder");
+  if (sel) {
+    const prev = sel.value;
+    const sig = folders.map((x) => [x.folder, x.infoTitle || "", x.bytes || 0].join("|")).join(";");
+    if (sel.dataset.sig !== sig) {
+      sel.dataset.sig = sig;
+      if (!folders.length) sel.innerHTML = '<option value="">No game dump folders on this PC</option>';
+      else sel.innerHTML = folders.map((x) => {
+        const label = (x.infoTitle && x.infoTitle !== x.folder) ? x.infoTitle + " — " + x.folder : x.folder;
+        return '<option value="' + esc(x.folder) + '">' + esc(label + " (" + fmtBytes(x.bytes || 0) + ")") + "</option>";
+      }).join("");
+      if (prev && folders.some((x) => x.folder === prev)) sel.value = prev;
+      else if (c.folder && folders.some((x) => x.folder === c.folder)) sel.value = c.folder;
+    }
+    if (active && c.folder && sel.value !== c.folder) sel.value = c.folder;
+    sel.disabled = active || !folders.length;
+  }
+  const fmtSel = $("#forge-format");
+  if (fmtSel) {
+    if (active && c.format && fmtSel.value !== c.format) fmtSel.value = c.format;
+    fmtSel.disabled = active;
+  }
+  const start = $("#forge-start");
+  const cancel = $("#forge-cancel");
+  if (cancel) { cancel.hidden = !active; cancel.disabled = !active; }
+  if (start) {
+    start.disabled = active || !folders.length;
+    const html = active ? '<span class="spinner"></span><span>Converting...</span>' : icon("play") + "<span>Convert</span>";
+    if (start.innerHTML !== html) start.innerHTML = html;
+  }
+  const box = $("#forge-result");
+  if (!box) return;
+  const st = c.state || "idle";
+  if (active || st === "preparing" || st === "running") {
+    const total = Number(c.total || 0), done = Number(c.done || 0);
+    const pct = total > 0 ? Math.max(0, Math.min(100, done / total * 100)) : 0;
+    const indet = st === "preparing" || total <= 0;
+    const speed = Number(c.speed || 0);
+    const stage = c.stageLabel || "";
+    const left = indet ? (c.message || "Starting...") : (stage || "Converting") + " — " + fmtBytes(done) + " / " + fmtBytes(total);
+    const meta = [];
+    if (!indet && speed > 0) meta.push("Speed " + gameFmtSpeed(speed));
+    if (!indet && c.eta != null) meta.push("ETA " + gameFmtEta(c.eta));
+    if (c.formatLabel) meta.push(c.formatLabel);
+    box.innerHTML = '<div class="progress-line"><span>' + esc(left) + '</span><span class="progress-pct">' + (indet ? "" : pct.toFixed(1) + "%") + "</span></div>"
+      + '<div class="bar big"><div class="bar-fill' + (indet ? " indeterminate" : "") + '" style="width:' + (indet ? 35 : pct.toFixed(1)) + '%"></div></div>'
+      + '<div class="q-meta"><span>' + esc(meta.join(" · ")) + '</span><span class="q-msg">' + esc(c.outputName || "") + "</span></div>";
+    return;
+  }
+  if (st === "done") {
+    box.innerHTML = '<div class="notice" style="margin:0">' + icon("check") + "<div><b>" + esc(c.formatLabel || forgeFormatLabel(c.format)) + " ready</b><span>" + esc(c.message || "") + "</span><span>Saved as <code>" + esc(c.outputName || "") + "</code>" + (c.outputBytes ? " &middot; " + fmtBytes(c.outputBytes) : "") + "</span></div></div>";
+    return;
+  }
+  if (st === "error") {
+    box.innerHTML = '<div class="notice err" style="margin:0">' + icon("alert") + "<div><b>Conversion failed.</b><span>" + esc(c.error || c.message || "") + "</span></div></div>";
+    return;
+  }
+  if (st === "cancelled") {
+    box.innerHTML = '<span class="muted small">' + esc(c.message || "Conversion cancelled.") + "</span>";
+    return;
+  }
+  box.innerHTML = '<span class="muted small">Pick a dump on this PC, choose the format, then press Convert. FPKG (.pkg) is for installing; FFPKG and exFAT are for ShadowMountPlus. The PS5 Dump Forge PC tool downloads to <code>data/tools</code> on first use.</span>';
+}
+
+async function refreshForge() {
+  let c;
+  try {
+    c = await api("/api/games/forge");
+  } catch (e) {
+    return;
+  }
+  state.forge.data = c;
+  renderForge();
+  if (c.active || c.state === "preparing") startForgePolling();
+  else stopForgePolling();
+}
+
+function startForgePolling() {
+  if (state.forge.timer) return;
+  state.forge.timer = setInterval(async () => {
+    if (state.page !== "games") { stopForgePolling(); return; }
+    let c;
+    try {
+      c = await api("/api/games/forge");
+    } catch (e) {
+      return;
+    }
+    state.forge.data = c;
+    renderForge();
+    if (!c.active && c.state !== "preparing") stopForgePolling();
+  }, 1000);
+}
+
+function stopForgePolling() {
+  if (state.forge.timer) {
+    clearInterval(state.forge.timer);
+    state.forge.timer = null;
+  }
+}
+
+async function startForge() {
+  const sel = $("#forge-folder");
+  const fmtSel = $("#forge-format");
+  const folder = sel ? sel.value : "";
+  const format = fmtSel ? fmtSel.value : "pkg";
+  if (!folder) {
+    toast("Pick a game dump folder on this PC first.", "err");
+    return;
+  }
+  const send = (overwrite) => postJSON("/api/games/forge/start", { folder, format, overwrite });
+  try {
+    let res;
+    try {
+      res = await send(false);
+    } catch (e) {
+      if (e.data && e.data.exists) {
+        if (!confirm("The output file already exists on this PC. Replace it?")) return;
+        res = await send(true);
+      } else {
+        throw e;
+      }
+    }
+    state.forge.folder = folder;
+    state.forge.format = format;
+    state.forge.data = res.status || res;
+    renderForge();
+    startForgePolling();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+}
+
+async function cancelForge() {
+  try {
+    const res = await postJSON("/api/games/forge/cancel", {});
+    if (res.status) state.forge.data = res.status;
+    toast(res.message || "Stopping the conversion...", "ok");
+    renderForge();
+    startForgePolling();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+}
+
 /* ---------- dump health check and DLC dump ---------- */
 
 function renderDumpCheck() {
@@ -5082,7 +5244,7 @@ function showPage(name) {
   if (name === "jailbreak") startJailPolling();
   else stopJailPolling();
   if (name === "games") startGamesPolling();
-  else stopGamesPolling();
+  else { stopGamesPolling(); stopForgePolling(); }
   if (name === "monitor") startMonitorPolling();
   else stopMonitorPolling();
   if (name === "media") startSavesPolling();
@@ -5095,7 +5257,7 @@ async function loadPage(name) {
     if (name === "dashboard") await loadDashboard();
     else if (name === "jailbreak") await loadJailbreak();
     else if (name === "store") await loadStore();
-    else if (name === "games") { await loadGames(); refreshDumpCheck(); }
+    else if (name === "games") { await loadGames(); refreshDumpCheck(); refreshForge(); }
     else if (name === "installer") { await refreshPkgStatus(); await loadHistory(); }
     else if (name === "payloads") { await loadPayloads(); loadRepos(); }
     else if (name === "processes") { await loadProcesses(); loadLaunch(); }
@@ -5429,6 +5591,8 @@ document.addEventListener("click", async (ev) => {
   if (dlcBtn) { startDlcDump(dlcBtn.dataset.gameDlc, dlcBtn); return; }
   const dcBtn = ev.target.closest("#dumpcheck-run");
   if (dcBtn) { startDumpCheck(dcBtn); return; }
+  if (ev.target.closest("#forge-start")) { startForge(); return; }
+  if (ev.target.closest("#forge-cancel")) { cancelForge(); return; }
 
   const fanPreset = ev.target.closest("[data-fan-preset]");
   if (fanPreset) { saveFan({ preset: fanPreset.dataset.fanPreset }, null); return; }

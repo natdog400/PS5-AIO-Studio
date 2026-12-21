@@ -10,6 +10,12 @@ class FTPError(Exception):
     pass
 
 
+# Tree transfers (uploads, archive unpack, folder copy, zip download) must not stop a
+# big game dump: a full PS5 library dump can hold hundreds of thousands of files.
+MAX_TREE_FILES = 2000000
+MAX_TREE_DEPTH = 32
+
+
 def norm(path):
     text = str(path or "/").strip().replace("\\", "/")
     if not text.startswith("/"):
@@ -171,7 +177,7 @@ class PS5FTP:
             raise _wrap(exc) from exc
         return buf.getvalue()[:limit]
 
-    def download_tree(self, remote_dir, local_dir, max_files=3000, max_depth=8):
+    def download_tree(self, remote_dir, local_dir, max_files=MAX_TREE_FILES, max_depth=MAX_TREE_DEPTH):
         """Copy a remote folder (and its subfolders) to a local folder. Returns the file count."""
         count = [0]
 
@@ -287,7 +293,7 @@ class PS5FTP:
             raise _wrap(exc) from exc
         return "uploaded"
 
-    def upload_tree(self, local_dir, remote_dir, max_files=20000):
+    def upload_tree(self, local_dir, remote_dir, max_files=MAX_TREE_FILES):
         """Copy a local folder (and its subfolders) to a remote folder. Returns the file count."""
         base = norm(remote_dir)
         self.makedirs(base)

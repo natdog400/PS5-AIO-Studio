@@ -380,6 +380,27 @@
         <p class="games-legal muted small">Dump only games you own, for your own backup. Do not share or sell dumps. A dump can run from a folder with ShadowMountPlus; keep it for personal use.</p>
       </div>
 
+      <div class="card pop" style="--d:160ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-pkg"/></svg></div>
+          <div class="head-text">
+            <h2>Convert a PC dump to FPKG</h2>
+            <p class="muted small">Build an installable <code>.pkg</code> (FPKG), or an <code>.ffpkg</code> / <code>.exfat</code> image for ShadowMountPlus, from a game dump in <code>data/dumps</code>. Runs the PS5 Dump Forge PC tool, downloaded from GitHub to <code>data/tools</code> on first use. The dump folder stays as it is. A 100 GB game needs about 100 GB free again on this PC.</p>
+          </div>
+        </div>
+        <div class="alt-row forge-row">
+          <select id="forge-folder" class="input forge-folder" aria-label="Dump folder on this PC"><option value="">Loading dump folders...</option></select>
+          <select id="forge-format" class="input forge-format" aria-label="Output format">
+            <option value="pkg">FPKG (.pkg) for installing</option>
+            <option value="ffpkg">FFPKG (.ffpkg) for ShadowMountPlus</option>
+            <option value="exfat">exFAT (.exfat) for ShadowMountPlus</option>
+          </select>
+          <button id="forge-start" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Convert</span></button>
+          <button id="forge-cancel" class="btn btn-soft danger" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg><span>Stop</span></button>
+        </div>
+        <div id="forge-result" class="forge-result muted small">Pick a dump on this PC, choose the format, then press Convert.</div>
+      </div>
+
       <div class="card pop" style="--d:200ms">
         <div class="card-head">
           <div class="head-icon tint-blue"><svg class="icon"><use href="#i-shield"/></svg></div>

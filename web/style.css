@@ -1005,3 +1005,10 @@ a.fname:hover .fname-text { text-decoration: underline; }
 .disc-drive-box ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; color: var(--muted); }
 .disc-drive-box ul b { color: var(--text); }
 .disc-guide-live { margin-top: 12px; }
+.forge-row { align-items: stretch; }
+.forge-row .forge-folder { flex: 2 1 220px; min-width: 0; }
+.forge-row .forge-format { flex: 1 1 190px; min-width: 0; }
+.forge-row .btn { flex: 0 0 auto; }
+.forge-result { margin-top: 12px; }
+.forge-result .bar { margin-top: 8px; }
+.forge-result .q-meta { margin-top: 6px; }

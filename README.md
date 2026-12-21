@@ -48,6 +48,13 @@ New in v0.9 (not yet run on a real PS5 - the console was off during the build):
 - **Dump health check**: checks every dump in `data/dumps` (file count and size, zero-byte
   files, `eboot.bin`, `sce_sys/param.json`, dump-info data, duplicate files and wasted
   space) with a link to PS5 Dump Forge for exFAT/FFPKG conversion.
+- **FPKG conversion in the app**: the Game Dump page card **Convert a PC dump to FPKG**
+  builds an installable `.pkg` (FPKG), or an `.ffpkg` / `.exfat` image for ShadowMountPlus,
+  from a game dump in `data/dumps` with the PS5 Dump Forge PC command-line tool. The tool is
+  downloaded from GitHub to `data/tools` on first use and checked against `SHA256SUMS`. The
+  page shows the stage, percentage, size, speed and ETA, and **Stop** cancels and removes the
+  unfinished output. **Convert** asks before it replaces an existing output file. The dump
+  folder is not changed.
 - **Launch titles**: Processes page lists installed titles from the PS5 app metadata over
   FTP and starts one with the shsrv `launch <title ID>` command.
 - **Disc backups and the disc drive**: the Game Dump page has a "Back up a game disc" card
@@ -236,6 +243,10 @@ result to this PC.
   with the game, each as its own folder next to the game's.
   Decryption, FSELF and backport stay at the payload's defaults; use **Open App Dumper
   page** to change them or to move, rename or delete dumps on the PS5.
+- **Convert on the PC**: the **Convert a PC dump to FPKG** card builds a `.pkg` (FPKG), a
+  `.ffpkg` or an `.exfat` image in `data/dumps` next to the dump folder, with live progress
+  (stage, percentage, size, speed, ETA). A 100 GB game needs about 100 GB free on this PC.
+  DLC folders are not converted on their own.
 - **Save to PC**: copies all finished dump folders of one game - the game folder and its DLC
   folders (`<region>-<TITLEID>_00-<LABEL>-ac`) - from the PS5 to `data/dumps/<folder>` over FTP
   in one background job. The dumper's `<folder>.dump-info.json` file is copied next to each

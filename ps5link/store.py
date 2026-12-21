@@ -39,8 +39,8 @@ class StoreError(Exception):
     pass
 
 
-MAX_APP_FILES = 20000
-MAX_APP_BYTES = 2 * 1024 * 1024 * 1024  # 2 GB unpacked
+MAX_APP_FILES = 2000000
+MAX_APP_BYTES = 1024 * 1024 * 1024 * 1024  # 1 TB unpacked
 
 
 def is_app(item):
@@ -133,7 +133,7 @@ def extract_zip(zip_path, dest_dir, max_files=MAX_APP_FILES, max_bytes=MAX_APP_B
             if count > max_files:
                 raise StoreError("The .zip file has more than %d files. It was not installed." % max_files)
             if total > max_bytes:
-                raise StoreError("The .zip file is larger than 2 GB unpacked. It was not installed.")
+                raise StoreError("The .zip file is larger than 1 TB unpacked. It was not installed.")
             target = os.path.realpath(os.path.join(root, *parts))
             if target != root and not target.startswith(root + os.sep):
                 raise StoreError("The .zip file has an unsafe path: %s" % name[:120])

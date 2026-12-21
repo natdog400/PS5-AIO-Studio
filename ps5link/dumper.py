@@ -38,8 +38,8 @@ PORT_COUNT = 10            # 8081 to 8090, as the payload walks up
 PROBE_TIMEOUT = 0.9
 CALL_TIMEOUT = 8.0
 
-MAX_COPY_FILES = 40000
-MAX_COPY_DEPTH = 14
+MAX_COPY_FILES = 2000000
+MAX_COPY_DEPTH = 32
 MIN_FREE_SPACE = 512 * 1024 * 1024  # keep this much free on the PC drive
 
 TITLE_RE = re.compile(r"^[A-Z]{4}\d{5}$")
@@ -568,8 +568,8 @@ class _CopyCancelled(Exception):
     pass
 
 
-MAX_COPY_FOLDERS = 128
-MAX_UPLOAD_FILES = 120000
+MAX_COPY_FOLDERS = 1024
+MAX_UPLOAD_FILES = 2000000
 
 _copy_lock = threading.Lock()
 _copy = {

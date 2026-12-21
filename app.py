@@ -28,7 +28,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ps5link import (
-    __version__, autoloader, console, discover, dumpcheck, dumper, ftpclient, history, klog, media, monitor,
+    __version__, autoloader, console, discover, dumpcheck, dumper, forge, ftpclient, history, klog, media, monitor,
     nexhen, payloads, pkg, saves, selftest, settings, shell, store,
 )
 
@@ -335,6 +335,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_games_icon(query)
             if route == "/api/games/check":
                 return self.api_games_check_status()
+            if route == "/api/games/forge":
+                return self.send_json(200, self.api_games_forge_status())
             if route == "/api/monitor":
                 return self.api_monitor()
             if route == "/api/saves":
@@ -527,6 +529,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_games_check_start()
             if route == "/api/games/check/cancel":
                 return self.api_games_check_cancel()
+            if route == "/api/games/forge/start":
+                return self.api_games_forge_start()
+            if route == "/api/games/forge/cancel":
+                return self.api_games_forge_cancel()
             if route == "/api/monitor/fan":
                 return self.api_monitor_fan()
             if route == "/api/saves/backup":
@@ -672,8 +678,8 @@ class Handler(BaseHTTPRequestHandler):
             for name in names:
                 files += 1
                 total += os.path.getsize(os.path.join(current, name))
-                if files > 20000 or total > 2 * 1024 * 1024 * 1024:
-                    raise ApiError(400, "The archive is larger than 20,000 files or 2 GB unpacked. Use a smaller archive.")
+                if files > ftpclient.MAX_TREE_FILES or total > 1024 * 1024 * 1024 * 1024:
+                    raise ApiError(400, "The archive is larger than 2,000,000 files or 1 TB unpacked. Use a smaller archive.")
 
     def _unpack_and_upload(self, cfg, archive_path, target, name_hint=""):
         remote = ftpclient.norm(target)
@@ -695,7 +701,7 @@ class Handler(BaseHTTPRequestHandler):
                 src = work
                 remote_dest = posixpath.join(dest_dir, stem)
             with ftpclient.PS5FTP(cfg) as client:
-                count = client.upload_tree(src, remote_dest, max_files=20000)
+                count = client.upload_tree(src, remote_dest)
             return {"path": remote_dest, "files": count, "unpacked": True}
         finally:
             shutil.rmtree(work, ignore_errors=True)
@@ -839,7 +845,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError(400, "The folder %s already exists on the PS5. Rename or remove it first." % dest)
                 client.download(remote, archive)
                 self._extract_archive(archive, extract_dir)
-                count = client.upload_tree(extract_dir, dest, max_files=20000)
+                count = client.upload_tree(extract_dir, dest)
             return self.send_json(200, {
                 "ok": True, "path": dest, "files": count,
                 "message": "Unpacked %s to %s on the PS5 (%d files)." % (posixpath.basename(remote), dest, count),
@@ -862,7 +868,7 @@ class Handler(BaseHTTPRequestHandler):
             except ftpclient.FTPError as exc:
                 raise ApiError(404, "Cannot open that folder. %s" % exc)
             stack = [remote]
-            while stack and visited < 30000:
+            while stack and visited < ftpclient.MAX_TREE_FILES:
                 current = stack.pop()
                 if current == remote:
                     entries = top
@@ -878,11 +884,11 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         files += 1
                         size += int(entry.get("size") or 0)
-                    if visited >= 30000:
+                    if visited >= ftpclient.MAX_TREE_FILES:
                         break
         return self.send_json(200, {
             "ok": True, "path": remote, "files": files, "size": size,
-            "sizeText": format_size(size), "truncated": visited >= 30000,
+            "sizeText": format_size(size), "truncated": visited >= ftpclient.MAX_TREE_FILES,
         })
 
     def api_file_bulk(self):
@@ -903,8 +909,8 @@ class Handler(BaseHTTPRequestHandler):
                 paths.append(norm)
         if not paths:
             raise ApiError(400, "Pick files or folders first.")
-        if len(paths) > 100:
-            raise ApiError(400, "Pick 100 items or fewer for one action.")
+        if len(paths) > 10000:
+            raise ApiError(400, "Pick 10,000 items or fewer for one action.")
         dest = ftpclient.norm(str(body.get("dest") or "").strip()) if body.get("dest") else ""
         blocked = []
         for path in paths:
@@ -970,8 +976,8 @@ class Handler(BaseHTTPRequestHandler):
                                 if work is None:
                                     work = tempfile.mkdtemp(dir=settings.TMP_DIR)
                                 local_dir = os.path.join(work, uuid.uuid4().hex)
-                                client.download_tree(path, local_dir, max_files=20000, max_depth=12)
-                                client.upload_tree(local_dir, target, max_files=20000)
+                                client.download_tree(path, local_dir)
+                                client.upload_tree(local_dir, target)
                             else:
                                 tmp = os.path.join(settings.TMP_DIR, uuid.uuid4().hex + ".part")
                                 try:
@@ -3022,6 +3028,29 @@ class Handler(BaseHTTPRequestHandler):
         }
         out.update(dumpcheck.status())
         return self.send_json(200, out)
+
+    def api_games_forge_status(self):
+        out = {"ok": True}
+        out.update(forge.status())
+        return out
+
+    def api_games_forge_start(self):
+        body = self.read_json()
+        try:
+            st = forge.start(
+                str(body.get("folder") or "").strip(),
+                str(body.get("format") or "pkg").strip().lower(),
+                overwrite=bool(body.get("overwrite")),
+            )
+        except forge.ForgeError as exc:
+            extra = {"exists": True} if getattr(exc, "exists", False) else None
+            raise ApiError(getattr(exc, "status", 400) or 400, str(exc), extra=extra)
+        return self.send_json(200, {"ok": True, "status": st, "message": st.get("message", "")})
+
+    def api_games_forge_cancel(self):
+        st = forge.cancel()
+        message = "Stopping the conversion..." if st.get("active") else "No conversion is running."
+        return self.send_json(200, {"ok": True, "status": st, "message": message})
 
     def api_games_abort(self):
         cfg = settings.load()
