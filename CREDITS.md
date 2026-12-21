@@ -54,6 +54,54 @@ Thank you to all the developers and communities listed below.
 | ShadowMountPlus | drakmor | Tool | https://github.com/drakmor/ShadowMountPlus |
 | shsrv | ps5-payload-dev | Tool | https://github.com/ps5-payload-dev/shsrv |
 
+| Spotless | abhi245y | Tool | https://github.com/abhi245y/spotless |
+| unrar-ps5 | bizkut | Tool | https://github.com/bizkut/unrar-ps5 |
+| PSStats | chongchonghaoman | Tool | https://github.com/chongchonghaoman/psstats |
+| PS5 Control Hub (KBM Bridge) | coru182 | Tool | https://github.com/coru182/ps5-control-hub |
+| Haul | dang3rzone | Tool | https://github.com/dang3rzone/haul |
+| OmniPad PS5 | diegobarbosaa | Tool | https://github.com/diegobarbosaa/omnipad-ps5 |
+| Hush | disco-trooper | Tool | https://github.com/disco-trooper/hush |
+| Garlic Worker | earthonion | Tool | https://github.com/earthonion/garlic-worker |
+| YouTube Update Blocker | epinorr | Tool | https://github.com/epinorr/y2jb-update-blocker |
+| NeoEnabler | gasb07 | Tool | https://github.com/gasb07/NeoEnabler |
+| PS4 Mount | gasb07 | Tool | https://github.com/gasb07/ps4mount |
+| PS5 Game Compressor | gcoding97 | Tool | https://github.com/gcoding97/ps5-game-compressor |
+| Welcome Hub Activator | ghost1372 | Tool | https://github.com/ghost1372/WelcomeHubActivator |
+| PS5Save | heni0xyz | Tool | https://github.com/heni0xyz/PS5Save |
+| PS5 Tailscale | holdmysocks | Tool | https://github.com/holdmysocks/ps5-tailscale |
+| Disk Space Analyzer | igorwojda | Tool | https://github.com/igorwojda/ps5-disk-space-analyzer |
+| PS Patch System | illusionyy | Tool | https://github.com/illusionyy/ps-patch-system |
+| PoorDS4 | ItsBlurf | Tool | https://github.com/ItsBlurf/poords4 |
+| Lapy JB Daemon | itsPLK | Tool | https://github.com/itsPLK/PS5-Lapy-JB-Daemon |
+| zsshd | jinxcase000 | Server | https://github.com/jinxcase000/zsshd |
+| PS5 Date Time Sync | kerrdec97 | Tool | https://github.com/kerrdec97/ps5-date-time-sync |
+| PatchDL | knutwurst | Tool | https://github.com/knutwurst/ps5-patchdl |
+| PS5 Home Assistant | Marice | Tool | https://github.com/Marice/ps5-homeassistant |
+| PS5 Signal | Marice | Tool | https://github.com/Marice/ps5-signal |
+| PS5 SMB Server | Marice | Server | https://github.com/Marice/ps5-smbd |
+| ShadowRipper | muhammad939 | Tool | https://github.com/muhammad939/shadowripper |
+| PS5 aria2 | owendswang | Tool | https://github.com/owendswang/ps5-aria2 |
+| PS5 SysLang | owendswang | Tool | https://github.com/owendswang/ps5-syslang |
+| Web Browser Fullscreen | owendswang | Tool | https://github.com/owendswang/ps5-web-browser-fullscreen |
+| Web File Manager | owendswang | Tool | https://github.com/owendswang/ps5-web-file-manager |
+| WFM 7-Zip Helper | owendswang | Tool | https://github.com/owendswang/wfm-7zip-helper |
+| ps5debug-NG | Pharaoh2k | Tool | https://github.com/Pharaoh2k/ps5debug-NG |
+| Kraken Mount | quer3q | Tool | https://github.com/quer3q/kraken-mount |
+| BrowserPS5 | ramalhoboss | Tool | https://github.com/ramalhoboss/browserps5 |
+| PS5 AirPlay | rodri0x | Tool | https://github.com/rodri0x/ps5-airplay |
+| Orbit Play | saawant12 | Tool | https://github.com/saawant12/orbit-play-ps5 |
+| MemDBG | seregonwar | Tool | https://github.com/seregonwar/memdbg |
+| ChronicLoader | stonedmodder | Tool | https://github.com/stonedmodder/chronicloader-ps5-payload |
+| Kabuki | stupiditytries | Tool | https://github.com/stupiditytries/kabuki-ps5 |
+| FGNG (FrameGen NextGeneration) | swordpdf | Tool | https://github.com/swordpdf/ps5-fgng |
+| Browser Cache Cleaner | techsociology | Tool | https://github.com/techsociology/ps5_appcache_remove |
+| PS5Diag | tojala1998 | Tool | https://github.com/tojala1998/ps5diag |
+| APR Emu Updater | tsuramatsu1 | Tool | https://github.com/tsuramatsu1/apr-emu-updater |
+| HearBridge | x-f1reball-x | Tool | https://github.com/x-f1reball-x/hearbridge-ps5 |
+| PrefBar | X1NONs | Tool | https://github.com/X1NONs/PrefBar |
+| TabShifter | xvvulcanvx | Tool | https://github.com/xvvulcanvx/ps5-tabshifter |
+| LiveShell | ZiZc3 | Tool | https://github.com/ZiZc3/LiveShell |
+| FuckDLPSTeam | AngelXex | Store | https://github.com/ProsperoApps/FuckDLPSTeam |
 ## Guides and community links
 
 | Guide | Author | Category | Link |
@@ -113,6 +161,8 @@ Thank you to all the developers and communities listed below.
 | PS5 Payload SDK | ps5-payload-dev | Guide | https://github.com/ps5-payload-dev/sdk |
 | WebKit Remote Loader | itsPLK | Guide | https://github.com/itsPLK/ps5-webkit-remote-loader |
 | r/ps5homebrew | Reddit community | Guide | https://www.reddit.com/r/ps5homebrew/ |
+| PS5 payloads mirror (itsPLK) | itsPLK | Guide | https://github.com/itsPLK/ps5-payloads-mirror |
+| PS5 Payloads Atlas | lucaszhongsj | Guide | https://github.com/lucaszhongsj/ps5-payloads-atlas |
 
 ## Tools and libraries
 
@@ -126,3 +176,4 @@ Thank you to all the developers and communities listed below.
 
 If your project is listed here and you want a change in the name, author or link, open an
 issue or a pull request on GitHub.
+

@@ -29,6 +29,7 @@ DEFAULTS = {
     "keep_app_backup": True,
     "auto_update_apps": False,
     "check_updates_startup": True,
+    "github_token": "",
 }
 
 BOOL_KEYS = ("keep_app_backup", "auto_update_apps", "check_updates_startup")
@@ -80,6 +81,7 @@ def load():
             cfg[key] = DEFAULTS[key]
     cfg["ftp_user"] = str(cfg["ftp_user"])
     cfg["ftp_pass"] = str(cfg["ftp_pass"])
+    cfg["github_token"] = str(cfg.get("github_token") or "").strip()[:200]
     for key in BOOL_KEYS:
         cfg[key] = _as_bool(cfg.get(key), DEFAULTS[key])
     return cfg
@@ -105,6 +107,7 @@ def save(raw):
     user = str(raw.get("ftp_user", cfg["ftp_user"])).strip()[:64]
     cfg["ftp_user"] = user or "anonymous"
     cfg["ftp_pass"] = str(raw.get("ftp_pass", cfg["ftp_pass"]))[:128]
+    cfg["github_token"] = str(raw.get("github_token", cfg["github_token"])).strip()[:200]
     for key in BOOL_KEYS:
         if key in raw:
             cfg[key] = _as_bool(raw[key], cfg[key])

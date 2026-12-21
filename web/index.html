@@ -88,7 +88,7 @@
       <div id="side-host" class="side-host">Not set</div>
       <div id="side-dots" class="side-dots"></div>
     </div>
-    <div class="side-foot" id="side-foot">v0.8 &middot; PS5 only</div>
+    <div class="side-foot" id="side-foot">v1.0 &middot; PS5 only</div>
   </aside>
 
   <main class="main">
@@ -263,14 +263,14 @@
           <svg class="icon"><use href="#i-search"/></svg>
           <input id="store-search" class="input input-search" type="search" placeholder="Search homebrew, authors, tools...">
         </div>
-        <button id="store-latest" class="btn btn-soft" type="button" title="Ask GitHub for the newest release file of every item. The answer is cached for 30 minutes."><svg class="icon"><use href="#i-refresh"/></svg><span>Check latest versions</span></button>
+        <button id="store-latest" class="btn btn-soft" type="button" title="Check the newest release of every item with GitHub release feeds and saved results. It does not use the GitHub API limit. The answer is cached for 30 minutes."><svg class="icon"><use href="#i-refresh"/></svg><span>Check latest versions</span></button>
         <button id="store-check" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-shield"/></svg><span>Check installed</span></button>
         <button id="store-add" class="btn btn-primary" type="button" title="Add your own item from any GitHub repository. It gets the same card and version picker as the built-in items."><svg class="icon"><use href="#i-plus"/></svg><span>Add item</span></button>
         <div id="store-cats" class="chips"></div>
         <span id="store-check-info" class="muted small"></span>
         <span id="store-latest-info" class="muted small"></span>
       </div>
-      <p class="store-note muted small">Each card shows the newest release on GitHub. Press <b>Versions</b> on a card to install an older release, for example when a newer one does not work on your PS5. Press <b>Add item</b> to add any GitHub project to the Store on this PC.</p>
+      <p class="store-note muted small">Each card shows the newest release on GitHub. Version checks use the GitHub release feed and saved results, so they work without a token. <b>Versions</b> and installs read the release files from the GitHub API. Cards with a <b>Catalog</b> badge come from the <a href="https://prosperostore.net/" target="_blank" rel="noopener">PS5 Homebrew Catalog</a> (about 300 native PS5 apps) and install the release file listed there, checked with its SHA-256. Press <b>Versions</b> on a GitHub card to install an older release, for example when a newer one does not work on your PS5. Press <b>Add item</b> to add any GitHub project to the Store on this PC.</p>
       <div id="store-grid" class="store-grid"></div>
       <div class="card pop" style="--d:40ms">
         <div class="card-head">
@@ -951,6 +951,8 @@
               <label class="field"><span>FTP user</span><input id="set-ftp-user" class="input" type="text" autocomplete="off" spellcheck="false"></label>
               <label class="field"><span>FTP password</span><input id="set-ftp-pass" class="input" type="password" autocomplete="off"></label>
             </div>
+            <label class="field"><span>GitHub token (optional)</span><input id="set-github-token" class="input" type="password" maxlength="200" autocomplete="off" spellcheck="false" placeholder="ghp_... or github_pat_..."></label>
+            <span class="muted small">Optional. Version checks use GitHub release feeds, so they do not need a token. Without a token, GitHub allows 60 API requests an hour for installs, <b>Versions</b> lists and updates. A free GitHub token raises that to 5,000 an hour. The token is saved only in <code>data/config.json</code> on this PC.</span>
             <div class="settings-switches">
               <label class="check"><input id="set-keep-app-backup" type="checkbox"><span>Keep the old app folder on the PS5 after an update (rollback copy)</span></label>
               <span class="muted small">Saved in <code>/data/prospero-studio-backup/&lt;title ID&gt;</code> on the PS5 internal drive. One copy per app; a new update replaces the old copy. Turn this off to remove the copy after each update.</span>

@@ -6,9 +6,25 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v0.9)
+## What it does today (v1.0)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+New in v1.0:
+
+- **Bigger Store**: 384 items - 92 built-in payloads, tools and store apps plus 292 native
+  PS5 apps from the PS5 Homebrew Catalog (prosperostore.net) with a **Catalog** badge,
+  SHA-256 checked installs from the catalog release file, a 60-card grid with **Show more
+  apps**, and category chips for emulators, games, game ports, media and AI.
+- **Store version checks without a GitHub token**: **Check latest versions**, the card
+  badges and **Check installed** use saved GitHub results, then the GitHub release feed,
+  then older saved results. In a local test all 384 items were checked with 0 GitHub API
+  calls. Installs and **Versions** still read the GitHub API; an optional GitHub token in
+  Settings raises that limit.
+- **FPKG, FFPKG and exFAT conversion** on the Game Dump page with live progress, Stop, and
+  a safe replace that keeps the old file (PS5 Dump Forge PC tool). Upload, copy, move and
+  unpack limits were raised for large games. The Farming Simulator 25 FPKG built this way
+  was installed and started on a real PS5.
 
 New in v0.9 (not yet run on a real PS5 - the console was off during the build):
 
@@ -35,7 +51,7 @@ New in v0.9 (not yet run on a real PS5 - the console was off during the build):
 - **Updates for apps, payloads and HEN**: Dashboard card that checks installed PS5 store
   items and payloads plus files in your PC payload library, with Update and Update all and
   a Setting to check when the app opens.
-- **Payload repositories**: 18 built-in GitHub repositories on the Payloads page, with
+- **Payload repositories**: 66 built-in GitHub repositories on the Payloads page, with
   release lists, Download to library (SHA-256 checked, old file kept in `data/backups`) and
   Add custom repository.
 - **File manager upgrades**: tick boxes with Select all, Delete selected, Copy to and Move
@@ -75,11 +91,18 @@ New in v0.9 (not yet run on a real PS5 - the console was off during the build):
   jailbroken yet, download and start the host tool (DNS 53 + HTTPS 443), set the PS5 DNS to
   this PC, then open Settings > User's Guide on the PS5. The page also builds
   `/data/ps5_autoloader/autoload.txt` and links to other autoloaders.
-- **Guides** - 60 checked links in 8 categories (Jailbreak, Store, HEN, Tool, Server, Manager,
+- **Guides** - 62 checked links in 8 categories (Jailbreak, Store, HEN, Tool, Server, Manager,
   Guide, App): catalogs, stores, Linux, emulators, remote loader, homebrew SDK and more. Search,
   category chips, Copy link and Open in Store.
-- **Store** - homebrew catalog (in `catalog.json`, 43 items: stores, HENs, payloads, servers
-  and tools, including ps5-exporter and ps5-fan-control). **Add item** on the Store page opens a form that turns any GitHub release into a
+- **Store** - homebrew catalog: `catalog.json` has 92 built-in items (11 stores, HENs, payloads,
+  servers and tools, including ps5-exporter and ps5-fan-control) and the page also lists 292
+  native PS5 apps from the PS5 Homebrew Catalog (prosperostore.net, cached for 6 hours).
+  Catalog cards have a **Catalog** badge: their release file, version and SHA-256 come from that
+  catalog, so they need no GitHub API call. **Check latest versions** and **Check installed**
+  read the GitHub release feed (Atom) and saved results, so they work for every item without a
+  GitHub token (local test: 384 of 384 checked, 0 API calls). Installs and **Versions** read the
+  release files from the GitHub API. The grid shows 60 cards at a time with **Show more
+  apps**; search and the category chips cover all items. **Add item** on the Store page opens a form that turns any GitHub release into a
   Store card on this PC, saved in `data/custom_catalog.json`; **Check releases** shows the
   release files to pick from, and custom cards have Edit and Remove. Every card, built-in or
   custom, has the same version picker. It reads the latest GitHub
@@ -113,11 +136,12 @@ New in v0.9 (not yet run on a real PS5 - the console was off during the build):
   it inside the app on the PS5. If an app has two copies (the installed folder and an `.exfat`
   image, for example after a switch from image to folder), the card shows a red **Two copies**
   warning with both paths and asks you to remove one copy.
-- **Store apps** - 9 homebrew stores can be installed from the Store: **ProsperoStore** (app
+- **Store apps** - 10 homebrew stores can be installed from the Store: **ProsperoStore** (app
   ZIP), **ProsperoStore (homebrew.page)** (app ZIP), **Orbit Store** (app ZIP), **BlackBox**
   (app ZIP), **RecompStore** (installer ELF), **Ghost Launcher** (app ZIP), **JB Store** (app
-  ZIP), **Padrino Store** (app ZIP, folder install with version check and safe update) and
-  **Omega** (installer ELF, home screen with a homebrew store).
+  ZIP), **FuckDLPSTeam** (app ZIP, from the PS5 Homebrew Catalog), **Padrino Store** (app ZIP,
+  folder install with version check and safe update) and **Omega** (installer ELF, home screen
+  with a homebrew store).
 - **Game Dump** - dumps a game you own from the PS5 with **PS5 App Dumper** (v2.10,
   `EchoStretch/ps5-app-dumper`, firmware 1.00 to 13.60). Start the payload with one press, pick
   a title and a destination (USB drive or console storage), then press **Dump**. The page shows
@@ -148,7 +172,8 @@ New in v0.9 (not yet run on a real PS5 - the console was off during the build):
   quick actions, and **Run full test** - one press checks every service and the main console
   files and settings, and shows a Pass / Fail / Warn / Skip report with a Copy button.
 - **Settings** - PS5 IP address, ports (FTP, ELF loader, PKG installer, shell, kernel log), FTP
-  login, two store switches (**Keep the old app folder on the PS5**, **Auto-update installed apps
+  login, an optional **GitHub token** (raises the GitHub API limit for installs, **Versions** and
+  updates from 60 to 5,000 an hour; kept only in `data/config.json`), two store switches (**Keep the old app folder on the PS5**, **Auto-update installed apps
   when the Store opens**), **Find my PS5** (scan the local network for the console), **Reset
   settings**, and **App backups on the PS5** (old app folders with version, size and file count;
   Refresh, Delete and Delete all backups).

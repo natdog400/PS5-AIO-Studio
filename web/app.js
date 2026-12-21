@@ -60,6 +60,7 @@ const state = {
   forge: { data: null, timer: null, folder: "", format: "pkg" },
   page: "dashboard",
   storeFilter: { q: "", cat: "All" },
+  storeLimit: 60,
   storeChecked: null,
   storeLast: {},
   storeLatest: { items: {}, time: 0, loaded: false, loading: false, error: "" },
@@ -303,12 +304,12 @@ async function loadDashboard() {
 
 function catClass(cat) {
   const key = String(cat || "").toLowerCase();
-  if (key === "hen") return "b-violet";
-  if (key === "jailbreak") return "b-amber";
-  if (key === "manager") return "b-blue";
-  if (key === "tool") return "b-cyan";
+  if (key === "hen" || key === "emulator") return "b-violet";
+  if (key === "jailbreak" || key === "game port") return "b-amber";
+  if (key === "manager" || key === "ai") return "b-blue";
+  if (key === "tool" || key === "media") return "b-cyan";
   if (key === "server") return "b-green";
-  if (key === "store") return "b-pink";
+  if (key === "store" || key === "game") return "b-pink";
   return "b-gray";
 }
 
@@ -320,6 +321,11 @@ function catIcon(cat) {
   if (key === "tool") return "bolt";
   if (key === "server") return "server";
   if (key === "store") return "store";
+  if (key === "emulator") return "play";
+  if (key === "game") return "sparkles";
+  if (key === "game port") return "disc";
+  if (key === "media") return "pulse";
+  if (key === "ai") return "cpu";
   return "pkg";
 }
 
@@ -341,7 +347,7 @@ async function loadStore() {
 }
 
 function renderStoreCats() {
-  const order = ["Store", "Jailbreak", "HEN", "Manager", "Server", "Tool"];
+  const order = ["Store", "Jailbreak", "HEN", "Manager", "Server", "Tool", "Emulator", "Game", "Game port", "Media", "AI"];
   const rank = (c) => (order.includes(c) ? order.indexOf(c) : order.length);
   const cats = ["All", ...Array.from(new Set(state.catalog.map((i) => i.category || "Other")))
     .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))];
@@ -436,7 +442,12 @@ function renderStore() {
     grid.innerHTML = '<div class="empty-state">' + icon("search") + "<b>No homebrew found</b><span>Try another search or category.</span></div>";
     return;
   }
-  grid.innerHTML = items.map((i, idx) => {
+  const limit = state.storeLimit || 60;
+  const shown = items.slice(0, limit);
+  const moreBtn = items.length > shown.length
+    ? `<div class="store-more-wrap"><button id="store-more" class="btn btn-soft" type="button">Show more apps (${items.length - shown.length} left)</button></div>`
+    : "";
+  grid.innerHTML = shown.map((i, idx) => {
     const chk = state.storeChecked && state.storeChecked[i.id];
     let stateBadge = "";
     if (chk && !chk.error && chk.installed) {
@@ -484,11 +495,17 @@ function renderStore() {
     const customBadge = i.custom
       ? '<span class="badge b-cyan" title="Added on this PC in data/custom_catalog.json.">Custom</span>'
       : "";
+    const remoteBadge = i.remote
+      ? '<span class="badge b-cyan" title="From the PS5 Homebrew Catalog (prosperostore.net). Installs the release file listed there.">Catalog</span>'
+      : "";
     const latestBadge = latestOk
-      ? `<span class="badge b-blue" title="Newest release file on GitHub: ${esc(latest.name)}">Latest ${esc(latest.tag)}</span>`
+      ? `<span class="badge b-blue" title="${latest.name ? "Newest release file on GitHub: " + esc(latest.name) : "Newest release from the GitHub release feed."}">Latest ${esc(latest.tag)}</span>`
+      : "";
+    const latestSource = latestOk
+      ? (latest.feed ? " from the release feed" : ((latest.stale || latest.saved) ? " from a saved result" : ""))
       : "";
     const latestHtml = latestOk
-      ? `<div class="store-latest"><span class="muted small">Newest file: <b>${esc(latest.name)}</b>${latest.size ? " &middot; " + fmtBytes(latest.size) : ""}${latest.published ? " &middot; " + esc(String(latest.published).slice(0, 10)) : ""}</span>${latest.prerelease ? '<span class="badge b-amber" title="The project has no stable release with a file yet.">Pre-release</span>' : ""}</div>`
+      ? `<div class="store-latest"><span class="muted small">${latest.name ? "Newest file: <b>" + esc(latest.name) + "</b>" + (latest.size ? " &middot; " + fmtBytes(latest.size) : "") : "Newest release: <b>" + esc(latest.tag) + "</b>"}${latest.published ? " &middot; " + esc(String(latest.published).slice(0, 10)) : ""}${latestSource}</span>${latest.prerelease ? '<span class="badge b-amber" title="The project has no stable release with a file yet.">Pre-release</span>' : ""}</div>`
       : (latest && latest.error ? `<div class="store-latest"><span class="muted small">Version check: ${esc(latest.error)}</span></div>` : "");
     const vp = state.storeVersions[i.id];
     let versionsHtml = "";
@@ -519,6 +536,7 @@ function renderStore() {
         </div>
         <div class="store-badges">
           ${customBadge}
+          ${remoteBadge}
           <span class="badge ${catClass(i.category)}">${esc(i.category || "Other")}</span>
           ${latestBadge}
           ${stateBadge}
@@ -534,7 +552,7 @@ function renderStore() {
       ${versionsHtml}
       ${hashHtml}
     </article>`;
-  }).join("");
+  }).join("") + moreBtn;
 }
 
 async function installItem(btn) {
@@ -2400,6 +2418,7 @@ async function loadSettings() {
   $("#set-klog-port").value = cfg.klog_port;
   $("#set-ftp-user").value = cfg.ftp_user || "";
   $("#set-ftp-pass").value = cfg.ftp_pass || "";
+  $("#set-github-token").value = cfg.github_token || "";
   $("#set-keep-app-backup").checked = cfg.keep_app_backup !== false;
   $("#set-auto-update-apps").checked = !!cfg.auto_update_apps;
   $("#set-check-updates").checked = cfg.check_updates_startup !== false;
@@ -2428,6 +2447,7 @@ async function saveSettings(ev) {
         klog_port: Number($("#set-klog-port").value),
         ftp_user: $("#set-ftp-user").value.trim(),
         ftp_pass: $("#set-ftp-pass").value,
+        github_token: $("#set-github-token").value.trim(),
         keep_app_backup: $("#set-keep-app-backup").checked,
         auto_update_apps: $("#set-auto-update-apps").checked,
         check_updates_startup: $("#set-check-updates").checked,
@@ -2453,7 +2473,7 @@ async function resetSettings() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         host: "", ftp_port: 2121, elf_port: 9021, pkg_port: 9090, sh_port: 2323, klog_port: 3232,
-        ftp_user: "anonymous", ftp_pass: "anonymous",
+        ftp_user: "anonymous", ftp_pass: "anonymous", github_token: "",
         keep_app_backup: true, auto_update_apps: false, check_updates_startup: true,
       }),
     });
@@ -5290,6 +5310,7 @@ document.addEventListener("click", async (ev) => {
   if (gotoStore) {
     const item = (state.catalog || []).find((c) => c.id === gotoStore.dataset.gotoStore);
     state.storeFilter = { q: item ? item.name : "", cat: "All" };
+    state.storeLimit = 60;
     const input = $("#store-search");
     if (input) input.value = state.storeFilter.q;
     showPage("store");
@@ -5519,7 +5540,14 @@ document.addEventListener("click", async (ev) => {
   const cat = ev.target.closest("#store-cats .chip");
   if (cat) {
     state.storeFilter.cat = cat.dataset.cat;
+    state.storeLimit = 60;
     renderStoreCats();
+    renderStore();
+    return;
+  }
+
+  if (ev.target.closest("#store-more")) {
+    state.storeLimit = (state.storeLimit || 60) + 60;
     renderStore();
     return;
   }
@@ -5847,6 +5875,7 @@ function bindInputs() {
 
   $("#store-search").addEventListener("input", (ev) => {
     state.storeFilter.q = ev.target.value.trim();
+    state.storeLimit = 60;
     renderStore();
   });
 

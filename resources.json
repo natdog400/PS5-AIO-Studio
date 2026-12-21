@@ -563,6 +563,24 @@
       "description": "Sony's own instructions for the detachable disc drive on PS5 Slim Digital and PS5 Pro. Sony says an internet connection is needed to pair the drive and console at setup.",
       "how": "Use this only to check the official pairing rule. Do not update a jailbroken console to pair a drive, because the update removes the jailbreak.",
       "url": "https://www.playstation.com/en-us/support/hardware/ps5-disc-drive-set-up"
+    },
+    {
+      "id": "ps5-payloads-mirror",
+      "name": "PS5 payloads mirror (itsPLK)",
+      "category": "Guide",
+      "author": "itsPLK",
+      "description": "Current list of trusted PS5 payloads with versions and links to each project release. Good for a quick version check.",
+      "how": "Open the list, pick a payload and add its GitHub repository in the Store with Add item or on the Payloads page.",
+      "url": "https://github.com/itsPLK/ps5-payloads-mirror"
+    },
+    {
+      "id": "ps5-payloads-atlas",
+      "name": "PS5 Payloads Atlas",
+      "category": "Guide",
+      "author": "lucaszhongsj",
+      "description": "Large catalogue of PS5 payloads with categories, versions and short descriptions, updated hourly.",
+      "how": "Browse the table to find a payload. Each source link goes to the developer repository.",
+      "url": "https://github.com/lucaszhongsj/ps5-payloads-atlas"
     }
   ]
 }

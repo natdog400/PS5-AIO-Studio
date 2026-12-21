@@ -446,6 +446,498 @@
       "repo": "owendswang/ps5-fan-control",
       "asset": "^ps5-fan-control.*\\.elf$",
       "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "spotless",
+      "name": "Spotless",
+      "author": "abhi245y",
+      "category": "Tool",
+      "description": "Spotify client research build for the PS5. Plays music without a PSN account.",
+      "repo": "abhi245y/spotless",
+      "asset": "^Spotless\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "unrar-ps5",
+      "name": "unrar-ps5",
+      "author": "bizkut",
+      "category": "Tool",
+      "description": "UnRAR payload for extracting homebrew archives on the PS5.",
+      "repo": "bizkut/unrar-ps5",
+      "asset": "^unrar_ps5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "psstats",
+      "name": "PSStats",
+      "author": "chongchonghaoman",
+      "category": "Tool",
+      "description": "Syncs PS5 playtime, trophies and cover art to a web page. Pair it with a QR code on the TV.",
+      "repo": "chongchonghaoman/psstats",
+      "asset": "^psstats-connect\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-control-hub",
+      "name": "PS5 Control Hub (KBM Bridge)",
+      "author": "coru182",
+      "category": "Tool",
+      "description": "Adds keyboard and mouse to PS5 games that do not support them.",
+      "repo": "coru182/ps5-control-hub",
+      "asset": "^ps5-control-hub-v.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "haul",
+      "name": "Haul",
+      "author": "dang3rzone",
+      "category": "Tool",
+      "description": "Game storage and file manager. Shows every game on every drive and moves games safely.",
+      "repo": "dang3rzone/haul",
+      "asset": "^haul\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "omnipad-ps5",
+      "name": "OmniPad PS5",
+      "author": "diegobarbosaa",
+      "category": "Tool",
+      "description": "Universal controller engine with a web dashboard. Firmware 7.00 to 13.60.",
+      "repo": "diegobarbosaa/omnipad-ps5",
+      "asset": "^OmniPad-PS5-.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "hush",
+      "name": "Hush",
+      "author": "disco-trooper",
+      "category": "Tool",
+      "description": "Turns off the PS5 recent-gameplay recording, so nothing is recorded in the background.",
+      "repo": "disco-trooper/hush",
+      "asset": "^hush\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "garlic-worker",
+      "name": "Garlic Worker",
+      "author": "earthonion",
+      "category": "Tool",
+      "description": "Background worker that helps decrypt, encrypt and resign PS4 and PS5 saves. It connects to garlicsaves.com only when you opt in.",
+      "repo": "earthonion/garlic-worker",
+      "asset": "^garlic-worker-ps5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "y2jb-update-blocker",
+      "name": "YouTube Update Blocker",
+      "author": "epinorr",
+      "category": "Tool",
+      "description": "Blocks YouTube app update metadata, so the Y2JB autoloader entry keeps working.",
+      "repo": "epinorr/y2jb-update-blocker",
+      "asset": "^YT-Blocker_.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "neoenabler",
+      "name": "NeoEnabler",
+      "author": "gasb07",
+      "category": "Tool",
+      "description": "Lets PS4 games without PS4 support get patches from ps-patch-system, for example higher resolutions. The release file is neo-manager.elf.",
+      "repo": "gasb07/NeoEnabler",
+      "asset": "^neo-manager\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps4mount",
+      "name": "PS4 Mount",
+      "author": "gasb07",
+      "category": "Tool",
+      "description": "Runs PS4 fake PKG games from a USB drive on a jailbroken PS5 without installing them.",
+      "repo": "gasb07/ps4mount",
+      "asset": "^ps4mount\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-game-compressor",
+      "name": "PS5 Game Compressor",
+      "author": "gcoding97",
+      "category": "Tool",
+      "description": "Compresses, unpacks, validates and repairs ShadowMountPlus game folders on the PS5.",
+      "repo": "gcoding97/ps5-game-compressor",
+      "asset": "^game-compressor\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "welcomehubactivator",
+      "name": "Welcome Hub Activator",
+      "author": "ghost1372",
+      "category": "Tool",
+      "description": "Payload that enables the Welcome Hub on the PS5.",
+      "repo": "ghost1372/WelcomeHubActivator",
+      "asset": "^WelcomeHubActivator.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5save",
+      "name": "PS5Save",
+      "author": "heni0xyz",
+      "category": "Tool",
+      "description": "USB save backup utility for a jailbroken PS5. The release file is backup.elf.",
+      "repo": "heni0xyz/PS5Save",
+      "asset": "^backup\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-tailscale",
+      "name": "PS5 Tailscale",
+      "author": "holdmysocks",
+      "category": "Tool",
+      "description": "Tailscale for a jailbroken PS5. Reach the console over your tailnet for Remote Play and Moonlight streaming.",
+      "repo": "holdmysocks/ps5-tailscale",
+      "asset": "^tailscale-.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-disk-space-analyzer",
+      "name": "Disk Space Analyzer",
+      "author": "igorwojda",
+      "category": "Tool",
+      "description": "Storage use by folder, game and file. Delete, move and export a report.",
+      "repo": "igorwojda/ps5-disk-space-analyzer",
+      "asset": "^disk-space-analyzer-v.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps-patch-system",
+      "name": "PS Patch System",
+      "author": "illusionyy",
+      "category": "Tool",
+      "description": "App patch system for PS4 and PS5 games. This card installs patch-bundle-loader-prospero.elf; the release also has bundle files.",
+      "repo": "illusionyy/ps-patch-system",
+      "asset": "^patch-bundle-loader-prospero\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "poords4",
+      "name": "PoorDS4",
+      "author": "ItsBlurf",
+      "category": "Tool",
+      "description": "Use a wireless DualShock 4 in native PS5 games on a jailbroken console.",
+      "repo": "ItsBlurf/poords4",
+      "asset": "^PoorDS4\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-lapy-jb-daemon",
+      "name": "Lapy JB Daemon",
+      "author": "itsPLK",
+      "category": "Tool",
+      "description": "Homebrew jailbreak-on-demand daemon for the PS5. It copies the etaHEN jailbreak API.",
+      "repo": "itsPLK/PS5-Lapy-JB-Daemon",
+      "asset": "^lapy_jb_daemon-v.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "zsshd",
+      "name": "zsshd",
+      "author": "jinxcase000",
+      "category": "Server",
+      "description": "Small SSH server payload for the PS5 with a root shell, built-in commands and scripting support.",
+      "repo": "jinxcase000/zsshd",
+      "asset": "^zsshd-ps5-v.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-date-time-sync",
+      "name": "PS5 Date Time Sync",
+      "author": "kerrdec97",
+      "category": "Tool",
+      "description": "Restores the system date and time from public NTP servers.",
+      "repo": "kerrdec97/ps5-date-time-sync",
+      "asset": "^ps5-date-time-sync\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-patchdl",
+      "name": "PatchDL",
+      "author": "knutwurst",
+      "category": "Tool",
+      "description": "Finds and downloads official PS5 and PS4 game updates from the console, with a web page.",
+      "repo": "knutwurst/ps5-patchdl",
+      "asset": "^patchdl_.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-homeassistant",
+      "name": "PS5 Home Assistant",
+      "author": "Marice",
+      "category": "Tool",
+      "description": "Makes the PS5 a Home Assistant device over MQTT, with sensors, notifications and controls.",
+      "repo": "Marice/ps5-homeassistant",
+      "asset": "^ps5-homeassistant\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-signal",
+      "name": "PS5 Signal",
+      "author": "Marice",
+      "category": "Tool",
+      "description": "Plays beep tunes and LED colour patterns on the PS5 through a small HTTP API.",
+      "repo": "Marice/ps5-signal",
+      "asset": "^ps5-signal\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-smbd",
+      "name": "PS5 SMB Server",
+      "author": "Marice",
+      "category": "Server",
+      "description": "SMB file sharing for /data and /mnt on the PS5. Login ps5 / ps5.",
+      "repo": "Marice/ps5-smbd",
+      "asset": "^ps5-smbd\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "pswloader",
+      "name": "PSWloader",
+      "author": "mr-Native",
+      "category": "Tool",
+      "description": "Experimental payload that boots Windows 11 on a jailbroken PS5. Needs an official Windows ISO and licence. The release also has the setup files.",
+      "repo": "mr-Native/PSWloader",
+      "asset": "^PSWloader\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "shadowripper",
+      "name": "ShadowRipper",
+      "author": "muhammad939",
+      "category": "Tool",
+      "description": "Rips game discs and installed titles to an exFAT USB drive with SHA-256 checks.",
+      "repo": "muhammad939/shadowripper",
+      "asset": "^shadowripper-v.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-aria2",
+      "name": "PS5 aria2",
+      "author": "owendswang",
+      "category": "Tool",
+      "description": "aria2 download manager payload for the PS5.",
+      "repo": "owendswang/ps5-aria2",
+      "asset": "^aria2-v.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-syslang",
+      "name": "PS5 SysLang",
+      "author": "owendswang",
+      "category": "Tool",
+      "description": "Changes the ShellUI system language. This card installs the en-US file; the other language files are on the GitHub release.",
+      "repo": "owendswang/ps5-syslang",
+      "asset": "^syslang-en-US-v.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-web-browser-fullscreen",
+      "name": "Web Browser Fullscreen",
+      "author": "owendswang",
+      "category": "Tool",
+      "description": "Makes the PS5 web browser open in fullscreen mode.",
+      "repo": "owendswang/ps5-web-browser-fullscreen",
+      "asset": "^web-browser-fullscreen-v.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-web-file-manager",
+      "name": "Web File Manager",
+      "author": "owendswang",
+      "category": "Tool",
+      "description": "File manager for the PS5 with a web page. Needs websrv or a HEN.",
+      "repo": "owendswang/ps5-web-file-manager",
+      "asset": "^web-file-mgr-v.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "wfm-7zip-helper",
+      "name": "WFM 7-Zip Helper",
+      "author": "owendswang",
+      "category": "Tool",
+      "description": "Extraction helper for Web File Manager, based on 7-Zip.",
+      "repo": "owendswang/wfm-7zip-helper",
+      "asset": "^wfm-7zip-helper-v.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5debug-ng",
+      "name": "ps5debug-NG",
+      "author": "Pharaoh2k",
+      "category": "Tool",
+      "description": "PS5 debugger payload. A userland TCP server that runs inside SceShellCore.",
+      "repo": "Pharaoh2k/ps5debug-NG",
+      "asset": "^ps5debug-NG_v.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "kraken-mount",
+      "name": "Kraken Mount",
+      "author": "quer3q",
+      "category": "Tool",
+      "description": "Small game mounter and library manager for PS5 and PS4 dumps.",
+      "repo": "quer3q/kraken-mount",
+      "asset": "^kraken-mount\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "browserps5",
+      "name": "BrowserPS5",
+      "author": "ramalhoboss",
+      "category": "Tool",
+      "description": "Full web browser for the PS5. A port of current WebKit with JavaScript JIT. The release file is BrowserPS5.elf.",
+      "repo": "ramalhoboss/browserps5",
+      "asset": "^BrowserPS5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-airplay",
+      "name": "PS5 AirPlay",
+      "author": "rodri0x",
+      "category": "Tool",
+      "description": "AirPlay screen-mirroring receiver. Mirror an iPhone, iPad or Mac to the TV with sound.",
+      "repo": "rodri0x/ps5-airplay",
+      "asset": "^airplay-installer\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "orbit-play-ps5",
+      "name": "Orbit Play",
+      "author": "saawant12",
+      "category": "Tool",
+      "description": "Remote Play helper for a jailbroken PS5. Needs the OrbitPlay PC app from the same release.",
+      "repo": "saawant12/orbit-play-ps5",
+      "asset": "^orbit-play-.*-ps5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "memdbg",
+      "name": "MemDBG",
+      "author": "seregonwar",
+      "category": "Tool",
+      "description": "Memory debugging and inspection suite for PS4 and PS5. The release has the PS5 ELF and host tools.",
+      "repo": "seregonwar/memdbg",
+      "asset": "^MemDBG-ps5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "chronicloader",
+      "name": "ChronicLoader",
+      "author": "stonedmodder",
+      "category": "Tool",
+      "description": "Payload updater and autoload.txt manager for the PS5.",
+      "repo": "stonedmodder/chronicloader-ps5-payload",
+      "asset": "^chronicloader\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "kabuki-ps5",
+      "name": "Kabuki",
+      "author": "stupiditytries",
+      "category": "Tool",
+      "description": "Native ShellUI control-centre overlay that homebrew can add tiles to.",
+      "repo": "stupiditytries/kabuki-ps5",
+      "asset": "^kabuki-ps5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-fgng",
+      "name": "FGNG (FrameGen NextGeneration)",
+      "author": "swordpdf",
+      "category": "Tool",
+      "description": "Frame generation for PS5 and PS5 Pro: 30 to 60, 40 to 120 and 60 to 120 FPS.",
+      "repo": "swordpdf/ps5-fgng",
+      "asset": "^ps5-fg-ng-[0-9.]+\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-browser-cache-cleaner",
+      "name": "Browser Cache Cleaner",
+      "author": "techsociology",
+      "category": "Tool",
+      "description": "Wipes the WebKit browser cache, cookies and local storage on the PS5.",
+      "repo": "techsociology/ps5_appcache_remove",
+      "asset": "^Browser_appCache_remove\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5diag",
+      "name": "PS5Diag",
+      "author": "tojala1998",
+      "category": "Tool",
+      "description": "Read-only hardware diagnostics and live system monitoring with a DxDiag-style report.",
+      "repo": "tojala1998/ps5diag",
+      "asset": "^ps5diag\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "apr-emu-updater",
+      "name": "APR Emu Updater",
+      "author": "tsuramatsu1",
+      "category": "Tool",
+      "description": "Keeps APR Emu up to date on installed titles, from a web page on the console.",
+      "repo": "tsuramatsu1/apr-emu-updater",
+      "asset": "^apr_emu_updater_v.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "hearbridge-ps5",
+      "name": "HearBridge",
+      "author": "x-f1reball-x",
+      "category": "Tool",
+      "description": "Play PS5 game audio on Bluetooth headphones or earbuds.",
+      "repo": "x-f1reball-x/hearbridge-ps5",
+      "asset": "^HearBridge-.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "prefbar",
+      "name": "PrefBar",
+      "author": "X1NONs",
+      "category": "Tool",
+      "description": "On-screen performance overlay: FPS, CPU and GPU load, temperatures, fan and memory.",
+      "repo": "X1NONs/PrefBar",
+      "asset": "^prefbar_.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-tabshifter",
+      "name": "TabShifter",
+      "author": "xvvulcanvx",
+      "category": "Tool",
+      "description": "Moves apps between the Games and Media tabs and hides offline PSN apps.",
+      "repo": "xvvulcanvx/ps5-tabshifter",
+      "asset": "^TabShifter\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "liveshell",
+      "name": "LiveShell",
+      "author": "ZiZc3",
+      "category": "Tool",
+      "description": "Animated backgrounds for the PS5 home screen.",
+      "repo": "ZiZc3/LiveShell",
+      "asset": "^liveshell\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "fuckdlpsteam",
+      "name": "FuckDLPSTeam",
+      "author": "AngelXex",
+      "category": "Store",
+      "description": "Community store app listed in the PS5 Homebrew Catalog (a scraper for DLPSGame).",
+      "repo": "ProsperoApps/FuckDLPSTeam",
+      "asset": "^PPSA98520\\.zip$",
+      "install_dir": "/data/homebrew",
+      "kind": "app",
+      "app_id": "PPSA98520"
     }
   ]
 }

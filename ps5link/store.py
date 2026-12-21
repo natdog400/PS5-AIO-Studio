@@ -9,7 +9,9 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 
 from . import __version__, settings
@@ -19,14 +21,28 @@ RESOURCES_PATH = os.path.join(settings.ROOT, "resources.json")
 CUSTOM_CATALOG_PATH = os.path.join(settings.DATA_DIR, "custom_catalog.json")
 PAYLOAD_REPOS_PATH = os.path.join(settings.ROOT, "payload_repos.json")
 CUSTOM_REPOS_PATH = os.path.join(settings.DATA_DIR, "payload_repos.json")
-CATEGORIES = ("Store", "Jailbreak", "HEN", "Manager", "Server", "Tool")
+CATEGORIES = (
+    "Store", "Jailbreak", "HEN", "Manager", "Server", "Tool",
+    "Emulator", "Game", "Game port", "Media", "AI",
+)
 ITEM_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,48}$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 APP_ID_RE = re.compile(r"^[A-Za-z0-9_-]{3,20}$")
 DEFAULT_INSTALL_DIR = {"app": "/data/homebrew", "elf": "/data/nexHEN/payloads"}
 RELEASES_URL = "https://api.github.com/repos/{repo}/releases?per_page=30"
+FEED_URL = "https://github.com/{repo}/releases.atom"
+ATOM_NS = {"a": "http://www.w3.org/2005/Atom"}
 USER_AGENT = "ProsperoStudio/" + __version__
 CACHE_MAX_AGE = 30 * 60
+PS5_CATALOG_URL = "https://prosperostore.net/catalog/v1.json"
+PS5_CATALOG_TTL = 6 * 60 * 60
+REMOTE_CATEGORIES = {
+    "store": "Store", "emulators": "Emulator", "homebrew-games": "Game",
+    "pc-ports": "Game port", "console-ports": "Game port",
+    "utilities": "Tool", "tools": "Tool", "showcases": "Tool",
+    "video": "Media", "music": "Media", "streaming": "Media", "ai": "AI",
+}
+_remote_items_cache = {"time": 0.0, "items": []}
 
 _cache_lock = threading.RLock()
 _key_locks = {}
@@ -231,15 +247,149 @@ def _read_builtin_items():
     ]
 
 
+def numeric_version(text):
+    """Leading number parts of a version: 'v1.72-beta' gives (1, 72). Empty tuple when none."""
+    match = re.match(r"^[vV]?(\d+(?:\.\d+)*)", str(text or "").strip())
+    if not match:
+        return ()
+    return tuple(int(part) for part in match.group(1).split("."))
+
+
+def loose_compare(a, b):
+    """Compare the number parts of two versions, also when they have a suffix like -beta."""
+    pa, pb = numeric_version(a), numeric_version(b)
+    if not pa or not pb:
+        return 0
+    size = max(len(pa), len(pb))
+    pa = pa + (0,) * (size - len(pa))
+    pb = pb + (0,) * (size - len(pb))
+    return (pa > pb) - (pa < pb)
+
+
+def _ps5_catalog_path():
+    settings.ensure_dirs()
+    return os.path.join(settings.CACHE_DIR, "ps5_catalog.json")
+
+
+def _read_ps5_catalog_cache():
+    try:
+        with open(_ps5_catalog_path(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("apps"), list):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def _fetch_ps5_catalog():
+    """Apps from the PS5 Homebrew Catalog (prosperostore.net), cached for 6 hours."""
+    settings.ensure_dirs()
+    cached = _read_ps5_catalog_cache()
+    now = time.time()
+    if cached and now - float(cached.get("time") or 0) < PS5_CATALOG_TTL:
+        return cached["apps"]
+    req = urllib.request.Request(
+        PS5_CATALOG_URL, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as res:
+            data = json.load(res)
+    except (urllib.error.URLError, OSError, ValueError):
+        return cached.get("apps") or []
+    apps = data.get("apps") if isinstance(data, dict) else None
+    if not isinstance(apps, list):
+        return cached.get("apps") or []
+    try:
+        tmp = _ps5_catalog_path() + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"time": now, "apps": apps}, f)
+        os.replace(tmp, _ps5_catalog_path())
+    except OSError:
+        pass
+    return apps
+
+
+def _remote_catalog_items(refresh=False):
+    """Native PS5 apps from the PS5 Homebrew Catalog as Store items.
+
+    Each item carries its own release file (URL, version and SHA-256), so install and
+    update checks for these apps do not use the GitHub API.
+    """
+    if not refresh and _remote_items_cache["items"] and time.time() - _remote_items_cache["time"] < 60:
+        return _remote_items_cache["items"]
+    if refresh:
+        try:
+            os.remove(_ps5_catalog_path())
+        except OSError:
+            pass
+    out = []
+    for app in _fetch_ps5_catalog():
+        if not isinstance(app, dict):
+            continue
+        if str(app.get("format") or "zip").lower() != "zip":
+            continue  # this Store installs app ZIP folders only
+        titleid = str(app.get("titleid") or "").strip()
+        name = str(app.get("name") or "").strip()
+        url = str(app.get("artifact_url") or "").strip()
+        if not titleid or not name or not url.startswith("https://"):
+            continue
+        if not APP_ID_RE.match(titleid):
+            continue
+        version = str(app.get("version") or "").strip() or "latest"
+        repo = str(app.get("source_repo") or "").strip()
+        repo = re.sub(r"^https?://(www\.)?github\.com/", "", repo, flags=re.IGNORECASE).strip("/")
+        category = REMOTE_CATEGORIES.get(str(app.get("category") or "").strip().lower(), "Tool")
+        asset = urllib.parse.unquote(url.split("/releases/download/")[-1].split("/")[-1].split("?")[0])
+        sha = str(app.get("sha256") or "").strip().lower()
+        out.append({
+            "id": "psc-" + _slug(titleid),
+            "name": name[:80],
+            "author": str(app.get("author") or "").strip()[:80] or "PS5 Homebrew Catalog",
+            "category": category,
+            "description": str(app.get("description") or "").strip()[:500],
+            "repo": repo,
+            "kind": "app",
+            "app_id": titleid,
+            "install_dir": "/data/homebrew",
+            "direct": {
+                "version": version,
+                "name": asset,
+                "url": url,
+                "sha256": sha if re.match(r"^[0-9a-f]{64}$", sha) else "",
+                "published": str(app.get("updated") or "")[:10],
+            },
+            "page": str(app.get("page") or "").strip(),
+            "remote": True,
+            "source": "PS5 Homebrew Catalog",
+        })
+    out.sort(key=lambda item: item["name"].lower())
+    _remote_items_cache["time"] = time.time()
+    _remote_items_cache["items"] = out
+    return out
+
+
 def load_catalog():
-    """Built-in catalog items plus the custom items saved on this PC."""
+    """Built-in catalog items, custom items saved on this PC and the PS5 Homebrew Catalog."""
     builtin = _read_builtin_items()
     custom = [dict(item, custom=True) for item in _read_custom_items_raw()]
-    if not custom:
-        return builtin
-    custom_by_id = {item["id"]: item for item in custom}
-    merged = [custom_by_id.pop(item["id"], item) for item in builtin]
-    merged.extend(custom_by_id.values())
+    merged = list(builtin)
+    if custom:
+        custom_by_id = {item["id"]: item for item in custom}
+        merged = [custom_by_id.pop(item["id"], item) for item in builtin]
+        merged.extend(custom_by_id.values())
+    used_ids = {item["id"] for item in merged}
+    used_apps = {
+        str(item.get("app_id") or "").strip().lower()
+        for item in merged if is_app(item)
+    }
+    for item in _remote_catalog_items():
+        app_key = str(item.get("app_id") or "").strip().lower()
+        if item["id"] in used_ids or app_key in used_apps:
+            continue
+        merged.append(item)
+        used_ids.add(item["id"])
+        used_apps.add(app_key)
     return merged
 
 
@@ -410,11 +560,19 @@ def _write_cache(cache):
         pass
 
 
+def _github_token():
+    try:
+        return str(settings.load().get("github_token") or "").strip()
+    except Exception:
+        return ""
+
+
 def _get_json(url):
-    req = urllib.request.Request(
-        url,
-        headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"},
-    )
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
+    token = _github_token()
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=20) as res:
             return json.load(res)
@@ -422,7 +580,12 @@ def _get_json(url):
         if exc.code == 404:
             raise StoreError("This project was not found on GitHub.") from exc
         if exc.code == 403:
-            raise StoreError("GitHub is limiting requests right now. Wait a few minutes and try again.") from exc
+            raise StoreError(
+                "GitHub is limiting requests right now. Wait a few minutes and try again, "
+                "or add a GitHub token in Settings."
+            ) from exc
+        if exc.code == 401:
+            raise StoreError("GitHub did not accept the token in Settings. Check or clear it.") from exc
         raise StoreError("GitHub returned error %s." % exc.code) from exc
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise StoreError("Cannot reach GitHub. Check your internet connection. [%s]" % exc) from exc
@@ -485,6 +648,102 @@ def _cache_put(key, record):
         _write_cache(cache)
 
 
+def _feed_cache_path():
+    settings.ensure_dirs()
+    return os.path.join(settings.CACHE_DIR, "release_feeds.json")
+
+
+def _feed_cache_get(repo):
+    with _cache_lock:
+        try:
+            with open(_feed_cache_path(), "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            return None
+    entry = data.get(repo.lower()) if isinstance(data, dict) else None
+    if isinstance(entry, dict) and isinstance(entry.get("time"), (int, float)) and entry.get("tag"):
+        return entry
+    return None
+
+
+def _feed_cache_put(repo, record):
+    with _cache_lock:
+        path = _feed_cache_path()
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        data = {
+            name: value for name, value in data.items()
+            if isinstance(value, dict) and isinstance(value.get("time"), (int, float))
+        }
+        data[repo.lower()] = record
+        try:
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            os.replace(tmp, path)
+        except OSError:
+            pass
+
+
+def _fetch_feed(repo):
+    """Newest release tag from the GitHub release Atom feed (not a GitHub API call)."""
+    req = urllib.request.Request(
+        FEED_URL.format(repo=repo),
+        headers={"User-Agent": USER_AGENT, "Accept": "application/atom+xml"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as res:
+            text = res.read()
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            raise StoreError("This project was not found on GitHub.") from exc
+        if exc.code in (403, 429):
+            raise StoreError("GitHub is limiting requests right now. Wait a few minutes and try again.") from exc
+        raise StoreError("GitHub returned error %s." % exc.code) from exc
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        raise StoreError("Cannot reach GitHub. Check your internet connection. [%s]" % exc) from exc
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError as exc:
+        raise StoreError("GitHub sent an unexpected release feed.") from exc
+    for entry in root.findall("a:entry", ATOM_NS):
+        link = ""
+        for node in entry.findall("a:link", ATOM_NS):
+            href = node.get("href") or ""
+            if node.get("rel") == "alternate" and "/releases/tag/" in href:
+                link = href
+                break
+        if not link:
+            continue
+        tag = urllib.parse.unquote(link.split("/releases/tag/", 1)[1])
+        updated = (entry.findtext("a:updated", "", ATOM_NS) or "").strip()[:10]
+        if tag:
+            return {"tag": tag, "published": updated}
+    raise StoreError("This project has no releases on GitHub.")
+
+
+def feed_latest(item, refresh=False):
+    """Newest release tag for an item from the GitHub release feed, cached for 30 minutes."""
+    repo = item["repo"]
+    key = repo.lower()
+    cached = _feed_cache_get(key)
+    if not refresh and cached is not None and time.time() - cached["time"] < CACHE_MAX_AGE:
+        return cached
+    with _key_lock("feed|" + key):
+        cached = _feed_cache_get(key)
+        if not refresh and cached is not None and time.time() - cached["time"] < CACHE_MAX_AGE:
+            return cached
+        data = _fetch_feed(repo)
+        record = {"time": time.time(), "tag": data["tag"], "published": data.get("published") or ""}
+        _feed_cache_put(key, record)
+        return record
+
+
 def _key_lock(key):
     with _key_locks_guard:
         lock = _key_locks.get(key)
@@ -542,19 +801,77 @@ def _releases_for(item, refresh=False):
         return record
 
 
+def _direct_release(item):
+    """The release file listed in the PS5 Homebrew Catalog (no GitHub API call)."""
+    direct = item.get("direct") if isinstance(item.get("direct"), dict) else {}
+    name = str(direct.get("name") or "").strip()
+    url = str(direct.get("url") or "").strip()
+    if not name or not url:
+        raise StoreError("This catalog item has no download file.")
+    version = str(direct.get("version") or "").strip() or "latest"
+    return {
+        "tag": version, "label": version, "name": name, "url": url, "size": 0,
+        "prerelease": False, "published": str(direct.get("published") or ""),
+        "sha256": str(direct.get("sha256") or "").strip().lower(),
+    }
+
+
 def latest_release(item, refresh=False):
     """Return {tag, name, url, size, ...} for the newest release file that matches item['asset']."""
+    if item.get("direct"):
+        return _direct_release(item)
+    return dict(_releases_for(item, refresh)["latest"])
+
+
+def latest_release_light(item, refresh=False):
+    """Newest release tag for Store cards and checks, without one GitHub API call per item.
+
+    Order: PS5 Homebrew Catalog file, fresh saved GitHub API result, GitHub release feed,
+    stale saved result. The GitHub API is called only when the feed and the saved results
+    give nothing.
+    """
+    if item.get("direct"):
+        return _direct_release(item)
+    key = "%s|%s" % (item["repo"], item.get("asset", ""))
+    cached = _cache_get(key)
+    fresh = cached is not None and time.time() - cached["time"] < CACHE_MAX_AGE
+    if fresh and not refresh:
+        return dict(cached["latest"], saved=True)
+    feed = None
+    try:
+        feed = feed_latest(item, refresh=refresh)
+    except StoreError:
+        feed = None
+    if feed and feed.get("tag"):
+        if cached and (cached.get("latest") or {}).get("tag") == feed["tag"]:
+            return dict(cached["latest"], saved=True)
+        return {
+            "tag": feed["tag"], "label": feed["tag"], "name": "", "url": "", "size": 0,
+            "prerelease": False, "published": feed.get("published") or "", "feed": True,
+        }
+    if cached is not None:
+        return dict(cached["latest"], saved=True, stale=True)
     return dict(_releases_for(item, refresh)["latest"])
 
 
 def list_releases(item, refresh=False):
     """Return every published release file that matches item['asset'], newest first."""
+    if item.get("direct"):
+        return [_direct_release(item)]
     return [dict(entry["asset"]) for entry in _releases_for(item, refresh)["releases"] if entry["asset"]]
 
 
 def get_release(item, tag=None):
     """Return the release file for one tag (for older versions), or the latest file when tag is empty."""
     wanted = str(tag or "").strip()
+    if item.get("direct"):
+        release = _direct_release(item)
+        if not wanted or wanted == release["tag"]:
+            return release
+        raise StoreError(
+            "%s lists one version (%s) in the PS5 Homebrew Catalog."
+            % (item.get("name") or item["id"], release["tag"])
+        )
     if not wanted:
         return latest_release(item)
     record = _releases_for(item, False)

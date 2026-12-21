@@ -397,6 +397,7 @@ a { color: var(--accent); }
 
 .store-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 16px; }
 .store-grid .empty-state { grid-column: 1 / -1; }
+.store-more-wrap { grid-column: 1 / -1; display: flex; justify-content: center; padding: 4px 0 6px; }
 .store-card { display: flex; flex-direction: column; gap: 11px; }
 .store-card + .store-card { margin-top: 0; }
 .store-card:hover {

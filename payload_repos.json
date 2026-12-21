@@ -108,6 +108,294 @@
       "name": "CheatRunner",
       "repo": "notmaj0r/CheatRunner",
       "description": "Cheat payload for the PS5."
+    },
+    {
+      "id": "spotless",
+      "name": "Spotless",
+      "repo": "abhi245y/spotless",
+      "description": "Spotify client research build for the PS5"
+    },
+    {
+      "id": "unrar-ps5",
+      "name": "unrar-ps5",
+      "repo": "bizkut/unrar-ps5",
+      "description": "UnRAR payload for extracting homebrew archives on the PS5"
+    },
+    {
+      "id": "psstats",
+      "name": "PSStats",
+      "repo": "chongchonghaoman/psstats",
+      "description": "Syncs PS5 playtime, trophies and cover art to a web page"
+    },
+    {
+      "id": "ps5-control-hub",
+      "name": "PS5 Control Hub (KBM Bridge)",
+      "repo": "coru182/ps5-control-hub",
+      "description": "Adds keyboard and mouse to PS5 games that do not support them"
+    },
+    {
+      "id": "haul",
+      "name": "Haul",
+      "repo": "dang3rzone/haul",
+      "description": "Game storage and file manager"
+    },
+    {
+      "id": "omnipad-ps5",
+      "name": "OmniPad PS5",
+      "repo": "diegobarbosaa/omnipad-ps5",
+      "description": "Universal controller engine with a web dashboard"
+    },
+    {
+      "id": "hush",
+      "name": "Hush",
+      "repo": "disco-trooper/hush",
+      "description": "Turns off the PS5 recent-gameplay recording, so nothing is recorded in the background"
+    },
+    {
+      "id": "garlic-worker",
+      "name": "Garlic Worker",
+      "repo": "earthonion/garlic-worker",
+      "description": "Background worker that helps decrypt, encrypt and resign PS4 and PS5 saves"
+    },
+    {
+      "id": "y2jb-update-blocker",
+      "name": "YouTube Update Blocker",
+      "repo": "epinorr/y2jb-update-blocker",
+      "description": "Blocks YouTube app update metadata, so the Y2JB autoloader entry keeps working"
+    },
+    {
+      "id": "neoenabler",
+      "name": "NeoEnabler",
+      "repo": "gasb07/NeoEnabler",
+      "description": "Lets PS4 games without PS4 support get patches from ps-patch-system, for example higher resolutions"
+    },
+    {
+      "id": "ps4mount",
+      "name": "PS4 Mount",
+      "repo": "gasb07/ps4mount",
+      "description": "Runs PS4 fake PKG games from a USB drive on a jailbroken PS5 without installing them"
+    },
+    {
+      "id": "ps5-game-compressor",
+      "name": "PS5 Game Compressor",
+      "repo": "gcoding97/ps5-game-compressor",
+      "description": "Compresses, unpacks, validates and repairs ShadowMountPlus game folders on the PS5"
+    },
+    {
+      "id": "welcomehubactivator",
+      "name": "Welcome Hub Activator",
+      "repo": "ghost1372/WelcomeHubActivator",
+      "description": "Payload that enables the Welcome Hub on the PS5"
+    },
+    {
+      "id": "ps5save",
+      "name": "PS5Save",
+      "repo": "heni0xyz/PS5Save",
+      "description": "USB save backup utility for a jailbroken PS5"
+    },
+    {
+      "id": "ps5-tailscale",
+      "name": "PS5 Tailscale",
+      "repo": "holdmysocks/ps5-tailscale",
+      "description": "Tailscale for a jailbroken PS5"
+    },
+    {
+      "id": "ps5-disk-space-analyzer",
+      "name": "Disk Space Analyzer",
+      "repo": "igorwojda/ps5-disk-space-analyzer",
+      "description": "Storage use by folder, game and file"
+    },
+    {
+      "id": "ps-patch-system",
+      "name": "PS Patch System",
+      "repo": "illusionyy/ps-patch-system",
+      "description": "App patch system for PS4 and PS5 games"
+    },
+    {
+      "id": "poords4",
+      "name": "PoorDS4",
+      "repo": "ItsBlurf/poords4",
+      "description": "Use a wireless DualShock 4 in native PS5 games on a jailbroken console"
+    },
+    {
+      "id": "ps5-lapy-jb-daemon",
+      "name": "Lapy JB Daemon",
+      "repo": "itsPLK/PS5-Lapy-JB-Daemon",
+      "description": "Homebrew jailbreak-on-demand daemon for the PS5"
+    },
+    {
+      "id": "zsshd",
+      "name": "zsshd",
+      "repo": "jinxcase000/zsshd",
+      "description": "Small SSH server payload for the PS5 with a root shell, built-in commands and scripting support"
+    },
+    {
+      "id": "ps5-date-time-sync",
+      "name": "PS5 Date Time Sync",
+      "repo": "kerrdec97/ps5-date-time-sync",
+      "description": "Restores the system date and time from public NTP servers"
+    },
+    {
+      "id": "ps5-patchdl",
+      "name": "PatchDL",
+      "repo": "knutwurst/ps5-patchdl",
+      "description": "Finds and downloads official PS5 and PS4 game updates from the console, with a web page"
+    },
+    {
+      "id": "ps5-homeassistant",
+      "name": "PS5 Home Assistant",
+      "repo": "Marice/ps5-homeassistant",
+      "description": "Makes the PS5 a Home Assistant device over MQTT, with sensors, notifications and controls"
+    },
+    {
+      "id": "ps5-signal",
+      "name": "PS5 Signal",
+      "repo": "Marice/ps5-signal",
+      "description": "Plays beep tunes and LED colour patterns on the PS5 through a small HTTP API"
+    },
+    {
+      "id": "ps5-smbd",
+      "name": "PS5 SMB Server",
+      "repo": "Marice/ps5-smbd",
+      "description": "SMB file sharing for /data and /mnt on the PS5"
+    },
+    {
+      "id": "pswloader",
+      "name": "PSWloader",
+      "repo": "mr-Native/PSWloader",
+      "description": "Experimental payload that boots Windows 11 on a jailbroken PS5"
+    },
+    {
+      "id": "shadowripper",
+      "name": "ShadowRipper",
+      "repo": "muhammad939/shadowripper",
+      "description": "Rips game discs and installed titles to an exFAT USB drive with SHA-256 checks"
+    },
+    {
+      "id": "ps5-aria2",
+      "name": "PS5 aria2",
+      "repo": "owendswang/ps5-aria2",
+      "description": "aria2 download manager payload for the PS5"
+    },
+    {
+      "id": "ps5-syslang",
+      "name": "PS5 SysLang",
+      "repo": "owendswang/ps5-syslang",
+      "description": "Changes the ShellUI system language"
+    },
+    {
+      "id": "ps5-web-browser-fullscreen",
+      "name": "Web Browser Fullscreen",
+      "repo": "owendswang/ps5-web-browser-fullscreen",
+      "description": "Makes the PS5 web browser open in fullscreen mode"
+    },
+    {
+      "id": "ps5-web-file-manager",
+      "name": "Web File Manager",
+      "repo": "owendswang/ps5-web-file-manager",
+      "description": "File manager for the PS5 with a web page"
+    },
+    {
+      "id": "wfm-7zip-helper",
+      "name": "WFM 7-Zip Helper",
+      "repo": "owendswang/wfm-7zip-helper",
+      "description": "Extraction helper for Web File Manager, based on 7-Zip"
+    },
+    {
+      "id": "ps5debug-ng",
+      "name": "ps5debug-NG",
+      "repo": "Pharaoh2k/ps5debug-NG",
+      "description": "PS5 debugger payload"
+    },
+    {
+      "id": "kraken-mount",
+      "name": "Kraken Mount",
+      "repo": "quer3q/kraken-mount",
+      "description": "Small game mounter and library manager for PS5 and PS4 dumps"
+    },
+    {
+      "id": "browserps5",
+      "name": "BrowserPS5",
+      "repo": "ramalhoboss/browserps5",
+      "description": "Full web browser for the PS5"
+    },
+    {
+      "id": "ps5-airplay",
+      "name": "PS5 AirPlay",
+      "repo": "rodri0x/ps5-airplay",
+      "description": "AirPlay screen-mirroring receiver"
+    },
+    {
+      "id": "orbit-play-ps5",
+      "name": "Orbit Play",
+      "repo": "saawant12/orbit-play-ps5",
+      "description": "Remote Play helper for a jailbroken PS5"
+    },
+    {
+      "id": "memdbg",
+      "name": "MemDBG",
+      "repo": "seregonwar/memdbg",
+      "description": "Memory debugging and inspection suite for PS4 and PS5"
+    },
+    {
+      "id": "chronicloader",
+      "name": "ChronicLoader",
+      "repo": "stonedmodder/chronicloader-ps5-payload",
+      "description": "Payload updater and autoload.txt manager for the PS5"
+    },
+    {
+      "id": "kabuki-ps5",
+      "name": "Kabuki",
+      "repo": "stupiditytries/kabuki-ps5",
+      "description": "Native ShellUI control-centre overlay that homebrew can add tiles to"
+    },
+    {
+      "id": "ps5-fgng",
+      "name": "FGNG (FrameGen NextGeneration)",
+      "repo": "swordpdf/ps5-fgng",
+      "description": "Frame generation for PS5 and PS5 Pro: 30 to 60, 40 to 120 and 60 to 120 FPS"
+    },
+    {
+      "id": "ps5-browser-cache-cleaner",
+      "name": "Browser Cache Cleaner",
+      "repo": "techsociology/ps5_appcache_remove",
+      "description": "Wipes the WebKit browser cache, cookies and local storage on the PS5"
+    },
+    {
+      "id": "ps5diag",
+      "name": "PS5Diag",
+      "repo": "tojala1998/ps5diag",
+      "description": "Read-only hardware diagnostics and live system monitoring with a DxDiag-style report"
+    },
+    {
+      "id": "apr-emu-updater",
+      "name": "APR Emu Updater",
+      "repo": "tsuramatsu1/apr-emu-updater",
+      "description": "Keeps APR Emu up to date on installed titles, from a web page on the console"
+    },
+    {
+      "id": "hearbridge-ps5",
+      "name": "HearBridge",
+      "repo": "x-f1reball-x/hearbridge-ps5",
+      "description": "Play PS5 game audio on Bluetooth headphones or earbuds"
+    },
+    {
+      "id": "prefbar",
+      "name": "PrefBar",
+      "repo": "X1NONs/PrefBar",
+      "description": "On-screen performance overlay: FPS, CPU and GPU load, temperatures, fan and memory"
+    },
+    {
+      "id": "ps5-tabshifter",
+      "name": "TabShifter",
+      "repo": "xvvulcanvx/ps5-tabshifter",
+      "description": "Moves apps between the Games and Media tabs and hides offline PSN apps"
+    },
+    {
+      "id": "liveshell",
+      "name": "LiveShell",
+      "repo": "ZiZc3/LiveShell",
+      "description": "Animated backgrounds for the PS5 home screen"
     }
   ]
 }

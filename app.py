@@ -1640,11 +1640,11 @@ class Handler(BaseHTTPRequestHandler):
                 return params[folder]
 
             for item in items:
-                if time.monotonic() - started > 30.0:
+                if not item.get("direct") and time.monotonic() - started > 30.0:
                     out[item["id"]] = {"error": "GitHub did not answer in time. Press Check installed again later."}
                     continue
                 try:
-                    release = store.latest_release(item)
+                    release = store.latest_release_light(item)
                 except store.StoreError as exc:
                     out[item["id"]] = {"error": str(exc)}
                     continue
@@ -1652,10 +1652,31 @@ class Handler(BaseHTTPRequestHandler):
                 base = ftpclient.norm(
                     item.get("install_dir") or ("/data/homebrew" if is_app else "/data/nexHEN/payloads")
                 )
-                folder = posixpath.join(base, str(item.get("app_id") or "").strip()) if is_app else base
-                here = list_files(folder).get("eboot.bin" if is_app else release["name"])
+                app_id = str(item.get("app_id") or "").strip()
+                folder = posixpath.join(base, app_id) if is_app else base
+                if is_app:
+                    # One cached listing of the homebrew root: no FTP call for apps that are not there.
+                    present = bool(app_id) and any(
+                        e["dir"] and e["name"] == app_id for e in entries_of(base)
+                    )
+                    here = list_files(folder).get("eboot.bin") if present else None
+                elif release.get("name"):
+                    here = list_files(folder).get(release["name"])
+                else:
+                    # Release feed only (no file name yet): match the item file pattern.
+                    here = None
+                    try:
+                        item_pattern = re.compile(item.get("asset") or r"\.(elf|bin)$", re.IGNORECASE)
+                    except re.error:
+                        item_pattern = None
+                    if item_pattern is not None:
+                        here = next(
+                            (e for e in list_files(folder).values() if item_pattern.search(e["name"])),
+                            None,
+                        )
                 entry = {
-                    "kind": "app" if is_app else "elf", "tag": release["tag"], "name": release["name"],
+                    "kind": "app" if is_app else "elf", "tag": release["tag"],
+                    "name": release["name"] or ("" if is_app else (here["name"] if here else "")),
                     "size": release["size"], "installed": here is not None, "update": False,
                 }
                 if here is not None:
@@ -1680,6 +1701,12 @@ class Handler(BaseHTTPRequestHandler):
                                 entry["installed_version_raw"] = raw_version
                                 entry["installed_version"] = store.version_label(raw_version)
                                 entry["update"] = store.compare_versions(release["tag"], raw_version) > 0
+                        elif item.get("remote"):
+                            raw_version, _title = param_for(folder)
+                            if raw_version:
+                                entry["installed_version_raw"] = raw_version
+                                entry["installed_version"] = store.version_label(raw_version)
+                                entry["update"] = store.loose_compare(release["tag"], raw_version) > 0
                     base_image = None
                     if pattern is not None:
                         base_image = next(
@@ -1758,8 +1785,10 @@ class Handler(BaseHTTPRequestHandler):
             if time.monotonic() - started > 20.0:
                 break
             try:
-                release = store.latest_release(item)
+                release = store.latest_release_light(item)
             except store.StoreError:
+                continue
+            if not release.get("name"):
                 continue
             have = local.get(release["name"])
             if have is None or not release.get("size") or int(have["size"]) == int(release["size"]):
@@ -1778,8 +1807,10 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
         if query.get("refresh", ["0"])[0] == "1":
             for item in store.load_catalog():
+                if item.get("direct"):
+                    continue
                 try:
-                    store.latest_release(item, refresh=True)
+                    store.feed_latest(item, refresh=True)
                 except store.StoreError:
                     pass
         items = self.collect_updates(cfg)
@@ -1936,19 +1967,21 @@ class Handler(BaseHTTPRequestHandler):
             shutil.rmtree(work, ignore_errors=True)
 
     def api_store_latest(self, query):
-        """Newest release file of every Store item. GitHub answers are cached for 30 minutes."""
+        """Newest release of every Store item from saved results, release feeds and the catalog."""
         refresh = query.get("refresh", ["0"])[0] == "1"
         items = store.load_catalog()
         results = {}
 
         def work(item):
             try:
-                release = store.latest_release(item, refresh=refresh)
+                release = store.latest_release_light(item, refresh=refresh)
             except store.StoreError as exc:
                 return item["id"], {"error": str(exc)}
             return item["id"], {
                 "tag": release["tag"], "name": release["name"], "size": release["size"],
                 "prerelease": bool(release.get("prerelease")), "published": release.get("published") or "",
+                "feed": bool(release.get("feed")), "saved": bool(release.get("saved")),
+                "stale": bool(release.get("stale")),
             }
 
         workers = min(8, max(1, len(items))) if items else 1

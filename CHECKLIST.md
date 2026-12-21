@@ -4,11 +4,14 @@ The full feature list for the best PC-side PS5 toolkit. `[x]` means the feature 
 app now. `[ ]` means it is still to do. Items marked **(v0.3)** or **(v0.4)** were added in
 that round. Every section ends with what still needs a run on a real console.
 
-Status: **v0.9 (built, not yet run on a real PS5)**. v0.9 adds 12 features in a new section at
-the end of this file; local checks passed (Python compile, `node --check web/app.js`, app
-restart, offline API checks, upload chunk flow, GitHub repo and release reads, dump health
-check). The PS5 was off during the build, so every v0.9 PS5 action still needs a real-console
-test, and the new pages were not viewed in a browser.
+Status: **v1.0**. v1.0 adds the full Store (384 items: 92 built-in items and 292 native PS5
+apps from the PS5 Homebrew Catalog), Store version checks without a GitHub token, and the
+FPKG/FFPKG/exFAT conversion with safe replace (see the Store, Game Dump and v0.9 sections).
+Local checks passed (Python compile, `node --check web/app.js`, Store API tests, release feed
+checks with 0 GitHub API calls, Store page browser checks). The Farming Simulator 25 FPKG
+was installed and started on a real PS5. Earlier status: **v0.9**. v0.9 adds 12 features in
+a new section at the end of this file; the PS5 was off during that build, so a few v0.9 PS5
+actions still need a real-console test, and the new v0.9 pages were not viewed in a browser.
 
 Earlier status: **v0.8**. The **Run full test** button on the Dashboard was run on a real PS5 (nexHEN on
 firmware with FTP, ELF loader, PKG installer, shsrv, klogsrv and websrv on): 15 pass, 1 warn
@@ -148,7 +151,7 @@ Everything a jailbroken PS5 user can do, and where the toolkit covers it today.
 
 - [x] Get jailbroken and stay jailbroken - Jailbreak page, WebKit Autoloader host tool and installer **(v0.4)**
 - [x] Run payloads at boot - autoload.txt builder, plus nexHEN startup payloads on the HEN page **(v0.4)**
-- [x] Get homebrew - Store (22 items, one-click install) and Guides with catalogs (ProsperoStore, Brewology, SceneGaming, ps5-homebrew-catalog, r/ps5homebrew) **(v0.4)**
+- [x] Get homebrew - Store (384 items, one-click install) and Guides with catalogs (ProsperoStore, Brewology, SceneGaming, ps5-homebrew-catalog, r/ps5homebrew) **(v0.4, 22 items then)**
 - [x] **Latest versions and older versions in the Store** - the page asks GitHub for the newest release file of every Store item when it opens (cached 30 minutes; **Check latest versions** asks again) and shows it on each card; **Versions** on a card lists every release with a matching file, newest first (pre-releases marked), and installs any older version on this PC or on the PS5 _(added after v0.4)_
 - [x] **Store apps in the Store** - ProsperoStore, RecompStore, Ghost Launcher, JB Store, Padrino Store and Omega, one-click install; app ZIPs go to `/data/homebrew/<title ID>` over FTP **(v0.6)**
 - [x] Find tools and how-to guides - Guides page, 60 links in 8 categories, search, Copy link, Open in Store **(v0.4, 5 disc-drive/disc-backup links added in v0.9)**
@@ -175,6 +178,7 @@ Everything a jailbroken PS5 user can do, and where the toolkit covers it today.
 - [x] Search and category chips
 - [x] **SHA-256 shown after each download** - short value in the message, full hash stays on the store card with a Copy button **(v0.3)**
 - [x] **Check installed** - marks items as Installed or Update on the store cards **(v0.3)**
+- [x] **92 built-in catalog items and the full PS5 Homebrew Catalog**: 49 items added in v0.9 (48 trusted payloads and tools such as PrefBar, Web File Manager, Disk Space Analyzer, PatchDL, zsshd, PS4 Mount, LowLatency tools and servers, plus the FuckDLPSTeam store); Store cards now include **Catalog** category apps from prosperostore.net (292 native PS5 apps: emulators, games, game ports, media, AI tools) with direct release URL, version and SHA-256; 60-card grid with **Show more apps**; **Check installed** lists the homebrew root once instead of one FTP call per app; optional GitHub token in Settings for 5,000 release checks an hour **(v0.9, API and store load tested; no PS5 test yet)**
 - [x] **41 catalog items**: nexHEN, Prospero Manager, Payload Manager, websrv, ftpsrv, elfldr, shsrv, klogsrv, gdbsrv, kstuff-ng **(v0.3)** + **webkit-autoloader, etahen-13.60, onionhen, payload-manager-x, bfpilot, nanodns, shadowmountplus** **(v0.4)** + **prosperostore, recompstore, ghost-launcher, jb-store, omega** (Store category) + **ps5-app-dumper** (Tool) + **orbit-store, blackbox, prosperostore-homebrew-page** (more stores) + **etahen (official), kstuff, kstuff-lite, ps5-linux-loader, ps5upload, launcher5, garlic-savemgr, ps5-pkg-manager, payload-manager-ng, backpork, bfplayer, cheatrunner, ps5-dump-forge, zftpd** (trusted payloads and tools) **(v0.5)** + **padrino-store** (Store app, version check and safe update) **(v0.6)**
 - [x] **Add your own Store item in the app** - **Add item** on the Store page: GitHub repository, **Check releases** to pick the file, category and type, saved in `data/custom_catalog.json`; custom cards have **Edit** and **Remove** and the same version picker **(v0.5)**
 - [x] **Native app ZIP install**: download, check SHA-256, unpack with zip-slip, size and file-count checks (raised to 2,000,000 files / 1 TB in v0.9), find the app folder, upload to `/data/homebrew/<title ID>` over FTP; **Install app** and **Zip only** buttons **(v0.6)**
@@ -271,7 +275,9 @@ port 9100.
 - [x] **Network sources**: PKG Installer streams a `.pkg` from an `http(s)` link or network path to nexHEN; Store installs a PS5 app `.zip` from a link or network path with the same staging checks and safe update **(v0.9, needs real-console test)**
 - [x] **Smarter game dump**: DLC-only dump of the running game (`only=dlc`, labels from `/api/library` addcont); Disc out notice; On PC badge for titles in `data/dumps` **(v0.9, needs real-console test)**
 - [x] **App, payload and HEN updates**: Dashboard updates card lists newer releases for installed PS5 store items and PC library files, Update / Update all re-check before installing; Settings switch to check when the app opens **(v0.9, needs real-console test)**
-- [x] **Payload repositories**: 18 built-in repos in `payload_repos.json`, custom repos in `data/custom_repos.json`; release list, Download to library with SHA-256 check and old-file backup **(v0.9, repo reads tested; download needs a test)**
+- [x] **Payload repositories**: 66 built-in repos in `payload_repos.json`, custom repos in `data/custom_repos.json`; release list, Download to library with SHA-256 check and old-file backup **(v0.9, repo reads tested; download needs a test)**
+- [x] **Full Store catalog**: 292 native PS5 apps from the PS5 Homebrew Catalog (prosperostore.net) appear in the Store with a **Catalog** badge, category chips (Emulator, Game, Game port, Media, AI), direct install from the catalog artifact URL with SHA-256 check, and installed-version compare for update badges; remote catalog is cached in `data/cache/ps5_catalog.json` for 6 hours **(v0.9, local API tested; no PS5 install test yet)**
+- [x] **Store version checks without a GitHub token**: **Check latest versions**, the card version badges and **Check installed** use fresh saved GitHub API results, then the GitHub release feed (`releases.atom`, no API limit) cached in `data/cache/release_feeds.json` for 30 minutes, then stale saved results, and call the GitHub API only as a last resort; ELF files without a saved file name are matched by the catalog file pattern; the Dashboard refresh refreshes feeds only. GitHub API requests are still used for installs and **Versions** lists **(v0.9, local test: 384 of 384 checked, 0 API calls, refresh 7.2 s, cached 0.5 s; Check installed needs a real PS5 test)**
 - [x] **File manager upgrades**: Select all, Delete selected, Copy to, Move to (system paths protected), folder size, Eject USB drive (`sync` + `umount` on `usb0`-`usb7`, only when mounted and not used by a process), unpack archive **(v0.9, needs real-console test)**
 - [x] **Kernel log tools**: Debug view filter, Save writes `data/logs/klog-<time>.txt` and downloads it, Debug snapshot writes kernel log + `ps` + `df` to `data/logs/debug-<time>.txt` **(v0.9, needs real-console test)**
 - [x] **Dump health check**: checks `data/dumps` folders, zero-byte files, `eboot.bin`, `sce_sys/param.json`, dump-info bytes, duplicate same-size files (SHA-256) and wasted space; Open Dump Forge button for exFAT/FFPKG conversion **(v0.9, local run tested)**
