@@ -544,6 +544,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_games_forge_cancel()
             if route == "/api/monitor/fan":
                 return self.api_monitor_fan()
+            if route == "/api/monitor/fan/send":
+                return self.api_monitor_fan_send()
             if route == "/api/saves/backup":
                 return self.api_save_action("backup")
             if route == "/api/saves/restore":
@@ -2075,6 +2077,36 @@ class Handler(BaseHTTPRequestHandler):
         result["presets"] = [dict(item) for item in monitor.PRESETS]
         return self.send_json(200, result)
 
+    def api_monitor_fan_send(self):
+        """Send the fan payload only when the target set in the app is on the PS5 now."""
+        body = self.read_json()
+        cfg = settings.load()
+        if not cfg.get("host"):
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        temperature = body.get("temperature")
+        if temperature is None or temperature == "":
+            raise ApiError(400, "Set a fan target temperature first. The fan payload was not sent.")
+        raw_enable = body.get("enable", True)
+        if isinstance(raw_enable, str):
+            enable = raw_enable.strip().lower() not in ("0", "false", "no", "off")
+        else:
+            enable = True if raw_enable is None else bool(raw_enable)
+        fan = monitor.same_fan_check(cfg, temperature=temperature, enable=enable)
+        try:
+            out = self.store_install("ps5-fan-control", "run")
+        except ApiError as exc:
+            raise ApiError(exc.code, "The fan target matches the PS5, but the fan payload was not sent. %s" % exc)
+        current = fan["config"]
+        out["fan"] = {
+            "ok": True, "exists": True, "path": fan["path"], "config": current,
+            "presets": [dict(item) for item in monitor.PRESETS],
+        }
+        out["message"] = "Fan target matches the PS5 now (%d C, fan control %s). %s" % (
+            current["target_temperature"], "on" if current["enable"] else "off",
+            out.get("message", ""),
+        )
+        return self.send_json(200, out)
+
     def api_klog_status(self, query):
         klog.reader.ensure(settings.load())
         since = query.get("since", ["0"])[0]
@@ -2322,13 +2354,28 @@ class Handler(BaseHTTPRequestHandler):
         if not TITLE_ID_RE.match(title_id):
             raise ApiError(400, "The title ID %s is not valid." % title_id)
         cfg = settings.load()
+        title = str(body.get("title") or title_id).strip()
+        host = str(cfg.get("host") or "").strip()
+        port = dumper.find(host, dumper.cached_port(host)) if host else None
+        if port:
+            try:
+                dumper.launch_title(host, port, cfg, title_id)
+            except dumper.DumperError as exc:
+                if exc.code != "offline":
+                    raise ApiError(400, str(exc) or "The App Dumper could not start %s." % title_id)
+            else:
+                message = "Launch request sent for %s (%s) through App Dumper. The game or app that runs now closes." % (title, title_id)
+                history.add("launch", title, title_id=title_id, message=message)
+                return self.send_json(200, {"ok": True, "message": message})
+        # shsrv can stop answering after a PS4 launch, so it is used only for PS5 titles.
+        if not title_id.startswith("PPSA"):
+            raise ApiError(400, "PS4 titles launch only through App Dumper, because shsrv can stop answering after a PS4 launch. Start PS5 App Dumper on the Game Dump page and try again.")
         out = shell.run(cfg, "launch " + title_id)
         low = (out or "").lower()
         if any(word in low for word in (
             "usage:", "error", "failed", "not found", "no such", "cannot", "unable", "invalid", "denied",
         )):
             raise ApiError(400, "The shell server said: %s" % ((out or "").strip()[:240] or "launch failed"))
-        title = str(body.get("title") or title_id).strip()
         message = "Launch request sent for %s (%s) through shsrv. The game that runs now closes." % (title, title_id)
         history.add("launch", title, title_id=title_id, message=message)
         return self.send_json(200, {"ok": True, "message": message})

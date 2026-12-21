@@ -100,7 +100,7 @@ def _ftp_checks(cfg, rows):
             text = client.read_text(autoloader.AUTOLOAD_TXT, missing_ok=True)
             if text is None:
                 _row(rows, "autoload", "Autoloader autoload.txt", "warn",
-                     "Not set up yet. Build it on the Jailbreak page. Without it, the autoloader starts Payload Manager.")
+                     "Not set up yet. This is fine if you use Payload Manager: the autoloader starts it when there is no autoload.txt. Build one on the Jailbreak page if you want other boot payloads.")
             else:
                 entries = autoloader.parse_autoload(text)
                 _row(rows, "autoload", "Autoloader autoload.txt", "pass",

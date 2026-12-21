@@ -432,6 +432,14 @@ def start_dlc_dump(host, port, ftp_cfg, app_dir, target, names=None, overwrite=F
     return _post(host, port, ftp_cfg, "/api/dump", params)
 
 
+def launch_title(host, port, ftp_cfg, title_id, force=True):
+    """Start an installed title through App Dumper (POST /api/launch)."""
+    params = {"title": str(title_id or "").strip().upper()}
+    if force:
+        params["force"] = "1"
+    return _post(host, port, ftp_cfg, "/api/launch", params)
+
+
 def start_queue(host, port, ftp_cfg, title_ids, disc_ids, target, replace=False):
     """Start one or more titles: the queue launches each title, waits, dumps it."""
     ids = [str(t or "").strip() for t in title_ids if str(t or "").strip()]

@@ -226,6 +226,14 @@ def _count_local(folder):
     return files, size
 
 
+def _chmod_quiet(client, path, mode):
+    """Match the permissions of the console's own save folders when FTP allows it."""
+    try:
+        client.chmod(path, mode)
+    except ftpclient.FTPError:
+        pass
+
+
 def _download_tree(client, remote, local, job):
     os.makedirs(local, exist_ok=True)
     for entry in client.listdir(remote):
@@ -314,6 +322,7 @@ def _restore_worker(cfg, user, platform, title_id):
                     pre_backup = ""
                 _set_job(message="Writing files to the PS5...")
             client.makedirs(remote)
+            _chmod_quiet(client, remote, 0o700)
             stack = [(dest, remote)]
             while stack:
                 local_dir, remote_dir = stack.pop()
@@ -324,11 +333,13 @@ def _restore_worker(cfg, user, platform, title_id):
                     target = posixpath.join(remote_dir, name)
                     if os.path.isdir(full):
                         client.makedirs(target)
+                        _chmod_quiet(client, target, 0o700)
                         stack.append((full, target))
                     elif os.path.isfile(full):
                         if _job["cancel"]:
                             raise _Cancelled()
                         client.upload(full, target)
+                        _chmod_quiet(client, target, 0o600)
                         with _job_lock:
                             _job["filesDone"] += 1
                             _job["bytesDone"] += os.path.getsize(full)

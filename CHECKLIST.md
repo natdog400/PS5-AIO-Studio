@@ -13,6 +13,13 @@ was installed and started on a real PS5. Earlier status: **v0.9**. v0.9 adds 12 
 a new section at the end of this file; the PS5 was off during that build, so a few v0.9 PS5
 actions still need a real-console test, and the new v0.9 pages were not viewed in a browser.
 
+On the real PS5 in **v1.0**: **Run full test** gave 1 warn (autoload.txt not set up yet, which is
+fine when Payload Manager from WebKit Autoloader is used) and 0 fail; **Safe write test** passed
+all 9 checks and `/data` had the same entries before and after. Also on the real PS5: a disc
+game was dumped and copied to the PC, apps were installed from the Store, and a Farming
+Simulator 25 `.pkg` was installed with the PKG Installer. The v0.9 additions below still need
+a real-console run.
+
 Earlier status: **v0.8**. The **Run full test** button on the Dashboard was run on a real PS5 (nexHEN on
 firmware with FTP, ELF loader, PKG installer, shsrv, klogsrv and websrv on): 15 pass, 1 warn
 (autoload.txt not set up yet), 0 fail. The Store **Check installed** and the safe app update
@@ -109,7 +116,7 @@ tested against local fake services and the read-only checks above.
 
 ## 7. Saves, screenshots and media
 
-- [ ] Save data backup and restore - needs a small helper payload or a nexHEN service, because saves are encrypted
+- [x] Save data backup and restore over FTP (encrypted files, restored to the same console) - **Restore to PS5** on the PC backup list, also after the save is deleted from the console **(v0.9, real PS5: backed up PPSA21783, deleted it from the console, restored it from the PC list)**
 - [ ] Screenshot and video clip viewer (check the FTP paths on a real PS5 first)
 - [x] **Installed games and apps list** on the Game Dump page (read by PS5 App Dumper over its web API) _(added after v0.4)_
 - [x] **Dump a game you own and copy it to the PC** - PS5 App Dumper plus a background FTP copy with a size check _(added after v0.4)_
@@ -235,23 +242,23 @@ Everything a jailbroken PS5 user can do, and where the toolkit covers it today.
 These items still need one run on the real console. With the PS5 on and the PC on the same
 network, the **Run full test** button on the Dashboard checks most of them in one press.
 
-- [ ] Dashboard: **Run full test** (address, 6 services, FTP files, nexHEN settings, PKG state, shell, kernel log, store updates)
-- [ ] Dashboard: **Safe write test** (adds one small test file in its own folder under `/data`, reads it back, renames it, deletes it, removes the folder, and `/data` has the same entries as before; tested against a fake FTP service only)
+- [x] Dashboard: **Run full test** (address, 6 services, FTP files, nexHEN settings, PKG state, shell, kernel log, store updates) **(v1.0: real PS5 run, 1 warn for autoload.txt, 0 fail)**
+- [x] Dashboard: **Safe write test** (adds one small test file in its own folder under `/data`, reads it back, renames it, deletes it, removes the folder, and `/data` has the same entries as before) **(v1.0: real PS5 run, 9 pass, /data unchanged)**
 - [ ] Settings: Find my PS5 and Save and test
 - [ ] Jailbreak: download the installer and host tool, start the host tool, set the PS5 DNS, open Settings > User's Guide, and check the console jailbreaks
 - [ ] Jailbreak: read and save `autoload.txt`, then reboot the PS5 and check the payloads start
 - [ ] Payloads: send `hello-world/hello_world.elf`, search the library, and stop all payloads
-- [ ] PKG Installer: one small `.pkg` (watch upload, install, done), Browse PS5, free-space check, and the history card
+- [x] PKG Installer: one small `.pkg` (watch upload, install, done), Browse PS5, free-space check, and the history card **(v1.0: Farming Simulator 25 `.pkg` installed on the real PS5)**
 - [ ] Processes: list processes with shsrv on, then stop one test payload
 - [ ] HEN: read services and startup payloads, save, restart nexHEN
 - [ ] Logs: live kernel log lines and colored warnings/errors
 - [ ] Store: Check installed, install and SHA-256, backup in `data/backups/`
-- [ ] Store: install ProsperoStore (app ZIP) with ShadowMountPlus on, open it on the PS5, then Install + Run RecompStore and Omega, and install Ghost Launcher and JB Store
+- [x] Store: install ProsperoStore (app ZIP) with ShadowMountPlus on, open it on the PS5, then Install + Run RecompStore and Omega, and install Ghost Launcher and JB Store **(v1.0: apps installed from the Store on the real PS5)**
 - [ ] Files: preview an image, bookmark a folder, zip a folder, download it
 - [ ] Guides: search, category chips, Copy link, Open in Store, and a few links open
 - [ ] Game Dump: Start App Dumper (SHA-256 check, sent to 9021), and the page finds it on port 8081
 - [ ] Game Dump: access code prompt, Show code on TV, and Unlock with the code from the PS5 screen
-- [ ] Game Dump: dump one small running game to a USB drive, watch the progress, then Save to PC and check the sizes
+- [x] Game Dump: dump one small running game to a USB drive, watch the progress, then Save to PC and check the sizes **(v1.0: a disc game was dumped and copied to the PC)**
 - [ ] Game Dump: dump a game that is not running to console storage, then a queue of two titles
 - [ ] Game Dump: Stop dump, Cancel copy, Copy again (resume), Open folder and Remove on the PC copy
 - [ ] Game Dump: Save to PC on a game with DLC copies the game folder and all its DLC folders in one click, with their `.dump-info.json` files
@@ -271,11 +278,11 @@ Safe rules kept: no change to `/system_data/priv/mms/app.db`; no ShadowMount `/a
 deletes and restores always ask first; fan and monitor only touch `/data/fan_control.ini` and read
 port 9100.
 
-- [x] **Save data backup and restore**: Saves & Media page lists PS5 and PS4 saves from `/user/home/<user>/savedata_prospero` and `savedata` over FTP; Back up to PC copies to `data/saves/<user>/<platform>/<title ID>` with `prospero-save.json`; Restore first copies the current console save to `data/backups/saves`, then writes the backup back to the PS5; progress, Stop, Files list and Delete; Garlic SaveMgr link (port 8082) and Start button **(v0.9, needs real-console test)**
-- [x] **Live console monitor**: Monitor page reads `ps5-exporter` on port 9100 (temperatures, fan duty, CPU load and clock, power, FPS, uptime, game, memory, storage, console info), refreshes every 4 s, Start ps5-exporter on PS5 button; fan presets and custom 30 to 90 C target write `/data/fan_control.ini` via FTP; Send fan payload button **(v0.9, needs real-console test)**
+- [x] **Save data backup and restore**: Saves & Media page lists PS5 and PS4 saves from `/user/home/<user>/savedata_prospero` and `savedata` over FTP; Back up to PC copies to `data/saves/<user>/<platform>/<title ID>` with `prospero-save.json`; Restore first copies the current console save to `data/backups/saves`, then writes the backup back to the PS5; progress, Stop, Files list and Delete; Garlic SaveMgr link (port 8082) and Start button **(v0.9, real PS5: PPSA21783 backed up to the PC, deleted from the console and restored from the PC backups list; files and sizes checked over FTP, permissions set to 700/600; the new Restore to PS5 button was not viewed in a browser yet)**
+- [x] **Live console monitor**: Monitor page reads `ps5-exporter` on port 9100 (temperatures, fan duty, CPU load and clock, power, FPS, uptime, game, memory, storage, console info), refreshes every 4 s, Start ps5-exporter on PS5 button; fan presets and custom 30 to 90 C target write `/data/fan_control.ini` via FTP; Send fan payload installs and runs PS5 Fan Control only when the target set in the app is the same as `/data/fan_control.ini` on the PS5 now **(v0.9, real PS5: 65 C in the app vs 70 C on the PS5 was blocked with no payload sent; 70 C vs 70 C sent PS5 Fan Control v0.3 and the config stayed 70 C on; test payload stopped and removed afterwards)**
 - [x] **Resumable uploads and archive unpacking**: Files uploads in 4 MB chunks with queue, progress, Cancel, Retry from the saved `.part` file; server `upload_resume` skips same-size files, tries `APPE` and falls back to full `STOR`; Unpack archive switch sends `.zip`/`.7z`/`.rar` (7-Zip/unrar) to a folder on the PS5; extract button for archives on the PS5 **(v0.9, needs real-console test)**
-- [x] **Network sources**: PKG Installer streams a `.pkg` from an `http(s)` link or network path to nexHEN; Store installs a PS5 app `.zip` from a link or network path with the same staging checks and safe update **(v0.9, needs real-console test)**
-- [x] **Smarter game dump**: DLC-only dump of the running game (`only=dlc`, labels from `/api/library` addcont); Disc out notice; On PC badge for titles in `data/dumps` **(v0.9, needs real-console test)**
+- [x] **Network sources**: PKG Installer streams a `.pkg` from an `http(s)` link or network path to nexHEN; Store installs a PS5 app `.zip` from a link or network path with the same staging checks and safe update **(v0.9, real PS5: Store app ZIP from a GitHub link installed BlackBox PPSA11453 (62 MB, 100 files) to `/data/homebrew/PPSA11453`; removed after the test; PKG from a link still needs a test)**
+- [x] **Smarter game dump**: DLC-only dump of the running game (`only=dlc`, labels from `/api/library` addcont); Disc out notice; On PC badge for titles in `data/dumps` **(v0.9, real PS5: tried on Borderlands 3 and The Sims 4; the console had no DLC mounted, so App Dumper refused with "no DLC is mounted with this title"; DLC-only dump still needs a console with mounted DLC; Disc out and On PC not yet tested)**
 - [x] **App, payload and HEN updates**: Dashboard updates card lists newer releases for installed PS5 store items and PC library files, Update / Update all re-check before installing; Settings switch to check when the app opens **(v0.9, needs real-console test)**
 - [x] **Payload repositories**: 66 built-in repos in `payload_repos.json`, custom repos in `data/custom_repos.json`; release list, Download to library with SHA-256 check and old-file backup **(v0.9, repo reads tested; download needs a test)**
 - [x] **Full Store catalog**: 292 native PS5 apps from the PS5 Homebrew Catalog (prosperostore.net) appear in the Store with a **Catalog** badge, category chips (Emulator, Game, Game port, Media, AI), direct install from the catalog artifact URL with SHA-256 check, and installed-version compare for update badges; remote catalog is cached in `data/cache/ps5_catalog.json` for 6 hours **(v0.9, local API tested; no PS5 install test yet)**
@@ -284,7 +291,7 @@ port 9100.
 - [x] **Kernel log tools**: Debug view filter, Save writes `data/logs/klog-<time>.txt` and downloads it, Debug snapshot writes kernel log + `ps` + `df` to `data/logs/debug-<time>.txt` **(v0.9, needs real-console test)**
 - [x] **Dump health check**: checks `data/dumps` folders, zero-byte files, `eboot.bin`, `sce_sys/param.json`, dump-info bytes, duplicate same-size files (SHA-256) and wasted space; Open Dump Forge button for exFAT/FFPKG conversion **(v0.9, local run tested)**
 - [x] **FPKG conversion with progress**: "Convert a PC dump to FPKG" card on the Game Dump page builds `.pkg` (FPKG), `.ffpkg` or `.exfat` in `data/dumps` with the PS5 Dump Forge CLI (`data/tools`, downloaded from GitHub on first use, SHA-256 checked); live stage, percentage, size, speed, ETA, Stop removes the unfinished output; existing output needs confirm **(v0.9, local run tested)**
-- [x] **Launch installed titles**: Processes page lists titles from App Dumper `/api/library` and `/user/appmeta` over FTP; Launch sends shsrv `launch <title ID>` after a confirm **(v0.9, needs real-console test)**
+- [x] **Launch installed titles**: Processes page lists titles from App Dumper `/api/library` and `/user/appmeta` over FTP; Launch starts the title through App Dumper (`/api/launch`, `force=1`) when it is on, and with shsrv `launch <title ID>` for PS5 titles only when App Dumper is off; PS4 titles are refused without App Dumper because shsrv can stop answering after a PS4 launch **(v0.9, real PS5: The Sims 4 (CUSA09209, PS4) and ProsperoStore (PPSA99000, PS5) launched through App Dumper, and shell commands worked after each; with App Dumper off, a PS4 launch is refused and shsrv is not contacted; earlier, a PS4 title sent through shsrv hung the shell server)**
 - [x] **Screenshots and clips**: Saves & Media page reads `/user/av_contents/photo` and `/video`, image preview, download and delete on the PS5 with confirm **(v0.9, needs real-console test)**
 
 ## Disc backups and the disc drive (v0.9)

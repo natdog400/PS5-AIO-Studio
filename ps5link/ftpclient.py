@@ -234,6 +234,13 @@ class PS5FTP:
         except ftplib.all_errors as exc:
             raise _wrap(exc) from exc
 
+    def chmod(self, path, mode):
+        """Set file or folder permissions with SITE CHMOD. Not every FTP server allows it."""
+        try:
+            self.ftp.sendcmd("SITE CHMOD %o %s" % (int(mode), norm(path)))
+        except ftplib.all_errors as exc:
+            raise _wrap(exc) from exc
+
     def delete(self, path, is_dir=False):
         target = norm(path)
         if target == "/":

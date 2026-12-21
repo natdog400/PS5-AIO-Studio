@@ -41,10 +41,13 @@ New in v0.9 (not yet run on a real PS5 - the console was off during the build):
 - **Monitor** page: live temperatures, fan, CPU, power, FPS, memory and storage from the
   `ps5-exporter` payload (port 9100, read-only), with a button to start it. Fan control
   presets (Quiet 75, Balanced 70, Cool 65, Max 60 or a custom 30 to 90 C target) write
-  `/data/fan_control.ini` for PS5 Fan Control / ShadowMountPlus.
+  `/data/fan_control.ini` for PS5 Fan Control / ShadowMountPlus. **Send fan payload** uses the
+  config that is on the PS5 now and does not send the payload when the target set in the app
+  is not the same as the PS5.
 - **Saves & Media** page: save data backup and restore over FTP for PS5
   (`/user/home/<user>/savedata_prospero`) and PS4 (`savedata`) saves, kept in `data/saves`
-  with progress and stop; a link and Start button for Garlic SaveMgr (port 8082); screenshot
+  with progress and stop; **Restore to PS5** sits on every backup on this PC, also when the
+  save was deleted from the console; a link and Start button for Garlic SaveMgr (port 8082); screenshot
   and video clip browser for `/user/av_contents/photo` and `/video` with preview, download
   and delete.
 - **Resumable uploads and archive unpacking**: Files uploads go in 4 MB chunks with a
@@ -82,7 +85,9 @@ New in v0.9 (not yet run on a real PS5 - the console was off during the build):
   unfinished output. **Convert** asks before it replaces an existing output file. The dump
   folder is not changed.
 - **Launch titles**: Processes page lists installed titles from the PS5 app metadata over
-  FTP and starts one with the shsrv `launch <title ID>` command.
+  FTP and starts one through App Dumper when it is on, or with the shsrv `launch <title ID>`
+  command for PS5 titles when App Dumper is off. PS4 titles start only through App Dumper,
+  because shsrv can stop answering after a PS4 launch and then shell commands fail.
 - **Disc backups and the disc drive**: the Game Dump page has a "Back up a game disc" card
   with the four steps (insert disc, let it install, start the game, Dump, Save to PC), a live
   line from the App Dumper that shows which disc titles are found, which disc is in the drive
@@ -192,6 +197,10 @@ New in v0.9 (not yet run on a real PS5 - the console was off during the build):
 
 The WebKit Autoloader by itsPLK has two parts: an installer ELF for the PS5, and a host tool
 for the PC that serves the exploit page through the PS5 User's Guide.
+
+Prospero Studio gets everything ready on this PC: it downloads the installer ELF and the host
+tool, checks their SHA-256 against GitHub, and starts the host tool when you press the button.
+It does not install the jailbreak by itself. The install runs on the PS5, with the steps below.
 
 - **PS5 already jailbroken**: press **Install + Run on PS5** (or **Send installer to ELF
   loader**). The installer is downloaded from GitHub, its SHA-256 is checked, and it is sent

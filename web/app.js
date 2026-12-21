@@ -4286,9 +4286,9 @@ async function loadLaunch() {
   box.innerHTML = '<div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div>';
   try {
     const data = await api("/api/launch/titles");
-    state.launch = { titles: data.titles || [], loaded: true, error: "", sources: data.sources || [] };
+    state.launch = { titles: data.titles || [], loaded: true, error: "", sources: data.sources || [], dumperOnline: !!data.dumperOnline };
   } catch (e) {
-    state.launch = { titles: [], loaded: true, error: e.message, sources: [] };
+    state.launch = { titles: [], loaded: true, error: e.message, sources: [], dumperOnline: false };
   }
   renderLaunch();
 }
@@ -4312,17 +4312,20 @@ function renderLaunch() {
       (all.length ? "Clear the search." : "Turn the PS5 on and check the FTP connection. Titles come from /user/appmeta over FTP.") + "</span></div>";
     return;
   }
-  box.innerHTML = rows.map((t) => `
+  box.innerHTML = rows.map((t) => {
+    const needsDumper = t.isPs4 && !l.dumperOnline;
+    return `
     <div class="games-row ${t.isRunning ? "is-running" : ""}">
       <div class="games-ico">${icon(t.isPs4 ? "disc" : "console")}${t.hasIcon ? '<img loading="lazy" alt="" src="/api/launch/icon?title=' + encodeURIComponent(t.titleId) + '" onerror="this.remove()">' : ""}</div>
       <div class="games-row-text">
         <div class="games-row-title"><b>${esc(t.title)}</b>${t.isRunning ? '<span class="badge b-green">Running</span>' : ""}${t.isPs4 ? '<span class="badge b-gray">PS4</span>' : ""}${t.mountedFrom ? '<span class="badge b-amber" title="Runs from a folder (ShadowMountPlus).">MOUNT</span>' : ""}</div>
-        <div class="games-row-sub muted small">${esc(t.titleId)}${t.version ? " &middot; v" + esc(t.version) : ""}${t.mountedFrom ? " &middot; from " + esc(t.mountedFrom) : ""}</div>
+        <div class="games-row-sub muted small">${esc(t.titleId)}${t.version ? " &middot; v" + esc(t.version) : ""}${t.mountedFrom ? " &middot; from " + esc(t.mountedFrom) : ""}${needsDumper ? " &middot; needs App Dumper" : ""}</div>
       </div>
       <div class="games-row-side">
-        <button class="btn btn-primary btn-sm" type="button" data-launch="${esc(t.titleId)}" data-launch-title="${esc(t.title)}"${t.isRunning ? " disabled" : ""}>${icon("play")}<span>${t.isRunning ? "Running" : "Launch"}</span></button>
+        <button class="btn btn-primary btn-sm" type="button" data-launch="${esc(t.titleId)}" data-launch-title="${esc(t.title)}"${t.isRunning || needsDumper ? " disabled" : ""}${needsDumper ? ' title="PS4 titles launch through App Dumper. Start it on the Game Dump page first."' : ""}>${icon("play")}<span>${t.isRunning ? "Running" : "Launch"}</span></button>
       </div>
-    </div>`).join("");
+    </div>`;
+  }).join("");
 }
 
 async function launchTitle(btn) {
@@ -4631,6 +4634,46 @@ function stopMonitorPolling() {
   }
 }
 
+async function sendFanPayload(btn) {
+  const f = state.monitor.fan || {};
+  const cfg = f.config || {};
+  const input = $("#fan-temp");
+  const raw = input ? String(input.value).trim() : "";
+  const temp = Number(raw);
+  if (!raw || !isFinite(temp)) {
+    toast("Set a fan target temperature first. The fan payload was not sent.", "err");
+    return;
+  }
+  if (!f.exists) {
+    toast("No fan config on the PS5 now. Save the target first. The fan payload was not sent.", "err");
+    return;
+  }
+  if (Number(cfg.target_temperature) !== temp) {
+    toast("The fan target set here (" + temp + " \u00b0C) is not the same as on the PS5 now (" + cfg.target_temperature + " \u00b0C). Save the target first. The fan payload was not sent.", "err");
+    return;
+  }
+  const old = btn ? btn.innerHTML : "";
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span><span>Checking...</span>';
+  }
+  try {
+    const res = await postJSON("/api/monitor/fan/send", { temperature: temp, enable: !!cfg.enable });
+    if (res.fan) state.monitor.fan = Object.assign({}, res.fan);
+    toast(res.message, "ok");
+    renderFan();
+    setTimeout(loadMonitor, 4000);
+  } catch (e) {
+    toast(e.message, "err");
+    loadMonitor();
+  }
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
+}
+
 async function saveFan(body, btn) {
   const old = btn ? btn.innerHTML : "";
   if (btn) {
@@ -4746,6 +4789,7 @@ function renderSaves() {
           <div class="games-row-sub muted small">User ${esc(b.user)} &middot; ${b.files} files &middot; ${fmtBytes(b.size)}${b.backedUp ? " &middot; saved " + esc(b.backedUp) : ""}</div>
         </div>
         <div class="games-row-side">
+          <button class="btn btn-primary btn-sm" type="button" data-save-restore="${esc(key)}"${job.active ? " disabled" : ""} title="Write this backup back to the PS5. Close the game first.">${icon("upload")}<span>Restore to PS5</span></button>
           <button class="btn btn-soft btn-sm" type="button" data-save-files="${esc(key)}">${icon("eye")}<span>Files</span></button>
           <button class="btn btn-soft btn-sm danger" type="button" data-save-del="${esc(key)}">${icon("trash")}<span>Delete</span></button>
         </div>
@@ -5640,7 +5684,7 @@ document.addEventListener("click", async (ev) => {
     if (confirm("Turn fan control off? The PS5 returns to its own fan target.")) saveFan({ enable: false }, $("#fan-off"));
     return;
   }
-  if (ev.target.closest("#fan-start")) { installAndSend("ps5-fan-control", $("#fan-start")).then(() => setTimeout(loadMonitor, 4000)); return; }
+  if (ev.target.closest("#fan-start")) { sendFanPayload(ev.target.closest("#fan-start")); return; }
   if (ev.target.closest("#mon-start")) { installAndSend("ps5-exporter", $("#mon-start")).then(() => setTimeout(loadMonitor, 5000)); return; }
   if (ev.target.closest("#mon-refresh")) { loadMonitor(); return; }
 

@@ -233,7 +233,7 @@
           </button>
           <button class="action-tile" data-goto="jailbreak">
             <span class="action-icon tint-cyan"><svg class="icon"><use href="#i-unlock"/></svg></span>
-            <span class="action-text"><b>Jailbreak your PS5</b><small>WebKit Autoloader and autoload.txt</small></span>
+            <span class="action-text"><b>Jailbreak your PS5</b><small>WebKit Autoloader files ready; you finish on the PS5</small></span>
             <svg class="icon action-arrow"><use href="#i-arrow"/></svg>
           </button>
           <button class="action-tile" data-goto="guides">
@@ -608,7 +608,7 @@
           <div class="head-icon tint-green"><svg class="icon"><use href="#i-play"/></svg></div>
           <div class="head-text">
             <h2>Launch a game or app</h2>
-            <p class="muted small">Lists installed titles from the PS5 app metadata over FTP and starts one with the shell server command <code>launch &lt;title ID&gt;</code>. Starting a title closes the game that runs now.</p>
+            <p class="muted small">Lists installed titles from the PS5 app metadata over FTP and starts one through App Dumper when it is on (or with the shell server command <code>launch &lt;title ID&gt;</code> for PS5 titles when App Dumper is off). PS4 titles start only through App Dumper, because shsrv can stop answering after a PS4 launch. Starting a title closes the game that runs now.</p>
           </div>
           <button id="launch-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
         </div>
@@ -750,7 +750,7 @@
           <div class="head-icon tint-violet"><svg class="icon"><use href="#i-cpu"/></svg></div>
           <div class="head-text">
             <h2>Fan control preset</h2>
-            <p class="muted small">Writes the fan temperature target to <code>/data/fan_control.ini</code> on the PS5. It needs the PS5 Fan Control payload (or the fan control inside ShadowMountPlus) on the console. The PS5 fan driver still sets the fan speed; this only changes its temperature target.</p>
+            <p class="muted small">Writes the fan temperature target to <code>/data/fan_control.ini</code> on the PS5. It needs the PS5 Fan Control payload (or the fan control inside ShadowMountPlus) on the console. The PS5 fan driver still sets the fan speed; this only changes its temperature target. <b>Send fan payload</b> uses the config that is on the PS5 now. It sends the payload only when the target set here is the same as on the PS5.</p>
           </div>
           <span id="fan-pill" class="pill">-</span>
         </div>
@@ -759,7 +759,7 @@
           <label class="field fan-custom"><span>Custom target temperature (&deg;C, 30 to 90)</span><input id="fan-temp" class="input" type="number" min="30" max="90" step="1" value="70"></label>
           <button id="fan-save" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-check"/></svg><span>Save target</span></button>
           <button id="fan-off" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-stop"/></svg><span>Turn fan control off</span></button>
-          <button id="fan-start" class="btn btn-soft" type="button" title="Install and send the PS5 Fan Control payload"><svg class="icon"><use href="#i-bolt"/></svg><span>Send fan payload</span></button>
+          <button id="fan-start" class="btn btn-soft" type="button" title="Install and send the PS5 Fan Control payload. Sends only when the target set here matches /data/fan_control.ini on the PS5 now."><svg class="icon"><use href="#i-bolt"/></svg><span>Send fan payload</span></button>
         </div>
         <div id="fan-info" class="muted small"></div>
       </div>
@@ -772,7 +772,7 @@
           <div class="head-icon tint-green"><svg class="icon"><use href="#i-archive"/></svg></div>
           <div class="head-text">
             <h2>Save data backup and restore</h2>
-            <p class="muted small">Copies save folders from <code>/user/home/&lt;user&gt;/savedata_prospero</code> (PS5) and <code>/user/home/&lt;user&gt;/savedata</code> (PS4) to this PC over FTP and puts them back. PS5 saves are encrypted; for decrypted export or import, start Garlic SaveMgr and open its page on port 8082.</p>
+            <p class="muted small">Copies save folders from <code>/user/home/&lt;user&gt;/savedata_prospero</code> (PS5) and <code>/user/home/&lt;user&gt;/savedata</code> (PS4) to this PC over FTP and puts them back. PS5 saves are encrypted; for decrypted export or import, start Garlic SaveMgr and open its page on port 8082. A backup on this PC has <b>Restore to PS5</b>, also when the save was deleted from the console.</p>
           </div>
           <div class="queue-head-actions">
             <a id="saves-garlic-link" class="btn btn-soft btn-sm" href="#" target="_blank" rel="noopener" hidden><svg class="icon"><use href="#i-link"/></svg><span>Open Garlic SaveMgr page</span></a>
@@ -818,11 +818,18 @@
           <div class="head-icon tint-violet"><svg class="icon"><use href="#i-unlock"/></svg></div>
           <div class="head-text">
             <h2>WebKit Autoloader</h2>
-            <p class="muted small">Adds a home screen app that runs the WebKit exploit, starts elfldr and loads your payloads. Firmware 3.00 to 13.60. Source: <a href="https://github.com/itsPLK/ps5-webkit-autoloader" target="_blank" rel="noopener">itsPLK/ps5-webkit-autoloader</a></p>
+            <p class="muted small">Adds a home screen app that runs the WebKit exploit, starts elfldr and loads your payloads. Firmware 3.00 to 13.60. This page gets everything ready on this PC; the install itself runs on the PS5. Source: <a href="https://github.com/itsPLK/ps5-webkit-autoloader" target="_blank" rel="noopener">itsPLK/ps5-webkit-autoloader</a></p>
           </div>
           <span id="jail-tag" class="pill">Checking release...</span>
         </div>
         <div id="jail-info" class="jail-info"></div>
+        <div class="notice soft" style="margin-bottom:14px">
+          <svg class="icon"><use href="#i-unlock"/></svg>
+          <div>
+            <b>What the buttons here do.</b>
+            <span>Prospero Studio gets everything ready on this PC: it downloads the installer ELF and the host tool, checks their SHA-256 against GitHub, and starts the host tool for you. It does not install the jailbreak by itself. The install runs on the PS5: run the installer ELF (PS5 already jailbroken), or set the PS5 DNS to this PC and open User's Guide (PS5 not jailbroken yet).</span>
+          </div>
+        </div>
         <div class="jail-split">
           <div class="jail-box">
             <h3><span class="badge b-green">PS5 already jailbroken</span></h3>

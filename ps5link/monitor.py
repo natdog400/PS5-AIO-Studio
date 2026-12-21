@@ -238,6 +238,38 @@ def read_fan(cfg):
     return {"ok": True, "exists": True, "path": FAN_INI, "config": parse_fan_ini(text)}
 
 
+def same_fan_check(cfg, temperature=None, enable=None):
+    """Check the fan config on the PS5 now against the values set in the app.
+
+    Returns the read_fan() result. Raises MonitorError when the PS5 has no
+    fan config or when the values are not the same, so the payload is not sent.
+    """
+    fan = read_fan(cfg)
+    if not fan.get("exists"):
+        raise MonitorError(
+            "No %s on the PS5 now. Save a fan target first. The fan payload was not sent." % FAN_INI
+        )
+    current = fan["config"]
+    if temperature is not None:
+        try:
+            wanted = int(temperature)
+        except (TypeError, ValueError):
+            raise MonitorError("The fan target temperature must be a number from 30 to 90.")
+        if wanted != int(current["target_temperature"]):
+            raise MonitorError(
+                "The fan target set here (%d C) is not the same as on the PS5 now (%d C). "
+                "Save the target first. The fan payload was not sent."
+                % (wanted, current["target_temperature"])
+            )
+    if enable is not None and bool(enable) != bool(current["enable"]):
+        raise MonitorError(
+            "Fan control is set %s here, but it is %s on the PS5 now. "
+            "Save the target or press Refresh first. The fan payload was not sent."
+            % ("on" if enable else "off", "on" if current["enable"] else "off")
+        )
+    return fan
+
+
 def save_fan(cfg, temperature=None, enable=True, preset=None):
     if preset:
         match = next((item for item in PRESETS if item["id"] == str(preset)), None)
