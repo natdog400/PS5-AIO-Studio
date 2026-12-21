@@ -338,6 +338,7 @@ def _note(message, append=True):
 
 
 def _worker(folder_path, folder, fmt, out_path):
+    work_path = out_path
     try:
         if _cancel.is_set():
             raise _Cancelled()
@@ -347,9 +348,15 @@ def _worker(folder_path, folder, fmt, out_path):
         with _lock:
             _state.update(state="running", stage="", stageLabel="", done=0, total=0,
                           stageDone=0, stageTotal=0, speed=0.0, eta=None)
+        # Replace an existing file only after the new build succeeds. Build into a
+        # temporary name first and swap it in at the end, so a failed or cancelled
+        # conversion keeps the old package as it was.
         if os.path.exists(out_path):
+            root, ext = os.path.splitext(out_path)
+            work_path = root + ".forge-new" + ext
             try:
-                os.remove(out_path)
+                if os.path.exists(work_path):
+                    os.remove(work_path)
             except OSError as exc:
                 raise ForgeError("Cannot replace %s. [%s]" % (os.path.basename(out_path), exc)) from exc
         free = shutil.disk_usage(settings.DUMPS_DIR).free
@@ -361,7 +368,7 @@ def _worker(folder_path, folder, fmt, out_path):
         cmd = [cli, "convert", folder_path, "--to", fmt]
         if FORMATS[fmt].get("kraken"):
             cmd += ["--kraken", "fast"]
-        cmd += ["-o", out_path]
+        cmd += ["-o", work_path]
         with _lock:
             _state.update(
                 startedAt=time.time(), state="running",
@@ -420,13 +427,18 @@ def _worker(folder_path, folder, fmt, out_path):
             _proc["p"] = None
         if _cancel.is_set():
             raise _Cancelled()
-        if rc != 0 or not os.path.isfile(out_path):
+        if rc != 0 or not os.path.isfile(work_path):
             with _lock:
                 tail = [x for x in _state["log"] if x]
             detail = last_err or (tail[-1] if tail else "") or ("exit code %s" % rc)
             raise ForgeError(
                 "PS5 Dump Forge could not build the %s. %s" % (FORMATS[fmt]["label"], detail)
             )
+        if work_path != out_path:
+            try:
+                os.replace(work_path, out_path)
+            except OSError as exc:
+                raise ForgeError("Cannot replace %s. [%s]" % (os.path.basename(out_path), exc)) from exc
         size = os.path.getsize(out_path)
         with _lock:
             _state.update(
@@ -443,14 +455,16 @@ def _worker(folder_path, folder, fmt, out_path):
         with _lock:
             proc = _proc.get("p")
         _terminate(proc)
-        _cleanup_output(out_path)
+        _cleanup_output(work_path)
+        kept = work_path != out_path and os.path.isfile(out_path)
         with _lock:
             _state.update(
                 state="cancelled", finishedAt=time.time(), speed=0.0, eta=None,
-                message="Conversion cancelled. The unfinished output file was removed.",
+                message="Conversion cancelled. The unfinished output file was removed."
+                + (" The old file is unchanged." if kept else ""),
             )
     except ForgeError as exc:
-        _cleanup_output(out_path)
+        _cleanup_output(work_path)
         with _lock:
             _state.update(
                 state="error", finishedAt=time.time(), error=str(exc), message=str(exc),
@@ -460,7 +474,7 @@ def _worker(folder_path, folder, fmt, out_path):
         with _lock:
             proc = _proc.get("p")
         _terminate(proc)
-        _cleanup_output(out_path)
+        _cleanup_output(work_path)
         with _lock:
             _state.update(
                 state="error", finishedAt=time.time(), speed=0.0, eta=None,
