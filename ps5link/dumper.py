@@ -420,6 +420,18 @@ def start_dump(host, port, ftp_cfg, app_dir, target, overwrite=False):
     })
 
 
+def start_dlc_dump(host, port, ftp_cfg, app_dir, target, names=None, overwrite=False):
+    """Dump only the DLC of the running title (POST /api/dump with only=dlc and d0, d1, ...)."""
+    params = {
+        "app": app_dir, "target": target, "only": "dlc",
+        "overwrite": "1" if overwrite else "0",
+    }
+    picked = [str(name or "").strip() for name in (names or []) if str(name or "").strip()]
+    for index, name in enumerate(picked[:32]):
+        params["d%d" % index] = name
+    return _post(host, port, ftp_cfg, "/api/dump", params)
+
+
 def start_queue(host, port, ftp_cfg, title_ids, disc_ids, target, replace=False):
     """Start one or more titles: the queue launches each title, waits, dumps it."""
     ids = [str(t or "").strip() for t in title_ids if str(t or "").strip()]

@@ -14,24 +14,31 @@ import os
 import posixpath
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 import uuid
 import webbrowser
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ps5link import (
-    __version__, autoloader, console, discover, dumper, ftpclient, history, klog, nexhen, payloads, pkg,
-    selftest, settings, shell, store,
+    __version__, autoloader, console, discover, dumpcheck, dumper, ftpclient, history, klog, media, monitor,
+    nexhen, payloads, pkg, saves, selftest, settings, shell, store,
 )
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(ROOT, "web")
 TITLE_ID_RE = re.compile(r"^[A-Z]{4}\d{5}$")
+UPLOAD_ID_RE = re.compile(r"^[a-f0-9]{16,64}$")
+ARCHIVE_EXTS = (".zip", ".7z", ".rar")
+UPLOAD_CHUNK_MAX = 16 * 1024 * 1024
+_backup_delete_lock = threading.Lock()
 
 WEB_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -112,6 +119,7 @@ def lib_files():
 API_ERRORS = (
     ftpclient.FTPError, payloads.PayloadError, pkg.PkgError, store.StoreError,
     shell.ShellError, nexhen.NexhenError, autoloader.AutoloaderError, dumper.DumperError,
+    saves.SavesError, media.MediaError, monitor.MonitorError, dumpcheck.DumpCheckError,
 )
 
 
@@ -258,7 +266,7 @@ class Handler(BaseHTTPRequestHandler):
             if route.startswith("/web/"):
                 return self.serve_web(route[len("/web/"):])
             if route == "/api/config":
-                return self.send_json(200, settings.load())
+                return self.send_json(200, dict(settings.load(), version=__version__))
             if route == "/api/status":
                 return self.send_json(200, console.probe(settings.load()))
             if route == "/api/payloads":
@@ -283,6 +291,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_store_releases(query)
             if route == "/api/store/probe":
                 return self.send_json(200, store.probe_repo(query.get("repo", [""])[0]))
+            if route == "/api/store/backups":
+                return self.api_store_backups()
             if route == "/api/games/restore/targets":
                 return self.api_games_restore_targets()
             if route == "/api/pkg/status":
@@ -323,6 +333,36 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_games_copy_status()
             if route == "/api/games/icon":
                 return self.api_games_icon(query)
+            if route == "/api/games/check":
+                return self.api_games_check_status()
+            if route == "/api/monitor":
+                return self.api_monitor()
+            if route == "/api/saves":
+                return self.api_saves()
+            if route == "/api/saves/job":
+                return self.send_json(200, {"ok": True, "job": saves.job_status()})
+            if route == "/api/saves/files":
+                return self.api_save_files(query)
+            if route == "/api/media":
+                return self.api_media(query)
+            if route == "/api/launch/titles":
+                return self.api_launch_titles()
+            if route == "/api/launch/icon":
+                return self.api_launch_icon(query)
+            if route == "/api/updates":
+                return self.api_updates(query)
+            if route == "/api/payload-repos":
+                return self.api_payload_repos()
+            if route == "/api/payload-repos/releases":
+                return self.api_payload_repo_releases(query)
+            if route == "/api/klog/files":
+                return self.api_klog_files()
+            if route == "/api/klog/file":
+                return self.api_klog_file(query)
+            if route == "/api/files/size":
+                return self.api_file_size(query)
+            if route == "/api/files/upload-status":
+                return self.api_upload_status(query)
             raise ApiError(404, "Not found.")
         except ApiError as exc:
             payload = {"ok": False, "error": str(exc)}
@@ -388,6 +428,8 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/store/custom/delete":
                 body = self.read_json()
                 return self.send_json(200, store.delete_custom_item(str(body.get("id") or "")))
+            if route == "/api/store/backups/delete":
+                return self.api_store_backups_delete()
             if route == "/api/app/shutdown":
                 self.send_json(200, {"ok": True, "message": "Prospero Studio is stopping."})
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
@@ -479,6 +521,54 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_games_restore()
             if route == "/api/games/open":
                 return self.api_games_open()
+            if route == "/api/games/dump-dlc":
+                return self.api_games_dump_dlc()
+            if route == "/api/games/check":
+                return self.api_games_check_start()
+            if route == "/api/games/check/cancel":
+                return self.api_games_check_cancel()
+            if route == "/api/monitor/fan":
+                return self.api_monitor_fan()
+            if route == "/api/saves/backup":
+                return self.api_save_action("backup")
+            if route == "/api/saves/restore":
+                return self.api_save_action("restore")
+            if route == "/api/saves/delete":
+                return self.api_save_delete()
+            if route == "/api/saves/cancel":
+                return self.api_save_cancel()
+            if route == "/api/media/delete":
+                return self.api_media_delete()
+            if route == "/api/launch/start":
+                return self.api_launch_start()
+            if route == "/api/updates/apply":
+                return self.api_updates_apply()
+            if route == "/api/payload-repos/custom":
+                return self.api_payload_repo_add()
+            if route == "/api/payload-repos/custom/delete":
+                return self.api_payload_repo_delete()
+            if route == "/api/payload-repos/install":
+                return self.api_payload_repo_install()
+            if route == "/api/klog/save":
+                return self.api_klog_save()
+            if route == "/api/klog/snapshot":
+                return self.api_klog_snapshot()
+            if route == "/api/files/upload-chunk":
+                return self.api_file_upload_chunk(query)
+            if route == "/api/files/upload-finish":
+                return self.api_upload_finish_route()
+            if route == "/api/files/upload-cancel":
+                return self.api_upload_cancel()
+            if route == "/api/files/extract":
+                return self.api_file_extract()
+            if route == "/api/files/bulk":
+                return self.api_file_bulk()
+            if route == "/api/files/eject":
+                return self.api_files_eject()
+            if route == "/api/pkg/network":
+                return self.api_pkg_network()
+            if route == "/api/store/network-app":
+                return self.api_store_network_app()
             raise ApiError(404, "Not found.")
         except ApiError as exc:
             payload = {"ok": False, "error": str(exc)}
@@ -521,6 +611,417 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"ok": True, "path": ftpclient.norm(remote_path), "size": size})
         finally:
             self.remove_quietly(tmp)
+
+    # -- resumable uploads, archives and bulk file actions -------------------
+
+    def _upload_paths(self, upload_id):
+        if not UPLOAD_ID_RE.match(upload_id or ""):
+            raise ApiError(400, "The upload id is not valid.")
+        base = os.path.join(settings.TMP_DIR, "uploads")
+        os.makedirs(base, exist_ok=True)
+        return base, os.path.join(base, upload_id + ".part"), os.path.join(base, upload_id + ".json")
+
+    def _upload_meta(self, meta_path):
+        try:
+            with open(meta_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else None
+        except (OSError, ValueError):
+            return None
+
+    def _save_upload_meta(self, meta_path, data):
+        with open(meta_path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+
+    def _extract_archive(self, local_path, dest_dir, name_hint=""):
+        low = str(name_hint or local_path or "").lower()
+        if low.endswith(".zip"):
+            store.extract_zip(local_path, dest_dir)
+            return
+        if not low.endswith((".7z", ".rar")):
+            raise ApiError(400, "Unpack works for .zip, .7z and .rar files.")
+        tool = shutil.which("7z") or shutil.which("7za") or shutil.which("7zz")
+        args = None
+        if tool:
+            args = [tool, "x", "-y", "-o" + dest_dir, local_path]
+        elif low.endswith(".rar"):
+            unrar = shutil.which("unrar") or shutil.which("unar")
+            if unrar:
+                if os.path.basename(unrar).lower() == "unrar":
+                    args = [unrar, "x", "-o+", "-y", local_path, dest_dir + os.sep]
+                else:
+                    args = [unrar, "-o", dest_dir, local_path]
+        if not args:
+            raise ApiError(
+                400,
+                "Unpacking .7z or .rar needs 7-Zip (the 7z command) on this PC. Install 7-Zip, or use a .zip file.",
+            )
+        try:
+            proc = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise ApiError(400, "Cannot unpack the archive with 7-Zip: %s" % exc)
+        if proc.returncode != 0:
+            detail = (proc.stdout or b"").decode("utf-8", "replace").strip()[:200]
+            raise ApiError(400, "7-Zip could not unpack the archive. %s" % detail)
+        files = 0
+        total = 0
+        for current, dirs, names in os.walk(dest_dir):
+            for name in dirs + names:
+                if os.path.islink(os.path.join(current, name)):
+                    raise ApiError(400, "The archive contains a link. It was not unpacked.")
+            for name in names:
+                files += 1
+                total += os.path.getsize(os.path.join(current, name))
+                if files > 20000 or total > 2 * 1024 * 1024 * 1024:
+                    raise ApiError(400, "The archive is larger than 20,000 files or 2 GB unpacked. Use a smaller archive.")
+
+    def _unpack_and_upload(self, cfg, archive_path, target, name_hint=""):
+        remote = ftpclient.norm(target)
+        dest_dir = posixpath.dirname(remote) or "/"
+        work = tempfile.mkdtemp(dir=settings.TMP_DIR)
+        try:
+            self._extract_archive(archive_path, work, name_hint)
+            entries = sorted(os.listdir(work))
+            for name in entries:
+                if os.path.islink(os.path.join(work, name)):
+                    raise ApiError(400, "The archive contains a link. It was not unpacked.")
+            if len(entries) == 1 and os.path.isdir(os.path.join(work, entries[0])):
+                src = os.path.join(work, entries[0])
+                remote_dest = posixpath.join(dest_dir, entries[0])
+            else:
+                stem = os.path.splitext(posixpath.basename(remote))[0]
+                if not stem:
+                    raise ApiError(400, "Give the archive a name with letters or numbers.")
+                src = work
+                remote_dest = posixpath.join(dest_dir, stem)
+            with ftpclient.PS5FTP(cfg) as client:
+                count = client.upload_tree(src, remote_dest, max_files=20000)
+            return {"path": remote_dest, "files": count, "unpacked": True}
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+    def _finish_upload(self, upload_id):
+        _base, part, meta_path = self._upload_paths(upload_id)
+        meta = self._upload_meta(meta_path)
+        if meta is None or not os.path.exists(part):
+            raise ApiError(404, "That upload is not on this PC now. Upload the file again.")
+        target = str(meta.get("path") or "")
+        total = int(meta.get("total") or 0)
+        if not target:
+            raise ApiError(400, "The upload has no destination path.")
+        if total and os.path.getsize(part) != total:
+            raise ApiError(400, "The file upload is not complete yet.")
+        cfg = settings.load()
+        if meta.get("unpack"):
+            result = self._unpack_and_upload(cfg, part, target, str(meta.get("name") or target))
+        else:
+            with ftpclient.PS5FTP(cfg) as client:
+                mode = client.upload_resume(part, target, ensure_parent=True)
+            result = {"path": ftpclient.norm(target), "size": total, "mode": mode}
+        # Keep the .part and .json files when the PS5 step fails, so Retry can finish.
+        self.remove_quietly(part)
+        self.remove_quietly(meta_path)
+        return result
+
+    def api_upload_status(self, query):
+        upload_id = str(query.get("id", [""])[0] or "").strip().lower()
+        _base, part, meta_path = self._upload_paths(upload_id)
+        meta = self._upload_meta(meta_path)
+        size = os.path.getsize(part) if os.path.exists(part) else 0
+        if meta is None:
+            return self.send_json(200, {"ok": True, "exists": os.path.exists(part), "offset": size, "complete": False, "meta": {}})
+        total = int(meta.get("total") or 0)
+        return self.send_json(200, {
+            "ok": True, "exists": True, "offset": size, "total": total,
+            "complete": bool(total and size >= total),
+            "meta": {"path": meta.get("path"), "unpack": bool(meta.get("unpack"))},
+        })
+
+    def api_file_upload_chunk(self, query):
+        path = str(query.get("path", [""])[0] or "").strip()
+        if not path:
+            raise ApiError(400, "Path is missing.")
+        upload_id = str(query.get("id", [""])[0] or "").strip().lower()
+        try:
+            total = int(query.get("total", ["0"])[0] or 0)
+            offset = int(query.get("offset", ["0"])[0] or 0)
+        except ValueError:
+            raise ApiError(400, "The upload offset is not valid.")
+        if total <= 0 or offset < 0 or offset > total:
+            raise ApiError(400, "The upload size is not valid.")
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise ApiError(400, "Bad Content-Length.")
+        if length <= 0 or length > UPLOAD_CHUNK_MAX:
+            raise ApiError(400, "The upload chunk is empty or too large.")
+        if offset + length > total:
+            raise ApiError(400, "The upload chunk is larger than the file.")
+        unpack = str(query.get("unpack", ["0"])[0]) == "1"
+        settings.ensure_dirs()
+        target = ftpclient.norm(path)
+        _base, part, meta_path = self._upload_paths(upload_id)
+        meta = self._upload_meta(meta_path)
+        if meta is None:
+            if os.path.exists(part):
+                self.remove_quietly(part)
+            meta = {"path": target, "name": posixpath.basename(target), "total": total, "unpack": unpack}
+            self._save_upload_meta(meta_path, meta)
+        elif int(meta.get("total") or 0) != total or str(meta.get("path") or "") != target:
+            raise ApiError(409, "This upload id belongs to a different file. Remove it and upload again.")
+        current = os.path.getsize(part) if os.path.exists(part) else 0
+        if current != offset:
+            raise ApiError(409, "The upload offset is not at %d." % offset, extra={"offset": current})
+        remaining = length
+        try:
+            with open(part, "ab") as out:
+                while remaining > 0:
+                    chunk = self.rfile.read(min(256 * 1024, remaining))
+                    if not chunk:
+                        raise ApiError(400, "The upload was cut short.")
+                    out.write(chunk)
+                    remaining -= len(chunk)
+        except OSError as exc:
+            raise ApiError(400, "Cannot save the upload on this PC: %s" % exc)
+        new_offset = offset + length
+        if new_offset < total:
+            return self.send_json(200, {"ok": True, "done": False, "offset": new_offset, "total": total})
+        result = self._finish_upload(upload_id)
+        out = {"ok": True, "done": True, "offset": total, "total": total}
+        out.update(result)
+        return self.send_json(200, out)
+
+    def api_upload_finish_route(self):
+        body = self.read_json()
+        upload_id = str(body.get("id") or "").strip().lower()
+        result = self._finish_upload(upload_id)
+        out = {"ok": True, "done": True}
+        out.update(result)
+        return self.send_json(200, out)
+
+    def api_upload_cancel(self):
+        body = self.read_json()
+        upload_id = str(body.get("id") or "").strip().lower()
+        _base, part, meta_path = self._upload_paths(upload_id)
+        self.remove_quietly(part)
+        self.remove_quietly(meta_path)
+        return self.send_json(200, {"ok": True, "message": "Upload removed."})
+
+    def api_file_extract(self):
+        body = self.read_json()
+        path = str(body.get("path") or "").strip()
+        if not path:
+            raise ApiError(400, "Pick an archive on the PS5 first.")
+        remote = ftpclient.norm(path)
+        low = remote.lower()
+        if not low.endswith(ARCHIVE_EXTS):
+            raise ApiError(400, "Unpack works for .zip, .7z and .rar files.")
+        stem = os.path.splitext(posixpath.basename(remote))[0]
+        if not stem:
+            raise ApiError(400, "The archive name is not valid.")
+        parent = posixpath.dirname(remote) or "/"
+        dest = posixpath.join(parent, stem)
+        cfg = settings.load()
+        settings.ensure_dirs()
+        work = tempfile.mkdtemp(dir=settings.TMP_DIR)
+        archive = os.path.join(work, "archive" + os.path.splitext(low)[1])
+        extract_dir = os.path.join(work, "unpacked")
+        os.makedirs(extract_dir)
+        try:
+            with ftpclient.PS5FTP(cfg) as client:
+                try:
+                    entries = client.listdir(parent)
+                except ftpclient.FTPError as exc:
+                    raise ApiError(404, "Cannot open the folder on the PS5. %s" % exc)
+                if not any(e["name"] == posixpath.basename(remote) and not e["dir"] for e in entries):
+                    raise ApiError(404, "The archive was not found on the PS5.")
+                if any(e["name"] == stem and e["dir"] for e in entries):
+                    raise ApiError(400, "The folder %s already exists on the PS5. Rename or remove it first." % dest)
+                client.download(remote, archive)
+                self._extract_archive(archive, extract_dir)
+                count = client.upload_tree(extract_dir, dest, max_files=20000)
+            return self.send_json(200, {
+                "ok": True, "path": dest, "files": count,
+                "message": "Unpacked %s to %s on the PS5 (%d files)." % (posixpath.basename(remote), dest, count),
+            })
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+    def api_file_size(self, query):
+        path = str(query.get("path", [""])[0] or "").strip()
+        if not path:
+            raise ApiError(400, "Path is missing.")
+        cfg = settings.load()
+        remote = ftpclient.norm(path)
+        files = 0
+        size = 0
+        visited = 0
+        with ftpclient.PS5FTP(cfg) as client:
+            try:
+                top = client.listdir(remote)
+            except ftpclient.FTPError as exc:
+                raise ApiError(404, "Cannot open that folder. %s" % exc)
+            stack = [remote]
+            while stack and visited < 30000:
+                current = stack.pop()
+                if current == remote:
+                    entries = top
+                else:
+                    try:
+                        entries = client.listdir(current)
+                    except ftpclient.FTPError:
+                        continue
+                for entry in entries:
+                    visited += 1
+                    if entry["dir"]:
+                        stack.append(entry["path"])
+                    else:
+                        files += 1
+                        size += int(entry.get("size") or 0)
+                    if visited >= 30000:
+                        break
+        return self.send_json(200, {
+            "ok": True, "path": remote, "files": files, "size": size,
+            "sizeText": format_size(size), "truncated": visited >= 30000,
+        })
+
+    def api_file_bulk(self):
+        body = self.read_json()
+        action = str(body.get("action") or "").strip().lower()
+        if action not in ("delete", "move", "copy"):
+            raise ApiError(400, "Unknown file action.")
+        raw_paths = body.get("paths")
+        if not isinstance(raw_paths, list):
+            raise ApiError(400, "Pick files or folders first.")
+        paths = []
+        for item in raw_paths:
+            text = str(item or "").strip()
+            if not text:
+                continue
+            norm = ftpclient.norm(text)
+            if norm != "/" and norm not in paths:
+                paths.append(norm)
+        if not paths:
+            raise ApiError(400, "Pick files or folders first.")
+        if len(paths) > 100:
+            raise ApiError(400, "Pick 100 items or fewer for one action.")
+        dest = ftpclient.norm(str(body.get("dest") or "").strip()) if body.get("dest") else ""
+        blocked = []
+        for path in paths:
+            low = path.lower()
+            if (path in ("/", "/data", "/user", "/mnt") or re.match(r"^/mnt/[^/]+$", path)
+                    or any(low == p or low.startswith(p + "/") for p in (
+                        "/system_data", "/system_ex", "/dev", "/proc", "/user/app", "/user/appmeta"))):
+                blocked.append(path)
+        if blocked:
+            raise ApiError(400, "These system paths are protected and cannot be changed here: %s" % ", ".join(blocked[:3]))
+        if action in ("move", "copy") and dest:
+            for path in paths:
+                if dest == path or dest.startswith(path + "/"):
+                    raise ApiError(400, "The destination %s is inside %s. Pick a folder outside it." % (dest, path))
+        cfg = settings.load()
+        done = []
+        failed = []
+        work = None
+        try:
+            with ftpclient.PS5FTP(cfg) as client:
+                dest_entries = None
+                if action in ("move", "copy"):
+                    if not dest:
+                        raise ApiError(400, "Enter the folder on the PS5 for the destination.")
+                    try:
+                        dest_entries = client.listdir(dest)
+                    except ftpclient.FTPError as exc:
+                        raise ApiError(400, "The destination folder %s is not on the PS5. %s" % (dest, exc))
+                for path in paths:
+                    name = posixpath.basename(path)
+                    parent = posixpath.dirname(path) or "/"
+                    if action == "delete":
+                        try:
+                            parent_entries = client.listdir(parent)
+                            entry = next((e for e in parent_entries if e["name"] == name), None)
+                            if entry is None:
+                                failed.append({"path": path, "error": "Not found."})
+                                continue
+                            client.delete(path, is_dir=bool(entry["dir"]))
+                            done.append(path)
+                        except ftpclient.FTPError as exc:
+                            failed.append({"path": path, "error": str(exc)})
+                        continue
+                    target = posixpath.join(dest, name)
+                    if target == path:
+                        failed.append({"path": path, "error": "It is already in that folder."})
+                        continue
+                    if any(e["name"] == name for e in dest_entries):
+                        failed.append({"path": path, "error": "%s already has an item named %s." % (dest, name)})
+                        continue
+                    try:
+                        if action == "move":
+                            client.rename(path, target)
+                            done.append(target)
+                            dest_entries.append({"name": name, "dir": True, "path": target})
+                        else:
+                            parent_entries = client.listdir(parent)
+                            entry = next((e for e in parent_entries if e["name"] == name), None)
+                            if entry is None:
+                                failed.append({"path": path, "error": "Not found."})
+                                continue
+                            if entry["dir"]:
+                                if work is None:
+                                    work = tempfile.mkdtemp(dir=settings.TMP_DIR)
+                                local_dir = os.path.join(work, uuid.uuid4().hex)
+                                client.download_tree(path, local_dir, max_files=20000, max_depth=12)
+                                client.upload_tree(local_dir, target, max_files=20000)
+                            else:
+                                tmp = os.path.join(settings.TMP_DIR, uuid.uuid4().hex + ".part")
+                                try:
+                                    client.download(path, tmp)
+                                    client.upload(tmp, target)
+                                finally:
+                                    self.remove_quietly(tmp)
+                            done.append(target)
+                            dest_entries.append({"name": name, "dir": bool(entry["dir"]), "path": target})
+                    except ftpclient.FTPError as exc:
+                        failed.append({"path": path, "error": str(exc)})
+        finally:
+            if work:
+                shutil.rmtree(work, ignore_errors=True)
+        verbs = {"delete": "Deleted", "move": "Moved", "copy": "Copied"}
+        message = "%s %d item%s on the PS5." % (verbs[action], len(done), "" if len(done) == 1 else "s")
+        if failed:
+            message += " %d failed: %s (%s)" % (len(failed), failed[0]["path"], failed[0]["error"])
+            if len(failed) > 1:
+                message += " and %d more" % (len(failed) - 1)
+            if not done:
+                raise ApiError(400, message, extra={"done": done, "failed": failed})
+        return self.send_json(200, {
+            "ok": True, "action": action, "done": done, "failed": failed,
+            "message": message, "dest": dest,
+        })
+
+    def api_files_eject(self):
+        body = self.read_json()
+        mount = str(body.get("mount") or "").strip()
+        if not re.match(r"^/mnt/usb[0-7]$", mount):
+            raise ApiError(400, "Pick a USB drive (usb0 to usb7). For extended storage, use the PS5 Settings menu.")
+        cfg = settings.load()
+        mounts = shell.run(cfg, "df")
+        if mount not in (mounts or ""):
+            raise ApiError(400, "The USB drive %s is not mounted on the PS5 now." % mount)
+        procs = shell.run(cfg, "ps")
+        if mount in (procs or ""):
+            raise ApiError(400, "A process is using %s. Close games, dumps and transfers on that drive first." % mount)
+        shell.run(cfg, "sync")
+        out = shell.run(cfg, "umount " + mount)
+        low = (out or "").lower()
+        if any(word in low for word in (
+            "usage:", "error", "fail", "busy", "not found", "no such", "invalid", "denied", "not permitted", "not mounted",
+        )):
+            raise ApiError(400, "The shell server could not eject %s: %s" % (mount, (out or "").strip()[:200] or "umount failed"))
+        return self.send_json(200, {
+            "ok": True, "mount": mount,
+            "message": "%s is unmounted. You can unplug the USB drive now." % mount,
+        })
 
     def api_payload_upload(self, name):
         name = safe_name(name)
@@ -598,6 +1099,7 @@ class Handler(BaseHTTPRequestHandler):
         steps = []
         cfg = None
         app_folder = None
+        app_info = {}
         if mode in ("ps5", "run"):
             cfg = settings.load()
             if not cfg["host"]:
@@ -607,7 +1109,7 @@ class Handler(BaseHTTPRequestHandler):
                     % ("app downloads" if is_app else "payload library"),
                 )
             if is_app:
-                app_folder, steps = self.install_app_zip(item, saved_path, cfg)
+                app_folder, steps, app_info = self.install_app_zip(item, saved_path, cfg, release)
             else:
                 remote = posixpath.join(
                     ftpclient.norm(item.get("install_dir") or "/data/nexHEN/payloads"), name
@@ -656,10 +1158,123 @@ class Handler(BaseHTTPRequestHandler):
         }
         if app_folder:
             out["app_folder"] = app_folder
+        if is_app:
+            out["latest_version"] = store.version_label(release["tag"])
+            if app_info.get("installed_version"):
+                out["installed_version"] = app_info["installed_version"]
+            out["update_available"] = bool(
+                app_info.get("installed_version_raw")
+                and store.compare_versions(release["tag"], app_info["installed_version_raw"]) > 0
+            )
         return out
 
-    def install_app_zip(self, item, zip_path, cfg):
-        """Unpack an app ZIP and upload its app folder to /data/homebrew/<app_id> over FTP."""
+    APP_STAGING_ROOT = "/data/prospero-studio-staging"
+    APP_BACKUP_ROOT = "/data/prospero-studio-backup"
+    APP_META_ROOT = "/user/appmeta"
+    USER_APP_ROOT = "/user/app"
+    APP_HOMEBREW_ROOTS = (
+        "/data/homebrew",
+        "/mnt/usb0/homebrew", "/mnt/usb1/homebrew",
+        "/mnt/ext0/homebrew", "/mnt/ext1/homebrew",
+    )
+
+    @staticmethod
+    def _ftp_reply_error(exc):
+        """True for an FTP reply error (for example 550). False for a lost connection or timeout."""
+        text = str(exc or "")
+        return any(("PS5 FTP error: " + code) in text for code in ("450", "451", "452", "550", "552", "553"))
+
+    def _ftp_purge_tree(self, client, remote_dir):
+        """Remove a remote folder tree. Returns (failed_paths, aborted).
+
+        A reply error on one file is tried again up to three times; a connection
+        error stops the walk at once so the caller can reconnect and try a new round.
+        """
+        target = ftpclient.norm(remote_dir)
+        try:
+            entries = client.listdir(target)
+        except ftpclient.FTPError as exc:
+            if "PS5 FTP error: 550" in str(exc):
+                return [], False
+            return [target], True
+        failed = []
+        for entry in entries:
+            if entry["dir"]:
+                sub_failed, aborted = self._ftp_purge_tree(client, entry["path"])
+                failed.extend(sub_failed)
+                if aborted:
+                    return failed, True
+            else:
+                ok = False
+                for attempt in range(3):
+                    try:
+                        client.delete(entry["path"])
+                        ok = True
+                        break
+                    except ftpclient.FTPError as exc:
+                        if not self._ftp_reply_error(exc):
+                            failed.append(entry["path"])
+                            return failed, True
+                        if attempt < 2:
+                            time.sleep(0.1)
+                if not ok:
+                    failed.append(entry["path"])
+        ok = False
+        for attempt in range(3):
+            try:
+                client.delete(target, is_dir=True)
+                ok = True
+                break
+            except ftpclient.FTPError as exc:
+                if not self._ftp_reply_error(exc):
+                    failed.append(target)
+                    return failed, True
+                if attempt < 2:
+                    time.sleep(0.1)
+        if not ok:
+            failed.append(target)
+        return failed, False
+
+    def _ftp_remove_tree(self, client, remote_dir):
+        """Remove a remote folder tree. Returns the paths that remain."""
+        failed, _aborted = self._ftp_purge_tree(client, remote_dir)
+        return failed
+
+    def _remote_param_version(self, client, folder):
+        """Return (contentVersion, titleName) from <folder>/sce_sys/param.json on the PS5."""
+        try:
+            text = client.read_text(posixpath.join(folder, "sce_sys", "param.json"), missing_ok=True)
+        except ftpclient.FTPError:
+            return "", ""
+        if not text:
+            return "", ""
+        return store.read_param_version(text)
+
+    def _ensure_app_not_running(self, cfg, app_id, item):
+        """Refuse an app update while the app is open on the PS5 (checked when shsrv is on)."""
+        try:
+            procs = shell.list_processes(cfg)
+        except shell.ShellError:
+            return  # the shell server is off: skip this check
+        needle = app_id.lower()
+        name = str((item or {}).get("name") or "").lower()
+        for row in procs:
+            text = " ".join(str(row.get(key) or "") for key in ("app_id", "title_id", "cmd")).lower()
+            if needle in text or (name and name in text):
+                raise ApiError(
+                    409,
+                    "Close %s on the PS5 first, then press Update again. No file was changed."
+                    % ((item or {}).get("name") or app_id),
+                )
+
+    def install_app_zip(self, item, zip_path, cfg, release=None):
+        """Install a PS5 app ZIP over FTP. New installs copy to /data/homebrew/<app_id>.
+
+        Updates are safe: the new files go to a staging folder outside /data/homebrew,
+        are checked (file count, eboot.bin size and param.json version), then swap in
+        with an atomic rename. The old folder moves to a backup folder and is put back
+        when anything fails.
+        """
         work = tempfile.mkdtemp(dir=settings.TMP_DIR)
         try:
             store.extract_zip(zip_path, work)
@@ -669,36 +1284,355 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, "The catalog item has no valid app id.")
             base = ftpclient.norm(item.get("install_dir") or "/data/homebrew")
             remote = posixpath.join(base, app_id)
+            param_required = bool(item.get("param_version"))
+            local_param = ""
+            if param_required:
+                expected = store.tag_content_version((release or {}).get("tag"))
+                try:
+                    with open(os.path.join(found, "sce_sys", "param.json"), "r", encoding="utf-8") as f:
+                        local_param, _title = store.read_param_version(f.read())
+                except OSError:
+                    local_param = ""
+                if not expected or local_param != expected:
+                    raise ApiError(
+                        400,
+                        "The release file does not match release %s (expected contentVersion %s, "
+                        "got %s). Nothing was installed." % (
+                            (release or {}).get("tag") or "?", expected or "?", local_param or "none"
+                        ),
+                    )
+            local_count = sum(len(files) for _root, _dirs, files in os.walk(found))
+            local_eboot = os.path.getsize(os.path.join(found, "eboot.bin"))
+            removed_backup = False
+            refreshed_meta = 0
+            extra_copy = ""
             try:
                 with ftpclient.PS5FTP(cfg) as client:
                     try:
                         existing = any(e["dir"] and e["name"] == app_id for e in client.listdir(base))
                     except ftpclient.FTPError:
                         existing = False
-                    count = client.upload_tree(found, remote)
+                    if not existing:
+                        count = client.upload_tree(found, remote)
+                        installed_raw, _title = self._remote_param_version(client, remote)
+                        steps = [
+                            "installed to %s on the PS5 (%d files)" % (remote, count),
+                            "start %s from the PS5 home screen with ShadowMountPlus on" % item["name"],
+                        ]
+                        return app_id, steps, {
+                            "installed_version_raw": installed_raw,
+                            "installed_version": store.version_label(installed_raw) if installed_raw else "",
+                            "updated": False,
+                        }
+
+                    self._ensure_app_not_running(cfg, app_id, item)
+                    old_raw, _title = self._remote_param_version(client, remote)
+                    old_label = store.version_label(old_raw) if old_raw else ""
+                    token = uuid.uuid4().hex[:12]
+                    stage_root = posixpath.join(self.APP_STAGING_ROOT, token)
+                    staged = posixpath.join(stage_root, app_id)
+                    try:
+                        count = client.upload_tree(found, staged)
+                    except ftpclient.FTPError as exc:
+                        self._ftp_remove_tree(client, stage_root)
+                        raise ApiError(
+                            502, "Upload to the PS5 failed before any change was made: %s" % exc
+                        ) from exc
+                    staged_files = {e["name"]: e for e in client.listdir(staged) if not e["dir"]}
+                    staged_eboot = int((staged_files.get("eboot.bin") or {}).get("size") or 0)
+                    staged_raw = ""
+                    if param_required:
+                        staged_raw, _title = self._remote_param_version(client, staged)
+                    if count != local_count or staged_eboot != local_eboot or (
+                        param_required and staged_raw != local_param
+                    ):
+                        detail = "%d of %d files, eboot.bin %d of %d bytes" % (
+                            count, local_count, staged_eboot, local_eboot
+                        )
+                        if param_required:
+                            detail += ", version %s of %s" % (staged_raw or "none", local_param or "none")
+                        sys.stderr.write("[store] app upload check failed: %s\n" % detail)
+                        self._ftp_remove_tree(client, stage_root)
+                        raise ApiError(
+                            502,
+                            "The upload did not match the download (%s). "
+                            "No file was changed on the PS5." % detail,
+                        )
+
+                    # Swap: old folder -> backup, staged folder -> app folder. Rename is atomic.
+                    backup = posixpath.join(self.APP_BACKUP_ROOT, app_id)
+                    client.makedirs(self.APP_BACKUP_ROOT)
+                    if any(e["name"] == app_id for e in client.listdir(self.APP_BACKUP_ROOT)):
+                        self._ftp_remove_tree(client, backup)
+                    client.rename(remote, backup)
+                    try:
+                        client.rename(staged, remote)
+                    except ftpclient.FTPError as exc:
+                        try:
+                            client.rename(backup, remote)
+                        except ftpclient.FTPError:
+                            raise ApiError(
+                                502,
+                                "The new files could not be moved into place. The old folder is kept at %s. %s"
+                                % (backup, exc),
+                            ) from exc
+                        self._ftp_remove_tree(client, stage_root)
+                        raise ApiError(
+                            502, "The new files could not be moved into place. The old version was put back. %s" % exc
+                        ) from exc
+                    self._ftp_remove_tree(client, stage_root)
+
+                    new_raw, _title = self._remote_param_version(client, remote)
+                    if param_required and new_raw != local_param:
+                        failed = posixpath.join(self.APP_STAGING_ROOT, token + "-failed")
+                        try:
+                            client.rename(remote, failed)
+                            client.rename(backup, remote)
+                            self._ftp_remove_tree(client, failed)
+                        except ftpclient.FTPError:
+                            pass
+                        raise ApiError(
+                            502,
+                            "The files on the PS5 did not match the download after the swap. "
+                            "The old version was put back.",
+                        )
+                    refreshed_meta = self._refresh_registered_metadata(client, app_id, remote)
+                    if item.get("image_pattern"):
+                        try:
+                            pattern = re.compile(str(item.get("image_pattern")), re.IGNORECASE)
+                            extra_copy = next((
+                                e["path"] for e in client.listdir(base)
+                                if not e["dir"] and pattern.search(e["name"])
+                            ), "")
+                        except (ftpclient.FTPError, re.error):
+                            extra_copy = ""
+                    if not cfg.get("keep_app_backup", True):
+                        self._ftp_remove_tree(client, backup)
+                        removed_backup = True
             except ftpclient.FTPError as exc:
                 raise ApiError(
                     502, "Saved to your app downloads, but the install to the PS5 failed. %s" % exc
-                )
+                ) from exc
+            new_label = store.version_label(new_raw) if new_raw else store.version_label(release["tag"] if release else "")
             steps = [
-                ("updated the files in %s on the PS5 in place (%d files, no app backup)" if existing
-                 else "installed to %s on the PS5 (%d files)") % (remote, count),
-                "start %s from the PS5 home screen with ShadowMountPlus on" % item["name"],
+                "updated %s from %s to %s on the PS5 (%d files)" % (
+                    remote, old_label or "the old version", new_label, count
+                ),
+                ("removed the old version copy after the update (Keep old app backup on the PS5 is off)"
+                 if removed_backup else "kept the old version at %s for rollback" % backup),
             ]
-            return app_id, steps
+            if refreshed_meta:
+                steps.append(
+                    "refreshed the PS5 app metadata copies (%d files) so the console app info shows %s"
+                    % (refreshed_meta, new_label)
+                )
+            if extra_copy:
+                steps.append(
+                    "warning: another copy of this app exists at %s. The PS5 may start that copy. "
+                    "Remove one copy so only the new version is used." % extra_copy
+                )
+            steps.append(
+                "close and open %s again on the PS5 (restart the PS5 if it still shows the old version)" % item["name"]
+            )
+            return app_id, steps, {
+                "installed_version_raw": new_raw,
+                "installed_version": store.version_label(new_raw) if new_raw else new_label,
+                "updated": True,
+            }
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
-    def api_store_installed(self):
-        """Compare the store's latest release with the files on the PS5 (over FTP)."""
+    def _refresh_registered_metadata(self, client, app_id, remote):
+        """Sync the console's registered app metadata with a replaced app folder.
+
+        ShadowMountPlus copies sce_sys to /user/appmeta/<title_id> and
+        /user/app/<title_id>/sce_sys when it first registers a folder app, and it
+        does not refresh those copies when the folder content changes. This does
+        the same safe refresh as ps5upload: only files that already exist in those
+        folders are replaced, and only param.json/param.sfo and image/audio files
+        are copied. Returns the number of files written.
+        """
+        meta_dir = posixpath.join(self.APP_META_ROOT, app_id)
+        app_dir = posixpath.join(self.USER_APP_ROOT, app_id)
+        app_sce_sys = posixpath.join(app_dir, "sce_sys")
+        src_sce_sys = posixpath.join(remote, "sce_sys")
+
+        def files_in(folder):
+            try:
+                return {e["name"].lower(): e for e in client.listdir(folder) if not e["dir"]}
+            except ftpclient.FTPError:
+                return None
+
+        meta_files = files_in(meta_dir)
+        app_files = files_in(app_dir)
+        app_sce_files = files_in(app_sce_sys)
+        src_files = files_in(src_sce_sys)
+        if not meta_files or not app_files or not app_sce_files or not src_files:
+            return 0
+        allowed_ext = (".png", ".dds", ".at9")
+        targets = []
+        for low, entry in src_files.items():
+            if low in ("param.json", "param.sfo") or low.endswith(allowed_ext):
+                if low in meta_files:
+                    targets.append((entry["name"], meta_files[low]["path"]))
+                if low in app_sce_files:
+                    targets.append((entry["name"], app_sce_files[low]["path"]))
+        if "icon0.png" in src_files and "icon0.png" in app_files:
+            targets.append((src_files["icon0.png"]["name"], app_files["icon0.png"]["path"]))
+        written = 0
+        for name, target in targets:
+            entry = src_files.get(name.lower())
+            if entry is None or int(entry.get("size") or 0) > 8 * 1024 * 1024:
+                continue
+            try:
+                data = client.download_bytes(entry["path"], limit=8 * 1024 * 1024)
+                client.write_bytes(target, data, atomic=True)
+                written += 1
+            except ftpclient.FTPError:
+                continue
+        return written
+
+    def _ftp_tree_stats(self, client, remote_dir):
+        """Return (file count, total bytes) for a folder tree on the PS5."""
+        files = 0
+        size = 0
+        stack = [remote_dir]
+        while stack:
+            path = stack.pop()
+            try:
+                entries = client.listdir(path)
+            except ftpclient.FTPError:
+                continue
+            for entry in entries:
+                if entry["dir"]:
+                    stack.append(entry["path"])
+                else:
+                    files += 1
+                    size += int(entry.get("size") or 0)
+        return files, size
+
+    def _store_backups(self, client):
+        """List the old app folders kept on the PS5 for rollback."""
+        try:
+            entries = client.listdir(self.APP_BACKUP_ROOT)
+        except ftpclient.FTPError:
+            entries = []
+        backups = []
+        total = 0
+        for entry in entries:
+            if not entry["dir"]:
+                continue
+            files, size = self._ftp_tree_stats(client, entry["path"])
+            raw, title = self._remote_param_version(client, entry["path"])
+            backups.append({
+                "name": entry["name"],
+                "path": entry["path"],
+                "files": files,
+                "size": size,
+                "version": store.version_label(raw) if raw else "",
+                "version_raw": raw,
+                "title": title or entry["name"],
+            })
+            total += size
+        backups.sort(key=lambda item: item["name"].lower())
+        return {"root": self.APP_BACKUP_ROOT, "backups": backups, "total_size": total}
+
+    def api_store_backups(self):
         cfg = settings.load()
         if not cfg.get("host"):
             raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        with ftpclient.PS5FTP(cfg) as client:
+            data = self._store_backups(client)
+        out = {"ok": True}
+        out.update(data)
+        return self.send_json(200, out)
+
+    def api_store_backups_delete(self):
+        if not _backup_delete_lock.acquire(blocking=False):
+            raise ApiError(409, "A backup delete is already running on the PS5. Wait for it to finish.")
+        try:
+            return self._delete_store_backups()
+        finally:
+            _backup_delete_lock.release()
+
+    def _delete_store_backups(self):
+        cfg = settings.load()
+        if not cfg.get("host"):
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        body = self.read_json()
+        delete_all = bool(body.get("all"))
+        name = str(body.get("name") or "").strip()
+        if not delete_all and (
+            not name or name in (".", "..") or "/" in name or "\\" in name or "\x00" in name
+        ):
+            raise ApiError(400, "Pick a backup to delete.")
+        with ftpclient.PS5FTP(cfg) as client:
+            found = self._store_backups(client)
+            if delete_all:
+                targets = found["backups"]
+            else:
+                targets = [item for item in found["backups"] if item["name"] == name]
+                if not targets:
+                    raise ApiError(404, "That backup was not found on the PS5.")
+            target_names = {item["name"] for item in targets}
+            freed = sum(item["size"] for item in targets)
+            for item in targets:
+                self._ftp_remove_tree(client, item["path"])
+            remaining = self._store_backups(client)
+        # A dropped or timed-out FTP connection can stop a round early; try again on a new one.
+        for _ in range(2):
+            if not any(item["name"] in target_names for item in remaining["backups"]):
+                break
+            with ftpclient.PS5FTP(cfg) as client:
+                for item in remaining["backups"]:
+                    if item["name"] in target_names:
+                        self._ftp_remove_tree(client, item["path"])
+                remaining = self._store_backups(client)
+        if not remaining["backups"]:
+            try:
+                with ftpclient.PS5FTP(cfg) as client:
+                    self._ftp_remove_tree(client, self.APP_BACKUP_ROOT)
+            except ftpclient.FTPError:
+                pass
+        left = [item for item in remaining["backups"] if item["name"] in target_names]
+        if left:
+            files = sum(item["files"] for item in left)
+            raise ApiError(
+                502,
+                "The backup was only partly deleted: %d files still remain on the PS5. Press Delete again to remove them." % files,
+            )
+        out = {"ok": True, "deleted": len(targets), "freed": freed}
+        out.update(remaining)
+        return self.send_json(200, out)
+
+    def collect_installed(self, cfg):
+        """Compare the store's latest release with the files on the PS5. Returns {item id: entry}."""
         items = store.load_catalog()
         out = {}
         listings = {}
+        entries_cache = {}
+        params = {}
         started = time.monotonic()
         with ftpclient.PS5FTP(cfg) as client:
+            def entries_of(path):
+                if path not in entries_cache:
+                    try:
+                        entries_cache[path] = client.listdir(path)
+                    except ftpclient.FTPError:
+                        entries_cache[path] = []
+                return entries_cache[path]
+
+            def list_files(path):
+                if path not in listings:
+                    listings[path] = {e["name"]: e for e in entries_of(path) if not e["dir"]}
+                return listings[path]
+
+            def param_for(folder):
+                if folder not in params:
+                    raw, title = self._remote_param_version(client, folder)
+                    params[folder] = (raw, title)
+                return params[folder]
+
             for item in items:
                 if time.monotonic() - started > 30.0:
                     out[item["id"]] = {"error": "GitHub did not answer in time. Press Check installed again later."}
@@ -709,17 +1643,11 @@ class Handler(BaseHTTPRequestHandler):
                     out[item["id"]] = {"error": str(exc)}
                     continue
                 is_app = store.is_app(item)
-                folder = ftpclient.norm(
+                base = ftpclient.norm(
                     item.get("install_dir") or ("/data/homebrew" if is_app else "/data/nexHEN/payloads")
                 )
-                if is_app:
-                    folder = posixpath.join(folder, str(item.get("app_id") or "").strip())
-                if folder not in listings:
-                    try:
-                        listings[folder] = {e["name"]: e for e in client.listdir(folder) if not e["dir"]}
-                    except ftpclient.FTPError:
-                        listings[folder] = {}
-                here = listings[folder].get("eboot.bin" if is_app else release["name"])
+                folder = posixpath.join(base, str(item.get("app_id") or "").strip()) if is_app else base
+                here = list_files(folder).get("eboot.bin" if is_app else release["name"])
                 entry = {
                     "kind": "app" if is_app else "elf", "tag": release["tag"], "name": release["name"],
                     "size": release["size"], "installed": here is not None, "update": False,
@@ -729,8 +1657,277 @@ class Handler(BaseHTTPRequestHandler):
                     entry["size_on_ps5"] = remote_size
                     if not is_app:
                         entry["update"] = bool(remote_size and release["size"] and remote_size != release["size"])
+                if is_app:
+                    entry["latest_version"] = store.version_label(release["tag"])
+                    app_id = str(item.get("app_id") or "").strip()
+                    pattern_text = str(item.get("image_pattern") or "")
+                    try:
+                        pattern = re.compile(pattern_text, re.IGNORECASE) if pattern_text else None
+                    except re.error:
+                        pattern = None
+                    copies = []
+                    if here is not None:
+                        copies.append({"type": "folder", "path": folder})
+                        if item.get("param_version"):
+                            raw_version, _title = param_for(folder)
+                            if raw_version:
+                                entry["installed_version_raw"] = raw_version
+                                entry["installed_version"] = store.version_label(raw_version)
+                                entry["update"] = store.compare_versions(release["tag"], raw_version) > 0
+                    base_image = None
+                    if pattern is not None:
+                        base_image = next(
+                            (e for e in list_files(base).values() if pattern.search(e["name"])), None
+                        )
+                        if base_image is not None:
+                            copies.append({"type": "image", "path": base_image["path"]})
+                    seen = {c["path"] for c in copies}
+                    for root in self.APP_HOMEBREW_ROOTS:
+                        if root == base:
+                            continue
+                        other = entries_of(root)
+                        if not other:
+                            continue
+                        if app_id and any(e["dir"] and e["name"] == app_id for e in other):
+                            path = posixpath.join(root, app_id)
+                            if path not in seen:
+                                copies.append({"type": "folder", "path": path})
+                                seen.add(path)
+                        if pattern is not None:
+                            for e in other:
+                                if not e["dir"] and e["path"] not in seen and pattern.search(e["name"]):
+                                    copies.append({"type": "image", "path": e["path"]})
+                                    seen.add(e["path"])
+                    if copies:
+                        entry["copies"] = copies
+                    if len(copies) > 1:
+                        labels = [
+                            ("folder " if c["type"] == "folder" else "image ") + c["path"]
+                            for c in copies
+                        ]
+                        entry["warning"] = (
+                            "Two copies found: %s. Remove one copy so the PS5 starts the version you expect."
+                            % " and ".join(labels)
+                        )
+                    if here is None and base_image is not None:
+                        entry["installed"] = True
+                        entry["install_type"] = "image"
+                        entry["image"] = base_image["name"]
+                        entry["size_on_ps5"] = int(base_image.get("size") or 0)
+                        entry["update"] = None
+                        entry["note"] = (
+                            "Installed from %s. The version is inside the image file. Update it in "
+                            "%s on the PS5, or install the folder version here." % (base_image["name"], item["name"])
+                        )
                 out[item["id"]] = entry
-        return self.send_json(200, {"ok": True, "items": out})
+        return out
+
+    def api_store_installed(self):
+        cfg = settings.load()
+        if not cfg.get("host"):
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        return self.send_json(200, {"ok": True, "items": self.collect_installed(cfg)})
+
+    def collect_updates(self, cfg):
+        """Installed PS5 apps and payloads with a newer release, and PC library files that differ."""
+        installed = self.collect_installed(cfg)
+        catalog = {item["id"]: item for item in store.load_catalog()}
+        items = []
+        for item_id, entry in installed.items():
+            item = catalog.get(item_id)
+            if item is None or entry.get("error") or entry.get("update") is not True:
+                continue
+            latest = entry.get("latest_version") or store.version_label(entry.get("tag") or "")
+            items.append({
+                "key": "ps5:" + item_id, "scope": "ps5", "id": item_id, "name": item["name"],
+                "kind": "app" if store.is_app(item) else "payload",
+                "current": entry.get("installed_version") or "older size",
+                "latest": latest or entry.get("tag") or "newer", "tag": entry.get("tag") or "",
+            })
+        local = {f["name"]: f for f in lib_files()}
+        started = time.monotonic()
+        for item in catalog.values():
+            if store.is_app(item):
+                continue
+            if time.monotonic() - started > 20.0:
+                break
+            try:
+                release = store.latest_release(item)
+            except store.StoreError:
+                continue
+            have = local.get(release["name"])
+            if have is None or not release.get("size") or int(have["size"]) == int(release["size"]):
+                continue
+            items.append({
+                "key": "pc:" + item["id"], "scope": "pc", "id": item["id"], "name": item["name"],
+                "kind": "payload", "current": "PC library (%s)" % format_size(have["size"]),
+                "latest": store.version_label(release["tag"]) or release["tag"], "tag": release["tag"],
+            })
+        items.sort(key=lambda row: (row["scope"] != "ps5", row["name"].lower()))
+        return items
+
+    def api_updates(self, query):
+        cfg = settings.load()
+        if not cfg.get("host"):
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        if query.get("refresh", ["0"])[0] == "1":
+            for item in store.load_catalog():
+                try:
+                    store.latest_release(item, refresh=True)
+                except store.StoreError:
+                    pass
+        items = self.collect_updates(cfg)
+        return self.send_json(200, {"ok": True, "items": items, "count": len(items), "time": time.time()})
+
+    def api_updates_apply(self):
+        body = self.read_json()
+        cfg = settings.load()
+        if not cfg.get("host"):
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        items = self.collect_updates(cfg)
+        wanted = body.get("keys")
+        if isinstance(wanted, list) and wanted:
+            wanted_set = {str(key) for key in wanted}
+            items = [item for item in items if item["key"] in wanted_set]
+        if not items:
+            return self.send_json(200, {
+                "ok": True, "updated": 0, "failed": 0, "results": [], "message": "Nothing to update.",
+            })
+        results = []
+        for item in items:
+            try:
+                result = self.store_install(item["id"], "ps5" if item["scope"] == "ps5" else "library")
+                results.append({"key": item["key"], "ok": True, "message": result.get("message") or "Updated."})
+            except Exception as exc:
+                results.append({"key": item["key"], "ok": False, "message": str(exc)})
+        done = sum(1 for row in results if row["ok"])
+        failed = len(results) - done
+        message = "Updated %d of %d item%s." % (done, len(results), "" if len(results) == 1 else "s")
+        if failed:
+            message += " %d failed: %s" % (failed, next(row["message"] for row in results if not row["ok"]))
+        return self.send_json(200, {
+            "ok": True, "updated": done, "failed": failed, "results": results, "message": message,
+        })
+
+    # -- payload repositories and network app install ------------------------
+
+    def api_payload_repos(self):
+        return self.send_json(200, {"ok": True, "items": store.load_payload_repos()})
+
+    def api_payload_repo_releases(self, query):
+        repo = str(query.get("repo", [""])[0] or "").strip()
+        if not repo:
+            raise ApiError(400, "Pick a repository first.")
+        refresh = query.get("refresh", ["0"])[0] == "1"
+        releases = store.repo_releases(repo, refresh=refresh)
+        return self.send_json(200, {"ok": True, "repo": store.normalize_repo(repo), "releases": releases})
+
+    def api_payload_repo_add(self):
+        body = self.read_json()
+        item = store.save_custom_repo(body)
+        return self.send_json(200, {
+            "ok": True, "item": item, "items": store.load_payload_repos(),
+            "message": "Added %s to the payload repositories." % item["name"],
+        })
+
+    def api_payload_repo_delete(self):
+        body = self.read_json()
+        store.delete_custom_repo(str(body.get("repo") or ""))
+        return self.send_json(200, {
+            "ok": True, "items": store.load_payload_repos(), "message": "Repository removed from the list.",
+        })
+
+    def api_payload_repo_install(self):
+        body = self.read_json()
+        repo = str(body.get("repo") or "").strip()
+        tag = str(body.get("tag") or "").strip()
+        asset_name = str(body.get("asset") or "").strip()
+        release = store.find_repo_asset(repo, tag, asset_name)
+        name = safe_name(release["name"])
+        if not name.lower().endswith((".elf", ".bin")):
+            raise ApiError(400, "Pick an .elf or .bin payload file.")
+        settings.ensure_dirs()
+        tmp = os.path.join(settings.TMP_DIR, uuid.uuid4().hex + ".part")
+        dest = os.path.join(settings.LIB_DIR, name)
+        had_old = os.path.isfile(dest)
+        try:
+            store.download_asset(release, tmp)
+            if had_old:
+                os.makedirs(settings.BACKUP_DIR, exist_ok=True)
+                stamp = time.strftime("%Y%m%d-%H%M%S")
+                backup = os.path.join(settings.BACKUP_DIR, "%s-%s" % (stamp, name))
+                try:
+                    shutil.copy2(dest, backup)
+                except OSError:
+                    pass
+            shutil.move(tmp, dest)
+        finally:
+            self.remove_quietly(tmp)
+        size = os.path.getsize(dest)
+        sha256 = str(release.get("sha256") or "")
+        message = "%s %s (%s) downloaded to your payload library%s." % (
+            name, release["tag"], format_size(size), "; old copy kept in data/backups" if had_old else ""
+        )
+        history.add("repo", name, tag=release["tag"], size=size, sha256=sha256, message=message)
+        return self.send_json(200, {
+            "ok": True, "name": name, "size": size, "tag": release["tag"],
+            "sha256": sha256, "message": message,
+        })
+
+    def api_store_network_app(self):
+        body = self.read_json()
+        source = str(body.get("source") or "").strip()
+        if not source:
+            raise ApiError(400, "Enter an http(s) link or a .zip path on a network share.")
+        is_url = source.lower().startswith(("http://", "https://"))
+        if is_url:
+            name = urllib.parse.unquote(posixpath.basename(urllib.parse.urlsplit(source).path) or "")
+        else:
+            name = source.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+        if not name.lower().endswith(".zip"):
+            raise ApiError(400, "Pick a PS5 app .zip file.")
+        name = safe_name(name)
+        cfg = settings.load()
+        if not cfg.get("host"):
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        settings.ensure_dirs()
+        work = tempfile.mkdtemp(dir=settings.TMP_DIR)
+        zip_path = os.path.join(work, name)
+        try:
+            if is_url:
+                req = urllib.request.Request(source, headers={"User-Agent": "ProsperoStudio/" + __version__})
+                try:
+                    with urllib.request.urlopen(req, timeout=30) as res, open(zip_path, "wb") as out:
+                        total = 0
+                        while True:
+                            chunk = res.read(256 * 1024)
+                            if not chunk:
+                                break
+                            out.write(chunk)
+                            total += len(chunk)
+                            if total > 1024 * 1024 * 1024:
+                                raise ApiError(400, "The app ZIP at the link is larger than 1 GB.")
+                except ApiError:
+                    raise
+                except (urllib.error.URLError, OSError, ValueError) as exc:
+                    raise ApiError(400, "Cannot download the app ZIP: %s" % exc)
+            else:
+                if not os.path.isfile(source):
+                    raise ApiError(400, "Cannot open %s on this PC. Check the path and that the share is connected." % source)
+                shutil.copyfile(source, zip_path)
+            size = os.path.getsize(zip_path)
+            if size <= 0:
+                raise ApiError(400, "The app ZIP is empty.")
+            item = {"name": os.path.splitext(name)[0], "app_id": "", "install_dir": "/data/homebrew"}
+            app_folder, steps, info = self.install_app_zip(item, zip_path, cfg)
+            message = "%s: %s." % (name, "; ".join(steps))
+            history.add("store", name, mode="ps5", size=size, message=message)
+            return self.send_json(200, {
+                "ok": True, "message": message, "app_folder": app_folder,
+                "updated": bool(info.get("updated")), "size": size,
+            })
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
 
     def api_store_latest(self, query):
         """Newest release file of every Store item. GitHub answers are cached for 30 minutes."""
@@ -799,14 +1996,321 @@ class Handler(BaseHTTPRequestHandler):
             unique.append((entry[0], entry[1], port))
         return self.send_json(200, discover.scan(ports=unique))
 
+    def api_monitor(self):
+        cfg = settings.load()
+        out = {"ok": True, "monitor": monitor.read(cfg), "exporterPort": monitor.EXPORTER_PORT}
+        try:
+            fan = monitor.read_fan(cfg)
+        except ftpclient.FTPError as exc:
+            fan = {
+                "ok": False, "exists": False, "path": monitor.FAN_INI,
+                "config": dict(monitor.FAN_DEFAULTS), "error": str(exc),
+            }
+        fan["presets"] = [dict(item) for item in monitor.PRESETS]
+        out["fan"] = fan
+        return self.send_json(200, out)
+
+    def api_monitor_fan(self):
+        body = self.read_json()
+        cfg = settings.load()
+        if not cfg.get("host"):
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        raw_enable = body.get("enable", True)
+        if isinstance(raw_enable, str):
+            enable = raw_enable.strip().lower() not in ("0", "false", "no", "off")
+        else:
+            enable = True if raw_enable is None else bool(raw_enable)
+        preset = str(body.get("preset") or "").strip() or None
+        temperature = body.get("temperature")
+        result = monitor.save_fan(cfg, temperature=temperature, enable=enable, preset=preset)
+        result["presets"] = [dict(item) for item in monitor.PRESETS]
+        return self.send_json(200, result)
+
     def api_klog_status(self, query):
         klog.reader.ensure(settings.load())
         since = query.get("since", ["0"])[0]
         return self.send_json(200, klog.reader.status(since))
 
+    def _write_log_file(self, prefix, text):
+        os.makedirs(settings.LOGS_DIR, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        name = "%s-%s.txt" % (prefix, stamp)
+        bump = 1
+        while os.path.exists(os.path.join(settings.LOGS_DIR, name)):
+            bump += 1
+            name = "%s-%s-%d.txt" % (prefix, stamp, bump)
+        path = os.path.join(settings.LOGS_DIR, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return name, path, os.path.getsize(path)
+
+    def api_klog_save(self):
+        lines = klog.reader.status(0).get("lines") or []
+        if not lines:
+            raise ApiError(400, "There are no log lines to save yet. Turn the PS5 on and wait for lines on the Logs page.")
+        text = "\n".join("[%s] %s" % (item.get("t", ""), item.get("text", "")) for item in lines) + "\n"
+        name, _path, size = self._write_log_file("klog", text)
+        return self.send_json(200, {
+            "ok": True, "name": name, "size": size, "lines": len(lines),
+            "message": "Saved %d log lines to data/logs/%s." % (len(lines), name),
+        })
+
+    def api_klog_snapshot(self):
+        cfg = settings.load()
+        lines = klog.reader.status(0).get("lines") or []
+        parts = [
+            "Prospero Studio debug snapshot",
+            "Time: %s" % time.strftime("%Y-%m-%d %H:%M:%S"),
+            "PS5: %s" % (cfg.get("host") or "(not set)"),
+            "Version: %s" % __version__,
+            "",
+            "== Kernel log (%d lines) ==" % len(lines),
+        ]
+        if lines:
+            parts.extend("[%s] %s" % (item.get("t", ""), item.get("text", "")) for item in lines)
+        else:
+            parts.append("(no kernel log lines captured)")
+        for title, command in (("Processes (ps)", "ps"), ("Storage (df)", "df")):
+            parts.extend(["", "== %s ==" % title])
+            try:
+                output = shell.run(cfg, command, timeout=8.0)
+                parts.append(output.strip() or "(empty answer)")
+            except shell.ShellError as exc:
+                parts.append("Shell server error: %s" % exc)
+        text = "\n".join(parts) + "\n"
+        name, _path, size = self._write_log_file("debug", text)
+        return self.send_json(200, {
+            "ok": True, "name": name, "size": size, "lines": len(lines),
+            "message": "Saved a debug snapshot (kernel log, processes, storage) to data/logs/%s." % name,
+        })
+
+    def api_klog_files(self):
+        items = []
+        if os.path.isdir(settings.LOGS_DIR):
+            for name in sorted(os.listdir(settings.LOGS_DIR), reverse=True):
+                if not name.startswith(("klog-", "debug-")) or not name.endswith(".txt"):
+                    continue
+                path = os.path.join(settings.LOGS_DIR, name)
+                if not os.path.isfile(path):
+                    continue
+                stat = os.stat(path)
+                items.append({
+                    "name": name, "size": stat.st_size,
+                    "modified": time.strftime("%Y-%m-%d %H:%M", time.localtime(stat.st_mtime)),
+                })
+        return self.send_json(200, {"ok": True, "items": items[:100]})
+
+    def api_klog_file(self, query):
+        name = safe_name(query.get("name", [""])[0])
+        if not name.startswith(("klog-", "debug-")) or not name.endswith(".txt"):
+            raise ApiError(400, "Pick a saved log file.")
+        path = os.path.join(settings.LOGS_DIR, name)
+        if not os.path.isfile(path):
+            raise ApiError(404, "That log file was not found in data/logs.")
+        return self.send_file(path, download_name=name, ctype="text/plain; charset=utf-8")
+
     def api_processes(self):
         rows = shell.list_processes(settings.load())
         return self.send_json(200, {"ok": True, "processes": rows})
+
+    # -- saves, captures, launch ---------------------------------------------
+
+    def api_saves(self):
+        cfg = settings.load()
+        if not cfg.get("host"):
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        data = saves.list_saves(cfg)
+        return self.send_json(200, {
+            "ok": True, "saves": data["saves"], "backups": data["backups"],
+            "job": saves.job_status(), "dir": settings.SAVES_DIR,
+            "garlicUrl": "http://%s:8082/" % cfg["host"],
+        })
+
+    def api_save_action(self, action):
+        cfg = settings.load()
+        if not cfg.get("host"):
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        body = self.read_json()
+        user = str(body.get("user") or "").strip()
+        platform = str(body.get("platform") or "").strip()
+        title_id = str(body.get("titleId") or "").strip()
+        if action == "backup":
+            job = saves.start_backup(cfg, user, platform, title_id)
+            message = "Saving %s to this PC..." % title_id
+        else:
+            job = saves.start_restore(cfg, user, platform, title_id)
+            message = "Restoring %s to the PS5..." % title_id
+        return self.send_json(200, {"ok": True, "job": job, "message": message})
+
+    def api_save_delete(self):
+        body = self.read_json()
+        saves.delete_backup(
+            str(body.get("user") or "").strip(), str(body.get("platform") or "").strip(),
+            str(body.get("titleId") or "").strip(),
+        )
+        return self.send_json(200, {
+            "ok": True, "message": "Save backup removed from this PC.", "backups": saves.list_backups(),
+        })
+
+    def api_save_cancel(self):
+        stopped = saves.cancel_job()
+        return self.send_json(200, {
+            "ok": True, "job": saves.job_status(),
+            "message": "Stopping after the current file..." if stopped else "No save job is running.",
+        })
+
+    def api_save_files(self, query):
+        user = str(query.get("user", [""])[0] or "").strip()
+        platform = str(query.get("platform", [""])[0] or "").strip()
+        title_id = str(query.get("titleId", [""])[0] or "").strip()
+        data = saves.backup_files(user, platform, title_id)
+        out = {"ok": True}
+        out.update(data)
+        return self.send_json(200, out)
+
+    def api_media(self, query):
+        cfg = settings.load()
+        if not cfg.get("host"):
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        kind = str(query.get("kind", ["all"])[0] or "all")
+        data = media.list_captures(cfg, kind)
+        out = {"ok": True}
+        out.update(data)
+        return self.send_json(200, out)
+
+    def api_media_delete(self):
+        body = self.read_json()
+        path = str(body.get("path") or "").strip()
+        if not path:
+            raise ApiError(400, "Path is missing.")
+        cfg = settings.load()
+        media.delete_capture(cfg, path)
+        return self.send_json(200, {
+            "ok": True, "message": "Deleted %s on the PS5." % posixpath.basename(ftpclient.norm(path)),
+        })
+
+    def api_launch_titles(self):
+        cfg = settings.load()
+        host = str(cfg.get("host") or "").strip()
+        if not host:
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        titles = {}
+        sources = []
+        port = dumper.find(host, dumper.cached_port(host))
+        if port:
+            try:
+                lib = dumper.get_library(host, port)
+            except dumper.DumperError:
+                lib = {}
+            for entry in lib.get("titles") or []:
+                if not isinstance(entry, dict):
+                    continue
+                tid = str(entry.get("titleId") or "").strip()
+                if not TITLE_ID_RE.match(tid):
+                    continue
+                titles[tid] = {
+                    "titleId": tid,
+                    "title": str(entry.get("title") or tid),
+                    "version": str(entry.get("version") or ""),
+                    "isPs4": bool(entry.get("isPs4")),
+                    "isRunning": bool(entry.get("isRunning")),
+                    "mountedFrom": str(entry.get("mountedFrom") or ""),
+                    "hasIcon": bool(entry.get("hasIcon")),
+                    "source": "dumper",
+                }
+            if titles:
+                sources.append("App Dumper")
+        try:
+            with ftpclient.PS5FTP(cfg) as client:
+                try:
+                    meta_entries = client.listdir(self.APP_META_ROOT)
+                except ftpclient.FTPError:
+                    meta_entries = []
+                for entry in meta_entries:
+                    if not entry["dir"] or not TITLE_ID_RE.match(entry["name"]):
+                        continue
+                    tid = entry["name"]
+                    raw_version = ""
+                    title_name = ""
+                    try:
+                        text = client.read_text(
+                            posixpath.join(entry["path"], "param.json"), missing_ok=True, limit=512 * 1024
+                        )
+                    except ftpclient.FTPError:
+                        text = None
+                    if text:
+                        raw_version, title_name = store.read_param_version(text)
+                    if not raw_version and not title_name:
+                        raw_version, title_name = self._remote_param_version(
+                            client, posixpath.join(self.USER_APP_ROOT, tid)
+                        )
+                    existing = titles.get(tid)
+                    if existing is not None:
+                        if not existing["version"] and raw_version:
+                            existing["version"] = store.version_label(raw_version)
+                        if (not existing["title"] or existing["title"] == tid) and title_name:
+                            existing["title"] = title_name
+                        existing["source"] = "both"
+                    else:
+                        titles[tid] = {
+                            "titleId": tid, "title": title_name or tid,
+                            "version": store.version_label(raw_version) if raw_version else "",
+                            "isPs4": tid.startswith("CUSA"), "isRunning": False, "mountedFrom": "",
+                            "hasIcon": False, "source": "ftp",
+                        }
+            sources.append("PS5 app metadata (FTP)")
+        except ftpclient.FTPError as exc:
+            if not titles:
+                raise ApiError(400, str(exc))
+        rows = sorted(titles.values(), key=lambda item: (not item["isRunning"], str(item["title"]).lower()))
+        return self.send_json(200, {
+            "ok": True, "titles": rows, "sources": sources, "dumperOnline": bool(port),
+        })
+
+    def api_launch_start(self):
+        body = self.read_json()
+        title_id = str(body.get("titleId") or "").strip().upper()
+        if not TITLE_ID_RE.match(title_id):
+            raise ApiError(400, "The title ID %s is not valid." % title_id)
+        cfg = settings.load()
+        out = shell.run(cfg, "launch " + title_id)
+        low = (out or "").lower()
+        if any(word in low for word in (
+            "usage:", "error", "failed", "not found", "no such", "cannot", "unable", "invalid", "denied",
+        )):
+            raise ApiError(400, "The shell server said: %s" % ((out or "").strip()[:240] or "launch failed"))
+        title = str(body.get("title") or title_id).strip()
+        message = "Launch request sent for %s (%s) through shsrv. The game that runs now closes." % (title, title_id)
+        history.add("launch", title, title_id=title_id, message=message)
+        return self.send_json(200, {"ok": True, "message": message})
+
+    def api_launch_icon(self, query):
+        title = str(query.get("title", [""])[0] or "").strip().upper()
+        if not TITLE_ID_RE.match(title):
+            raise ApiError(404, "No icon.")
+        cfg = settings.load()
+        host = str(cfg.get("host") or "").strip()
+        port = dumper.cached_port(host) if host else None
+        if port:
+            data = dumper.fetch_icon(host, port, title)
+            if data:
+                return self.send_bytes(200, data, "image/png", cache="private, max-age=600")
+        try:
+            with ftpclient.PS5FTP(cfg) as client:
+                for path in (
+                    posixpath.join(self.APP_META_ROOT, title, "icon0.png"),
+                    posixpath.join(self.USER_APP_ROOT, title, "icon0.png"),
+                    posixpath.join(self.USER_APP_ROOT, title, "sce_sys", "icon0.png"),
+                ):
+                    try:
+                        data = client.download_bytes(path, limit=2 * 1024 * 1024)
+                    except ftpclient.FTPError:
+                        continue
+                    if data:
+                        return self.send_bytes(200, data, "image/png", cache="private, max-age=600")
+        except ftpclient.FTPError:
+            pass
+        raise ApiError(404, "No icon.")
 
     # -- PKG installer (nexHEN, HTTP on port 9090) --------------------------
 
@@ -845,16 +2349,8 @@ class Handler(BaseHTTPRequestHandler):
             "error": "",
         })
 
-    def api_pkg_upload(self, name):
-        name = safe_pkg_name(name)
-        cfg = settings.load()
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            raise ApiError(400, "Bad Content-Length.")
-        if length <= 0:
-            raise ApiError(400, "The package file is empty.")
-        # Talk to nexHEN first, and refuse a file that is already in its queue.
+    def pkg_refuse_duplicate(self, cfg, name):
+        """Talk to nexHEN first, and refuse a file that is already in its queue."""
         try:
             raw = pkg.get_state(cfg)
         except pkg.PkgError as exc:
@@ -866,6 +2362,17 @@ class Handler(BaseHTTPRequestHandler):
             base = posixpath.basename(str(entry.get("target") or ""))
             if active and (base == name or entry.get("label") == name):
                 raise ApiError(400, "%s is still in the PS5 installer queue. Wait for it to finish." % name)
+
+    def api_pkg_upload(self, name):
+        name = safe_pkg_name(name)
+        cfg = settings.load()
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise ApiError(400, "Bad Content-Length.")
+        if length <= 0:
+            raise ApiError(400, "The package file is empty.")
+        self.pkg_refuse_duplicate(cfg, name)
 
         def chunks():
             remaining = length
@@ -882,6 +2389,92 @@ class Handler(BaseHTTPRequestHandler):
         state = pkg.upload(cfg, name, length, chunks())
         message = "%s (%s) sent to the PS5 package installer." % (name, format_size(length))
         history.add("pkg", name, size=length, message=message)
+        return self.send_json(200, {"ok": True, "message": message, "state": state})
+
+    def api_pkg_network(self):
+        body = self.read_json()
+        source = str(body.get("source") or "").strip()
+        if not source:
+            raise ApiError(400, "Enter an http(s) link or a .pkg path on a network share.")
+        cfg = settings.load()
+        if not cfg.get("host"):
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        is_url = source.lower().startswith(("http://", "https://"))
+        if is_url:
+            parsed = urllib.parse.urlsplit(source)
+            name = urllib.parse.unquote(posixpath.basename(parsed.path) or "")
+        else:
+            name = source.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+        name = safe_pkg_name(name)
+        self.pkg_refuse_duplicate(cfg, name)
+        settings.ensure_dirs()
+        label = "the link" if is_url else source
+        try:
+            if is_url:
+                req = urllib.request.Request(source, headers={"User-Agent": "ProsperoStudio/" + __version__})
+                try:
+                    res = urllib.request.urlopen(req, timeout=30)
+                except (urllib.error.URLError, OSError, ValueError) as exc:
+                    raise ApiError(400, "Cannot open the link: %s" % exc)
+                with res:
+                    try:
+                        length = int(res.headers.get("Content-Length") or 0)
+                    except ValueError:
+                        length = 0
+                    if length > 0:
+                        def chunks():
+                            remaining = length
+                            while remaining > 0:
+                                chunk = res.read(min(512 * 1024, remaining))
+                                if not chunk:
+                                    raise pkg.PkgError("The download from the link stopped early.")
+                                remaining -= len(chunk)
+                                yield chunk
+                        state = pkg.upload(cfg, name, length, chunks())
+                        total = length
+                    else:
+                        tmp = os.path.join(settings.TMP_DIR, uuid.uuid4().hex + ".pkg")
+                        try:
+                            total = 0
+                            with open(tmp, "wb") as out:
+                                while True:
+                                    chunk = res.read(512 * 1024)
+                                    if not chunk:
+                                        break
+                                    out.write(chunk)
+                                    total += len(chunk)
+                                    if total > 64 * 1024 * 1024 * 1024:
+                                        raise ApiError(400, "The file at the link is larger than 64 GB.")
+                            if total <= 0:
+                                raise ApiError(400, "The file at the link is empty.")
+                            with open(tmp, "rb") as src_file:
+                                def file_chunks():
+                                    while True:
+                                        chunk = src_file.read(512 * 1024)
+                                        if not chunk:
+                                            break
+                                        yield chunk
+                                state = pkg.upload(cfg, name, total, file_chunks())
+                        finally:
+                            self.remove_quietly(tmp)
+            else:
+                if not os.path.isfile(source):
+                    raise ApiError(400, "Cannot open %s on this PC. Check the path and that the share is connected." % source)
+                total = os.path.getsize(source)
+                if total <= 0:
+                    raise ApiError(400, "That package file is empty.")
+                with open(source, "rb") as src_file:
+                    def local_chunks():
+                        while True:
+                            chunk = src_file.read(512 * 1024)
+                            if not chunk:
+                                break
+                            yield chunk
+                    state = pkg.upload(cfg, name, total, local_chunks())
+        except OSError as exc:
+            raise ApiError(400, "Cannot read %s: %s" % (label, exc))
+        message = "%s (%s) from %s sent to the PS5 package installer." % (name, format_size(total), label)
+        history.add("pkg", name, size=total, message=message)
         return self.send_json(200, {"ok": True, "message": message, "state": state})
 
     # -- homebrew guide extras: PKG picker, file preview, folder zip ----------
@@ -1073,6 +2666,15 @@ class Handler(BaseHTTPRequestHandler):
             tid = str(entry.get("titleId") or "").strip()
             if not tid:
                 continue
+            addcont_list = []
+            for dlc in entry.get("addcont") or []:
+                if isinstance(dlc, dict):
+                    addcont_list.append({
+                        "label": str(dlc.get("label") or ""),
+                        "bytes": int(dlc.get("bytes") or 0),
+                    })
+                elif dlc:
+                    addcont_list.append({"label": str(dlc), "bytes": 0})
             item = {
                 "titleId": tid,
                 "title": str(entry.get("title") or tid),
@@ -1084,7 +2686,8 @@ class Handler(BaseHTTPRequestHandler):
                 "hasIcon": bool(entry.get("hasIcon")),
                 "installed": int(entry.get("installed") or 0),
                 "installing": bool(entry.get("installing")),
-                "addcont": len(entry.get("addcont") or []),
+                "addcont": len(addcont_list),
+                "addcontList": addcont_list,
                 "mountedFrom": str(entry.get("mountedFrom") or ""),
             }
             if item["isRunning"]:
@@ -1327,6 +2930,98 @@ class Handler(BaseHTTPRequestHandler):
                 "Keep the PS5 on." % (len(ids), label)
             )
         return self.send_json(200, {"ok": True, "mode": "queue", "message": message})
+
+    def api_games_dump_dlc(self):
+        body = self.read_json()
+        title_id = str(body.get("titleId") or "").strip().upper()
+        if not TITLE_ID_RE.match(title_id):
+            raise ApiError(400, "The title ID %s is not valid." % title_id)
+        try:
+            target = dumper.safe_mount(str(body.get("target") or ""))
+        except dumper.DumperError as exc:
+            raise ApiError(400, str(exc) + " Pick a destination on the PS5.")
+        overwrite = bool(body.get("overwrite"))
+        cfg = settings.load()
+        host, port = self.games_host_port(cfg)
+        if not host:
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        if not port:
+            raise ApiError(400, "The App Dumper is not running on the PS5. Press Start App Dumper first.")
+        try:
+            lib = dumper.get_library(host, port)
+            dev = dumper.get_devices(host, port)
+        except dumper.DumperError as exc:
+            raise ApiError(400, str(exc))
+        raw_title = next(
+            (t for t in (lib.get("titles") or []) if isinstance(t, dict) and str(t.get("titleId")) == title_id),
+            None,
+        )
+        if raw_title is None:
+            raise ApiError(400, "%s is not installed on the PS5 now." % title_id)
+        display = str(raw_title.get("title") or title_id)
+        if not raw_title.get("isRunning"):
+            raise ApiError(400, "Start %s on the PS5 first. Dumping DLC only works on the running game." % display)
+        labels = []
+        for dlc in raw_title.get("addcont") or []:
+            if isinstance(dlc, dict) and dlc.get("label"):
+                labels.append(str(dlc["label"]))
+            elif isinstance(dlc, str) and dlc:
+                labels.append(dlc)
+        wanted = body.get("names")
+        if isinstance(wanted, list) and wanted:
+            wanted_set = {str(item) for item in wanted}
+            picked = [label for label in labels if label in wanted_set]
+            if picked:
+                labels = picked
+        if not labels:
+            raise ApiError(400, "%s has no DLC with content to dump." % display)
+        match = next(
+            (t for t in (dev.get("targets") or []) if isinstance(t, dict) and str(t.get("mount") or "") == target),
+            None,
+        )
+        if match is None:
+            raise ApiError(400, "That destination is not on the PS5 now. Pick another one.")
+        if not match.get("writable"):
+            raise ApiError(400, "That destination cannot be written to. Pick another one.")
+        app_dir = next(
+            (str(a.get("dir")) for a in (dev.get("apps") or [])
+             if isinstance(a, dict) and a.get("titleId") == title_id and a.get("dir")),
+            "",
+        )
+        if not app_dir:
+            raise ApiError(400, "The App Dumper did not find the running folder for %s. Open the App Dumper page and try again." % display)
+        try:
+            dumper.start_dlc_dump(host, port, cfg, app_dir, target, labels, overwrite)
+        except dumper.DumperError as exc:
+            if exc.status == 409 and exc.body.get("exists"):
+                raise ApiError(409, str(exc), extra={"exists": True})
+            raise ApiError(400, str(exc))
+        label = "console storage" if match.get("internal") else "the USB drive (%s)" % target
+        message = "Dumping only the DLC of %s (%d DLC folder%s) to %s on the PS5." % (
+            display, len(labels), "" if len(labels) == 1 else "s", label
+        )
+        return self.send_json(200, {"ok": True, "mode": "dlc", "message": message})
+
+    def api_games_check_status(self):
+        out = {"ok": True}
+        out.update(dumpcheck.status())
+        return self.send_json(200, out)
+
+    def api_games_check_start(self):
+        body = self.read_json()
+        status = dumpcheck.start(str(body.get("folder") or "").strip())
+        out = {"ok": True}
+        out.update(status)
+        return self.send_json(200, out)
+
+    def api_games_check_cancel(self):
+        stopped = dumpcheck.cancel()
+        out = {
+            "ok": True,
+            "message": "Stopping the health check..." if stopped else "No health check is running.",
+        }
+        out.update(dumpcheck.status())
+        return self.send_json(200, out)
 
     def api_games_abort(self):
         cfg = settings.load()

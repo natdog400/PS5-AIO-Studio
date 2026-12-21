@@ -6,9 +6,61 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v0.5)
+## What it does today (v0.9)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+New in v0.9 (not yet run on a real PS5 - the console was off during the build):
+
+- **Monitor** page: live temperatures, fan, CPU, power, FPS, memory and storage from the
+  `ps5-exporter` payload (port 9100, read-only), with a button to start it. Fan control
+  presets (Quiet 75, Balanced 70, Cool 65, Max 60 or a custom 30 to 90 C target) write
+  `/data/fan_control.ini` for PS5 Fan Control / ShadowMountPlus.
+- **Saves & Media** page: save data backup and restore over FTP for PS5
+  (`/user/home/<user>/savedata_prospero`) and PS4 (`savedata`) saves, kept in `data/saves`
+  with progress and stop; a link and Start button for Garlic SaveMgr (port 8082); screenshot
+  and video clip browser for `/user/av_contents/photo` and `/video` with preview, download
+  and delete.
+- **Resumable uploads and archive unpacking**: Files uploads go in 4 MB chunks with a
+  queue, progress, Cancel and Retry (the `.part` file stays on the PC so Retry, or a new
+  upload of the same name, resumes); the **Unpack archive on the PS5** switch and the
+  archive button unpack `.zip` (and `.7z`/`.rar` when 7-Zip or unrar is installed on the PC)
+  to a folder next to the archive.
+- **Network sources**: on PKG Installer, send a `.pkg` from an `http(s)` link or a
+  Windows/network path to nexHEN's installer; on Store, install a PS5 app `.zip` from a link
+  or network path with the same safe update as the Store.
+- **Smarter game dump**: each running game with DLC has a **DLC (n)** button that dumps only
+  the DLC folders; a notice asks for the disc when a disc title shows **Disc out**; titles
+  already saved in `data/dumps` get an **On PC** badge.
+- **Updates for apps, payloads and HEN**: Dashboard card that checks installed PS5 store
+  items and payloads plus files in your PC payload library, with Update and Update all and
+  a Setting to check when the app opens.
+- **Payload repositories**: 18 built-in GitHub repositories on the Payloads page, with
+  release lists, Download to library (SHA-256 checked, old file kept in `data/backups`) and
+  Add custom repository.
+- **File manager upgrades**: tick boxes with Select all, Delete selected, Copy to and Move
+  to (folders copy through this PC), folder size button, Eject USB drive (sync + umount on
+  `usb0` to `usb7`, only when `df` shows it mounted and `ps` shows no process using it;
+  extended storage uses the PS5 Settings menu), archive extract button.
+- **Logs**: Debug view (trap, panic, fault, exception and error lines), Save keeps a
+  timestamped copy in `data/logs` and downloads it, Debug snapshot saves the kernel log,
+  process list and storage info to `data/logs`.
+- **Dump health check**: checks every dump in `data/dumps` (file count and size, zero-byte
+  files, `eboot.bin`, `sce_sys/param.json`, dump-info data, duplicate files and wasted
+  space) with a link to PS5 Dump Forge for exFAT/FFPKG conversion.
+- **Launch titles**: Processes page lists installed titles from the PS5 app metadata over
+  FTP and starts one with the shsrv `launch <title ID>` command.
+- **Disc backups and the disc drive**: the Game Dump page has a "Back up a game disc" card
+  with the four steps (insert disc, let it install, start the game, Dump, Save to PC), a live
+  line from the App Dumper that shows which disc titles are found, which disc is in the drive
+  and which titles wait for a disc, and notes about offline disc drives. A disc game is
+  dumped from its installed copy, so the internet is not needed when the drive has read a
+  disc before. Original PS5 Disc Edition: built-in drive, paired at the factory, offline OK.
+  PS5 Slim or Pro with a disc drive: one-time online pairing at setup, then offline OK; no
+  offline pairing tool exists today for a jailbroken console, and a factory reset or firmware
+  reinstall on those models can remove the pairing. etaHEN Toolbox > Blu-Ray (license)
+  Activation is for movie discs only. Five new Guides entries cover disc backups, pairing,
+  pairing status and pairing data (`ddd_pair_dump`).
 
 - **Jailbreak** - the WebKit Autoloader (`itsPLK/ps5-webkit-autoloader` v0.9.0, firmware
   3.00 to 13.60) built in. If your PS5 is already jailbroken, send the installer ELF to the
@@ -16,11 +68,11 @@ See `CHECKLIST.md` for the full feature list: what is done and what comes next.
   jailbroken yet, download and start the host tool (DNS 53 + HTTPS 443), set the PS5 DNS to
   this PC, then open Settings > User's Guide on the PS5. The page also builds
   `/data/ps5_autoloader/autoload.txt` and links to other autoloaders.
-- **Guides** - 55 checked links in 8 categories (Jailbreak, Store, HEN, Tool, Server, Manager,
+- **Guides** - 60 checked links in 8 categories (Jailbreak, Store, HEN, Tool, Server, Manager,
   Guide, App): catalogs, stores, Linux, emulators, remote loader, homebrew SDK and more. Search,
   category chips, Copy link and Open in Store.
-- **Store** - homebrew catalog (in `catalog.json`, 40 items: stores, HENs, payloads, servers
-  and tools). **Add item** on the Store page opens a form that turns any GitHub release into a
+- **Store** - homebrew catalog (in `catalog.json`, 43 items: stores, HENs, payloads, servers
+  and tools, including ps5-exporter and ps5-fan-control). **Add item** on the Store page opens a form that turns any GitHub release into a
   Store card on this PC, saved in `data/custom_catalog.json`; **Check releases** shows the
   release files to pick from, and custom cards have Edit and Remove. Every card, built-in or
   custom, has the same version picker. It reads the latest GitHub
@@ -33,15 +85,32 @@ See `CHECKLIST.md` for the full feature list: what is done and what comes next.
   ELF payloads and installer ELFs go to `/data/nexHEN/payloads`; **Install + Run** also
   sends them to the ELF loader. For ELF files, the old PS5 file is copied to `data/backups/`
   first. **Native app ZIPs** (kind `app`) are unpacked and copied to `/data/homebrew/<app_id>`
-  over FTP; start them on the PS5 home screen with ShadowMountPlus on. **Install app** updates
-  them in place: files from the new ZIP replace files with the same name, older extra files
-  stay, and no whole-app backup is kept. **Check installed** marks *Installed* when the file is
-  on the PS5; for ELF files it marks *Update* when the size differs. For app ZIPs it only checks
-  for `eboot.bin`, so press **Install app** to update them.
-- **Store apps** - 8 homebrew stores can be installed from the Store: **ProsperoStore** (app
+  over FTP; start them on the PS5 home screen with ShadowMountPlus on. An app update is safe:
+  the new files go first to `/data/prospero-studio-staging/` on the PS5 and are checked (file
+  count, `eboot.bin` size and `param.json` version), then swap in with a folder rename. The old
+  folder stays at `/data/prospero-studio-backup/<app_id>` and is put back when anything fails.
+  After the swap, the update also refreshes the copies of the app metadata that the PS5 keeps
+  (`/user/appmeta/<app_id>` and `/user/app/<app_id>/sce_sys`, plus `icon0.png`) from the new
+  folder, so the app info on the console shows the new version (for example v1.73, not v1.60).
+  Only one old copy per app is kept: the next update replaces it. In **Settings** you can turn
+  off **Keep the old app folder on the PS5** (the copy is then removed after a good update) and
+  delete backups to free space. **Auto-update installed apps when the Store opens** is off by
+  default; turn it on to let Store apps with a version check update themselves.
+  When the app is open on the PS5 (with shsrv on), the update is refused until you close it.
+  **Check installed** runs when the Store page opens and marks *Installed* when the file is on
+  the PS5; for ELF files it marks *Update* when the size differs. For apps with
+  `"param_version": true` in the catalog (Padrino Store), it reads `sce_sys/param.json` on the
+  PS5, shows the installed version (for example `v1.60`), compares it with the latest GitHub
+  release and marks *Update available*; the main button then says **Update app**. An `.exfat`
+  image install is also found; its version is inside the image, so the card tells you to update
+  it inside the app on the PS5. If an app has two copies (the installed folder and an `.exfat`
+  image, for example after a switch from image to folder), the card shows a red **Two copies**
+  warning with both paths and asks you to remove one copy.
+- **Store apps** - 9 homebrew stores can be installed from the Store: **ProsperoStore** (app
   ZIP), **ProsperoStore (homebrew.page)** (app ZIP), **Orbit Store** (app ZIP), **BlackBox**
   (app ZIP), **RecompStore** (installer ELF), **Ghost Launcher** (app ZIP), **JB Store** (app
-  ZIP) and **Omega** (installer ELF, home screen with a homebrew store).
+  ZIP), **Padrino Store** (app ZIP, folder install with version check and safe update) and
+  **Omega** (installer ELF, home screen with a homebrew store).
 - **Game Dump** - dumps a game you own from the PS5 with **PS5 App Dumper** (v2.10,
   `EchoStretch/ps5-app-dumper`, firmware 1.00 to 13.60). Start the payload with one press, pick
   a title and a destination (USB drive or console storage), then press **Dump**. The page shows
@@ -72,7 +141,10 @@ See `CHECKLIST.md` for the full feature list: what is done and what comes next.
   quick actions, and **Run full test** - one press checks every service and the main console
   files and settings, and shows a Pass / Fail / Warn / Skip report with a Copy button.
 - **Settings** - PS5 IP address, ports (FTP, ELF loader, PKG installer, shell, kernel log), FTP
-  login, **Find my PS5** (scan the local network for the console), and **Reset settings**.
+  login, two store switches (**Keep the old app folder on the PS5**, **Auto-update installed apps
+  when the Store opens**), **Find my PS5** (scan the local network for the console), **Reset
+  settings**, and **App backups on the PS5** (old app folders with version, size and file count;
+  Refresh, Delete and Delete all backups).
 
 ## How the Jailbreak page works
 
@@ -265,7 +337,9 @@ copy `data/dumps` or `data/payloads` over too if you need them.
   file, for example `^nexHEN-PS5\.elf$`), and `install_dir` (the folder on the PS5 for the file).
   For a native PS5 app ZIP, also add `"kind": "app"` and `"app_id"` (the title ID, for example
   `PPSA99000`), and set `install_dir` to `/data/homebrew`. The Store unpacks the ZIP, checks for
-  `eboot.bin` and `sce_sys`, and copies the app folder to `/data/homebrew/<app_id>`.
+  `eboot.bin` and `sce_sys`, and copies the app folder to `/data/homebrew/<app_id>`. For an app
+  whose release tag `v1.<n>` matches `contentVersion` `01.<nnn>.000` in `sce_sys/param.json`
+  (Padrino Store), add `"param_version": true` to turn on the version check and **Update app**.
 - Guides: edit `resources.json`. Each entry has a title, a category, a link, and an optional
   `store` id that shows an **Open in Store** button.
 
@@ -310,8 +384,18 @@ copy `data/dumps` or `data/payloads` over too if you need them.
   backup (needs a console-side helper), and a one-click Windows `.exe`.
 - The read-only **Run full test** on the Dashboard passed on a real PS5 with nexHEN loaded
   (all 6 services, FTP, config.ini, payloads.ini, package installer, shell, kernel log and
-  GitHub). Actions that write to the PS5 (installs, dumps, HEN saves) are tested against
-  local fake services, not yet on a real console. Test one small install or dump first.
-  DLC playback from folder dumps needs dlc_emu on the PS5 and is not tested.
+  GitHub). **Check installed** and the safe app update (Padrino Store v1.60 to v1.73, with
+  staging, checks, swap and backup) were run on a real PS5. The backup list (the real Padrino
+  backup), the backup delete button, the keep/remove-backup update paths (a tiny fake app), the
+  v0.8 metadata refresh (Padrino Store v1.73) and the two-copy warning (a test image next to the
+  Padrino folder) were also run on the real PS5. The real Padrino v1.60 backup was deleted from
+  the browser Settings page in v0.8. Other actions that write to the
+  PS5 (installs, dumps, HEN saves) are tested against local fake services, not yet on a real
+  console. Test one small install or dump first. DLC playback from folder dumps needs dlc_emu
+  on the PS5 and is not tested.
 - The Processes page needs shsrv on the PS5. Without it, the page shows a notice and links to
   the HEN page and the Store.
+- ShadowMountPlus reads the version in its games API (`/api/v1/games/info`) from the PS5
+  `app.db`. The refresh of `/user/appmeta` and `/user/app` fixes the app info on the console,
+  but the ShadowMountPlus games API can still show the old value (for example `01.060.000`)
+  because the app is already in `app.db`.

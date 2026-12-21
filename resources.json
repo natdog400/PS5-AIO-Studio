@@ -518,6 +518,51 @@
       "description": "Community news, release posts and help for PS5 homebrew.",
       "how": "Open the subreddit in a browser. Read the pinned guides before you ask a question.",
       "url": "https://www.reddit.com/r/ps5homebrew/"
+    },
+    {
+      "id": "ps5-game-backups-guide",
+      "name": "PS5 game backups guide (disc and digital)",
+      "category": "Guide",
+      "author": "Alex",
+      "description": "How to dump, fake sign and run PS5 game backups, including games installed from a physical disc. Covers installed updates, DLC and testing a dump before you delete anything.",
+      "how": "Read the guide before you dump. For a disc game, insert the disc and let the install finish first, then use the Game Dump page of this app.",
+      "url": "https://alex-free.github.io/ps5-game-backups-guide"
+    },
+    {
+      "id": "ps5-disc-drive-pairing-explained",
+      "name": "PS5 disc drive pairing explained",
+      "category": "Guide",
+      "author": "Alex",
+      "description": "Which PS5 models keep their disc drive pairing after a reset or reinstall, and which ones lose it. Original PS5: paired for life. Slim and Pro with a detachable drive: a reinstall or full reset can remove the pairing.",
+      "how": "Read this before any factory reset, firmware reinstall or system restore on a PS5 Slim or PS5 Pro with a disc drive.",
+      "url": "https://alex-free.github.io/ps5-disc-drive-pairing-explained/"
+    },
+    {
+      "id": "ps5-disc-drive-pairing-status",
+      "name": "Check PS5 disc drive pairing status",
+      "category": "Guide",
+      "author": "ONE Jailbreak",
+      "description": "How to read the pairing status of a detachable disc drive with earthonion's tool. It only shows the status: it cannot pair or re-pair a drive.",
+      "how": "Read the article. There is no offline pairing tool for a jailbroken PS5 today; pairing needs the internet and the newest firmware.",
+      "url": "https://onejailbreak.com/blog/how-to-check-ps5-disc-drive-pairing-status"
+    },
+    {
+      "id": "ps5-ddd-pair-dump",
+      "name": "ddd_pair_dump (disc drive pairing dump)",
+      "category": "Tool",
+      "author": "earthonion",
+      "description": "Payload that reads the disc drive pairing state and saves the pairing handshake data to /data on the PS5. It cannot write pairing back yet.",
+      "how": "For research and for saving pairing data. The README shows how to build it or send the ELF with elfldr. Do not expect it to repair an unpaired drive.",
+      "url": "https://git.etawen.dev/earthonion/ddd_pair_dump"
+    },
+    {
+      "id": "ps5-disc-drive-setup",
+      "name": "Set up a PS5 disc drive (Sony support)",
+      "category": "Guide",
+      "author": "PlayStation",
+      "description": "Sony's own instructions for the detachable disc drive on PS5 Slim Digital and PS5 Pro. Sony says an internet connection is needed to pair the drive and console at setup.",
+      "how": "Use this only to check the official pairing rule. Do not update a jailbroken console to pair a drive, because the update removes the jailbreak.",
+      "url": "https://www.playstation.com/en-us/support/hardware/ps5-disc-drive-set-up"
     }
   ]
 }

@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "nexhen",
+      "name": "nexHEN",
+      "repo": "ItsJokerZz/nexHEN",
+      "description": "HEN payload with FTP, ELF loader and services."
+    },
+    {
+      "id": "elfldr",
+      "name": "elfldr",
+      "repo": "ps5-payload-dev/elfldr",
+      "description": "ELF payload loader (port 9021)."
+    },
+    {
+      "id": "ftpsrv",
+      "name": "ftpsrv",
+      "repo": "ps5-payload-dev/ftpsrv",
+      "description": "FTP server for the PS5 (port 2121)."
+    },
+    {
+      "id": "websrv",
+      "name": "websrv",
+      "repo": "ps5-payload-dev/websrv",
+      "description": "Web server and homebrew launcher for the PS5."
+    },
+    {
+      "id": "shsrv",
+      "name": "shsrv",
+      "repo": "ps5-payload-dev/shsrv",
+      "description": "Shell server for processes and launch commands (port 2323)."
+    },
+    {
+      "id": "klogsrv",
+      "name": "klogsrv",
+      "repo": "ps5-payload-dev/klogsrv",
+      "description": "Kernel log server (port 3232)."
+    },
+    {
+      "id": "payload-manager",
+      "name": "Payload Manager",
+      "repo": "itsPLK/ps5-payload-manager",
+      "description": "Payload Manager by itsPLK."
+    },
+    {
+      "id": "payload-manager-ng",
+      "name": "Payload Manager NG",
+      "repo": "corgan2222/ps5-payload-manager",
+      "description": "Payload Manager fork with a payload catalog."
+    },
+    {
+      "id": "shadowmountplus",
+      "name": "ShadowMountPlus",
+      "repo": "drakmor/ShadowMountPlus",
+      "description": "Mounts game folders and images on the PS5."
+    },
+    {
+      "id": "ps5-app-dumper",
+      "name": "PS5 App Dumper",
+      "repo": "EchoStretch/ps5-app-dumper",
+      "description": "Dumps installed games and DLC to a drive on the PS5."
+    },
+    {
+      "id": "kstuff-lite",
+      "name": "kstuff-lite",
+      "repo": "EchoStretch/kstuff-lite",
+      "description": "Lite kstuff payload."
+    },
+    {
+      "id": "etahen",
+      "name": "etaHEN",
+      "repo": "etaHEN/etaHEN",
+      "description": "etaHEN payload."
+    },
+    {
+      "id": "garlic-savemgr",
+      "name": "Garlic SaveMgr",
+      "repo": "earthonion/garlic-savemgr",
+      "description": "Save manager with decrypt, import and export on port 8082."
+    },
+    {
+      "id": "ps5-exporter",
+      "name": "PS5 Exporter",
+      "repo": "Marice/ps5-exporter",
+      "description": "Read-only temperature, fan, power and storage metrics on port 9100."
+    },
+    {
+      "id": "ps5-fan-control",
+      "name": "PS5 Fan Control",
+      "repo": "owendswang/ps5-fan-control",
+      "description": "Keeps a custom fan temperature target from /data/fan_control.ini."
+    },
+    {
+      "id": "ps5-dump-forge",
+      "name": "PS5 Dump Forge",
+      "repo": "quer3q/ps5-dump-forge",
+      "description": "Toolkit for working with PS5 game dumps."
+    },
+    {
+      "id": "ps5upload",
+      "name": "ps5upload",
+      "repo": "phantomptr/ps5upload",
+      "description": "Fast PS5 file transfers and helper payload."
+    },
+    {
+      "id": "cheatrunner",
+      "name": "CheatRunner",
+      "repo": "notmaj0r/CheatRunner",
+      "description": "Cheat payload for the PS5."
+    }
+  ]
+}

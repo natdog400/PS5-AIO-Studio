@@ -1,0 +1,428 @@
+"""Save data backup and restore over FTP.
+
+PS5 saves live in /user/home/<user id>/savedata_prospero/<title id> and PS4
+saves in /user/home/<user id>/savedata/<title id> (paths from psdevwiki and
+earthonion/garlic-savemgr). On the PS5 the files are encrypted; a raw copy
+over FTP can still be backed up and put back on the same console. For a
+decrypted view or export, Garlic SaveMgr runs on the console (port 8082).
+"""
+
+import json
+import os
+import posixpath
+import re
+import shutil
+import threading
+import time
+import uuid
+
+from . import ftpclient, settings
+
+HOME_ROOT = "/user/home"
+PLATFORMS = (("ps5", "savedata_prospero"), ("ps4", "savedata"))
+USER_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+TITLE_RE = re.compile(r"^[A-Z]{4}\d{5}$")
+META_NAME = "prospero-save.json"
+
+
+class SavesError(Exception):
+    pass
+
+
+def _check_parts(user, platform, title_id):
+    user = str(user or "").strip()
+    platform = str(platform or "").strip().lower()
+    title_id = str(title_id or "").strip()
+    if not user or user in (".", "..") or not USER_RE.match(user):
+        raise SavesError("The console user is not valid.")
+    if platform not in ("ps5", "ps4"):
+        raise SavesError("The save platform is not valid.")
+    if not title_id or not TITLE_RE.match(title_id):
+        raise SavesError("The save title ID is not valid.")
+    return user, platform, title_id
+
+
+def _remote_base(user, platform, title_id):
+    sub = "savedata_prospero" if platform == "ps5" else "savedata"
+    return posixpath.join(HOME_ROOT, user, sub, title_id)
+
+
+def _backup_dir(user, platform, title_id):
+    user, platform, title_id = _check_parts(user, platform, title_id)
+    return os.path.join(settings.SAVES_DIR, user, platform, title_id)
+
+
+def _tree_stats(client, remote, max_entries=4000):
+    files = 0
+    size = 0
+    stack = [remote]
+    seen = 0
+    while stack and seen < max_entries:
+        path = stack.pop()
+        try:
+            entries = client.listdir(path)
+        except ftpclient.FTPError:
+            continue
+        for entry in entries:
+            seen += 1
+            if entry["dir"]:
+                stack.append(entry["path"])
+            else:
+                files += 1
+                size += int(entry.get("size") or 0)
+            if seen >= max_entries:
+                break
+    return files, size
+
+
+def _read_meta(folder):
+    try:
+        with open(os.path.join(folder, META_NAME), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def list_backups():
+    """Return the save backups on this PC."""
+    settings.ensure_dirs()
+    out = []
+    root = settings.SAVES_DIR
+    if not os.path.isdir(root):
+        return out
+    for user in sorted(os.listdir(root), key=str.lower):
+        user_dir = os.path.join(root, user)
+        if not os.path.isdir(user_dir):
+            continue
+        for platform in sorted(os.listdir(user_dir), key=str.lower):
+            plat_dir = os.path.join(user_dir, platform)
+            if not os.path.isdir(plat_dir):
+                continue
+            for title_id in sorted(os.listdir(plat_dir), key=str.lower):
+                folder = os.path.join(plat_dir, title_id)
+                if not os.path.isdir(folder):
+                    continue
+                meta = _read_meta(folder)
+                files, size = 0, 0
+                for current, _dirs, names in os.walk(folder):
+                    for name in names:
+                        if name == META_NAME and current == folder:
+                            continue
+                        files += 1
+                        try:
+                            size += os.path.getsize(os.path.join(current, name))
+                        except OSError:
+                            pass
+                out.append({
+                    "user": str(meta.get("user") or user),
+                    "platform": str(meta.get("platform") or platform),
+                    "titleId": str(meta.get("titleId") or title_id),
+                    "files": int(meta.get("files") or files),
+                    "size": int(meta.get("size") or size),
+                    "backedUp": str(meta.get("backedUp") or ""),
+                })
+    out.sort(key=lambda item: (item["titleId"], item["platform"], item["user"]))
+    return out
+
+
+def list_saves(cfg, with_stats=True):
+    """List save folders on the PS5. Returns {"saves": [...], "backups": [...]}."""
+    settings.ensure_dirs()
+    backups = {(_check_parts(b["user"], b["platform"], b["titleId"])): b for b in list_backups()}
+    rows = []
+    with ftpclient.PS5FTP(cfg) as client:
+        try:
+            users = [e for e in client.listdir(HOME_ROOT) if e["dir"] and USER_RE.match(e["name"])]
+        except ftpclient.FTPError as exc:
+            raise SavesError(str(exc)) from exc
+        for user_entry in users:
+            user = user_entry["name"]
+            for platform, sub in PLATFORMS:
+                base = posixpath.join(HOME_ROOT, user, sub)
+                try:
+                    entries = client.listdir(base)
+                except ftpclient.FTPError:
+                    continue
+                for entry in entries:
+                    if not entry["dir"] or not TITLE_RE.match(entry["name"]):
+                        continue
+                    title_id = entry["name"]
+                    files, size = _tree_stats(client, entry["path"]) if with_stats else (0, 0)
+                    backup = backups.get((user, platform, title_id))
+                    rows.append({
+                        "user": user,
+                        "platform": platform,
+                        "titleId": title_id,
+                        "path": entry["path"],
+                        "files": files,
+                        "size": size,
+                        "modified": entry.get("modified") or "",
+                        "hasBackup": backup is not None,
+                        "backup": backup or None,
+                    })
+    rows.sort(key=lambda item: (item["titleId"], item["platform"], item["user"]))
+    return {"saves": rows, "backups": list_backups()}
+
+
+# -- background backup / restore job -----------------------------------------
+
+class _Cancelled(Exception):
+    pass
+
+
+_job_lock = threading.Lock()
+_job = {
+    "active": False, "action": "", "state": "idle", "message": "", "error": "",
+    "user": "", "platform": "", "titleId": "", "filesDone": 0, "totalFiles": 0,
+    "bytesDone": 0, "totalBytes": 0, "started": 0, "finished": 0, "cancel": False,
+}
+
+
+def job_status():
+    with _job_lock:
+        return dict(_job)
+
+
+def cancel_job():
+    with _job_lock:
+        if not _job["active"]:
+            return False
+        _job["cancel"] = True
+    return True
+
+
+def _set_job(**values):
+    with _job_lock:
+        _job.update(values)
+
+
+def _count_remote(client, remote, job):
+    files, size = 0, 0
+    stack = [remote]
+    while stack:
+        path = stack.pop()
+        entries = client.listdir(path)
+        for entry in entries:
+            if entry["dir"]:
+                stack.append(entry["path"])
+            else:
+                files += 1
+                size += int(entry.get("size") or 0)
+    return files, size
+
+
+def _count_local(folder):
+    files, size = 0, 0
+    for current, _dirs, names in os.walk(folder):
+        for name in names:
+            if name == META_NAME and current == folder:
+                continue
+            files += 1
+            try:
+                size += os.path.getsize(os.path.join(current, name))
+            except OSError:
+                pass
+    return files, size
+
+
+def _download_tree(client, remote, local, job):
+    os.makedirs(local, exist_ok=True)
+    for entry in client.listdir(remote):
+        if job["cancel"]:
+            raise _Cancelled()
+        target = os.path.join(local, entry["name"])
+        if entry["dir"]:
+            _download_tree(client, entry["path"], target, job)
+        else:
+            part = target + ".part"
+            client.download(entry["path"], part)
+            os.replace(part, target)
+            with _job_lock:
+                _job["filesDone"] += 1
+                _job["bytesDone"] += int(entry.get("size") or 0)
+
+
+def _backup_worker(cfg, user, platform, title_id):
+    remote = _remote_base(user, platform, title_id)
+    work = os.path.join(settings.TMP_DIR, uuid.uuid4().hex)
+    try:
+        with ftpclient.PS5FTP(cfg) as client:
+            total_files, total_bytes = _count_remote(client, remote, _job)
+            _set_job(totalFiles=total_files, totalBytes=total_bytes, message="Reading files from the PS5...")
+            _download_tree(client, remote, work, _job)
+        files, size = _count_local(work)
+        meta = {
+            "user": user, "platform": platform, "titleId": title_id,
+            "files": files, "size": size,
+            "backedUp": time.strftime("%Y-%m-%d %H:%M"),
+            "source": remote,
+        }
+        with open(os.path.join(work, META_NAME), "w", encoding="utf-8") as f:
+            json.dump(meta, f, indent=2)
+        dest = _backup_dir(user, platform, title_id)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        old = dest + ".old-" + uuid.uuid4().hex[:6]
+        if os.path.isdir(dest):
+            os.replace(dest, old)
+        os.replace(work, dest)
+        shutil.rmtree(old, ignore_errors=True)
+        _set_job(
+            active=False, state="done", message="Saved %s %s (%d files, %s) to this PC." % (
+                title_id, "PS5" if platform == "ps5" else "PS4", files, _fmt(size)
+            ),
+            filesDone=files, totalFiles=files, bytesDone=size, totalBytes=size,
+            finished=time.time(),
+        )
+    except _Cancelled:
+        shutil.rmtree(work, ignore_errors=True)
+        _set_job(active=False, state="cancelled", message="Backup cancelled. Nothing on the PS5 was changed.", finished=time.time())
+    except Exception as exc:  # keep the job status readable for the page
+        shutil.rmtree(work, ignore_errors=True)
+        _set_job(active=False, state="error", error=str(exc), message=str(exc), finished=time.time())
+
+
+def _restore_worker(cfg, user, platform, title_id):
+    dest = _backup_dir(user, platform, title_id)
+    remote = _remote_base(user, platform, title_id)
+    if not os.path.isdir(dest):
+        _set_job(active=False, state="error", error="The backup was not found on this PC.", message="The backup was not found on this PC.")
+        return
+    try:
+        total_files, total_bytes = _count_local(dest)
+        _set_job(totalFiles=total_files, totalBytes=total_bytes, message="Writing files to the PS5...")
+        with ftpclient.PS5FTP(cfg) as client:
+            pre_backup = ""
+            try:
+                existing = client.listdir(remote)
+            except ftpclient.FTPError:
+                existing = []
+            if existing:
+                _set_job(message="Saving a copy of the current PS5 save on this PC first...")
+                stamp = time.strftime("%Y%m%d-%H%M%S")
+                base_pre = os.path.join(settings.BACKUP_DIR, "saves", user, platform)
+                pre_backup = os.path.join(base_pre, "%s-pre-restore-%s" % (title_id, stamp))
+                bump = 1
+                while os.path.isdir(pre_backup):
+                    bump += 1
+                    pre_backup = os.path.join(base_pre, "%s-pre-restore-%s-%d" % (title_id, stamp, bump))
+                os.makedirs(pre_backup, exist_ok=True)
+                try:
+                    _download_tree(client, remote, pre_backup, {"cancel": _job["cancel"]})
+                except ftpclient.FTPError:
+                    shutil.rmtree(pre_backup, ignore_errors=True)
+                    pre_backup = ""
+                _set_job(message="Writing files to the PS5...")
+            client.makedirs(remote)
+            stack = [(dest, remote)]
+            while stack:
+                local_dir, remote_dir = stack.pop()
+                for name in sorted(os.listdir(local_dir)):
+                    full = os.path.join(local_dir, name)
+                    if local_dir == dest and name == META_NAME:
+                        continue
+                    target = posixpath.join(remote_dir, name)
+                    if os.path.isdir(full):
+                        client.makedirs(target)
+                        stack.append((full, target))
+                    elif os.path.isfile(full):
+                        if _job["cancel"]:
+                            raise _Cancelled()
+                        client.upload(full, target)
+                        with _job_lock:
+                            _job["filesDone"] += 1
+                            _job["bytesDone"] += os.path.getsize(full)
+        message = "Restored %s %s (%d files) to the PS5." % (
+            title_id, "PS5" if platform == "ps5" else "PS4", total_files
+        )
+        if pre_backup:
+            message += " The save that was on the console is kept at %s." % pre_backup.replace("\\", "/")
+        _set_job(
+            active=False, state="done", message=message,
+            filesDone=total_files, totalFiles=total_files, bytesDone=total_bytes, totalBytes=total_bytes,
+            finished=time.time(),
+        )
+    except _Cancelled:
+        _set_job(active=False, state="cancelled", message="Restore cancelled. Some files may already be on the PS5.", finished=time.time())
+    except Exception as exc:
+        _set_job(active=False, state="error", error=str(exc), message=str(exc), finished=time.time())
+
+
+def _fmt(size):
+    value = float(size or 0)
+    for unit in ("B", "KB", "MB", "GB"):
+        if value < 1024 or unit == "GB":
+            return ("%d B" % value) if unit == "B" else ("%.1f %s" % (value, unit))
+        value /= 1024
+    return "%d B" % size
+
+
+def _start(cfg, action, user, platform, title_id):
+    user, platform, title_id = _check_parts(user, platform, title_id)
+    with _job_lock:
+        if _job["active"]:
+            raise SavesError("A save backup or restore is already running. Wait for it to finish.")
+        _job.update({
+            "active": True, "action": action, "state": "running", "message": "Starting...",
+            "error": "", "user": user, "platform": platform, "titleId": title_id,
+            "filesDone": 0, "totalFiles": 0, "bytesDone": 0, "totalBytes": 0,
+            "started": time.time(), "finished": 0, "cancel": False,
+        })
+    target = _backup_worker if action == "backup" else _restore_worker
+    thread = threading.Thread(target=target, args=(cfg, user, platform, title_id), name="save-" + action, daemon=True)
+    thread.start()
+    return job_status()
+
+
+def start_backup(cfg, user, platform, title_id):
+    return _start(cfg, "backup", user, platform, title_id)
+
+
+def start_restore(cfg, user, platform, title_id):
+    user, platform, title_id = _check_parts(user, platform, title_id)
+    if not os.path.isdir(_backup_dir(user, platform, title_id)):
+        raise SavesError("No backup of %s is on this PC yet. Press Back up to PC first." % title_id)
+    return _start(cfg, "restore", user, platform, title_id)
+
+
+def delete_backup(user, platform, title_id):
+    folder = _backup_dir(user, platform, title_id)
+    if not os.path.isdir(folder):
+        raise SavesError("That save backup is not on this PC.")
+    with _job_lock:
+        if _job["active"] and _job["user"] == user and _job["platform"] == platform and _job["titleId"] == title_id:
+            raise SavesError("That save is being copied right now. Wait for it to finish.")
+    shutil.rmtree(folder, ignore_errors=True)
+    # clean up empty parent folders
+    for path in (os.path.dirname(folder), os.path.dirname(os.path.dirname(folder))):
+        try:
+            if os.path.isdir(path) and not os.listdir(path):
+                os.rmdir(path)
+        except OSError:
+            pass
+    return True
+
+
+def backup_files(user, platform, title_id):
+    folder = _backup_dir(user, platform, title_id)
+    if not os.path.isdir(folder):
+        raise SavesError("That save backup is not on this PC.")
+    files = []
+    for current, _dirs, names in os.walk(folder):
+        for name in sorted(names):
+            full = os.path.join(current, name)
+            rel = os.path.relpath(full, folder).replace("\\", "/")
+            if rel == META_NAME:
+                continue
+            try:
+                size = os.path.getsize(full)
+                modified = time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(full)))
+            except OSError:
+                continue
+            files.append({"name": rel, "size": size, "modified": modified})
+            if len(files) >= 500:
+                break
+        if len(files) >= 500:
+            break
+    files.sort(key=lambda item: item["name"].lower())
+    return {"user": user, "platform": platform, "titleId": title_id, "files": files[:500], "meta": _read_meta(folder)}

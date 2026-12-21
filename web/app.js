@@ -20,9 +20,11 @@ const PAGE_META = {
   installer: ["PKG Installer", "Send a .pkg from this PC to nexHEN's package installer."],
   payloads: ["Payloads", "Your local ELF library. Send one to the ELF loader."],
   processes: ["Processes", "See what runs on your PS5 and stop payloads."],
+  monitor: ["Monitor", "Temperatures, fan, CPU, memory and storage from ps5-exporter."],
   hen: ["HEN", "nexHEN services and startup payloads, over FTP."],
   logs: ["Logs", "Live kernel log from your PS5."],
   files: ["Files", "Browse and move files on your PS5 over FTP."],
+  media: ["Saves & Media", "Back up saves, and browse screenshots and video clips."],
   guides: ["Guides", "Homebrew, tools and how to get them."],
   settings: ["Settings", "Console address, ports and services."],
 };
@@ -47,13 +49,24 @@ const state = {
   history: [],
   jail: { info: null, infoError: "", host: null, autoload: null, autoError: "", entries: [], loaded: false, timer: null },
   guides: { items: [], loaded: false, error: "", q: "", cat: "All" },
-  files: { path: "/", entries: [], bookmarks: [] },
+  files: { path: "/", entries: [], bookmarks: [], selected: new Set(), sizes: {}, uploads: [] },
+  monitor: { data: null, fan: null, timer: null, busy: false, time: 0 },
+  saves: { data: null, job: null, timer: null, loaded: false, error: "", busy: "", notified: 0 },
+  media: { items: [], total: 0, counts: {}, truncated: false, loaded: false, error: "", loading: false },
+  launch: { titles: [], loaded: false, error: "", sources: [] },
+  updates: { items: [], loaded: false, loading: false, applying: false, error: "", time: 0 },
+  repos: { items: [], loaded: false, open: null, releases: {}, busy: "" },
+  dumpcheck: { timer: null, active: false, state: "idle", result: null },
   page: "dashboard",
   storeFilter: { q: "", cat: "All" },
   storeChecked: null,
   storeLast: {},
   storeLatest: { items: {}, time: 0, loaded: false, loading: false, error: "" },
   storeVersions: {},
+  backups: { items: [], total: 0, path: "", error: "" },
+  backupsBusy: null,
+  autoUpdating: false,
+  autoTried: {},
   games: {
     data: null, loaded: false, error: "", target: "", replace: false, selected: new Set(), busy: "",
     timer: null, tick: 0, lock: false, copyLock: false, copyHidden: 0, probeUntil: 0, rates: { job: null },
@@ -67,7 +80,7 @@ const state = {
   pkgUploadTotal: 0,
   procs: { list: [], loaded: false, error: "" },
   hen: { loaded: false, error: "", services: [], entries: [] },
-  logs: { lines: [], last: 0, connected: false, error: "", host: "", port: 3232, paused: false, loaded: false, timer: null },
+  logs: { lines: [], last: 0, connected: false, error: "", host: "", port: 3232, paused: false, loaded: false, timer: null, debug: false },
 };
 
 /* ---------- helpers ---------- */
@@ -108,6 +121,14 @@ async function api(path, options = {}) {
     throw err;
   }
   return data;
+}
+
+async function postJSON(url, body) {
+  return api(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {}),
+  });
 }
 
 let toastTimer = null;
@@ -268,8 +289,13 @@ async function loadDashboard() {
   renderSideConsole();
   renderDashboardStatus();
   renderDashboardNumbers();
+  renderUpdates();
   await refreshStatus();
   refreshPkgStatus();
+  if (state.config && state.config.host && state.config.check_updates_startup !== false
+      && !state.updates.loaded && !state.updates.loading) {
+    checkUpdates(null, true);
+  }
 }
 
 /* ---------- store ---------- */
@@ -310,6 +336,7 @@ async function loadStore() {
   renderStoreCats();
   renderStore();
   loadStoreLatest(false);
+  if (state.config && state.config.host && state.storeChecked === null) checkInstalled(true);
 }
 
 function renderStoreCats() {
@@ -413,7 +440,13 @@ function renderStore() {
     let stateBadge = "";
     if (chk && !chk.error && chk.installed) {
       if (String(chk.kind || i.kind || "").toLowerCase() === "app") {
-        stateBadge = '<span class="badge b-green" title="eboot.bin is on the PS5. Press Install app to update it to the latest release.">Installed</span>';
+        if (chk.update === true) {
+          stateBadge = '<span class="badge b-amber" title="Installed ' + esc(chk.installed_version || "") + ", latest is " + esc(chk.latest_version || chk.tag) + '. Press Update app.">Update available</span>';
+        } else if (chk.installed_version) {
+          stateBadge = '<span class="badge b-green" title="Version ' + esc(chk.installed_version) + ' is the latest release on GitHub.">Up to date ' + esc(chk.installed_version) + '</span>';
+        } else {
+          stateBadge = '<span class="badge b-green" title="eboot.bin is on the PS5. Press Install app to update it to the latest release.">Installed</span>';
+        }
       } else {
         stateBadge = chk.update
           ? '<span class="badge b-amber" title="The file on the PS5 is a different size than the latest release. Press Install to update.">Update</span>'
@@ -427,8 +460,17 @@ function renderStore() {
       ? `<div class="store-hash"><span class="badge b-green" title="SHA-256 of the file from the last download in this session.">SHA-256</span><code>${esc(last.sha256)}</code><button class="btn btn-soft btn-sm" type="button" data-copy-hash="${esc(last.sha256)}">Copy</button></div>`
       : "";
     const isApp = String(i.kind || "").toLowerCase() === "app";
+    const updateReady = isApp && chk && !chk.error && chk.update === true;
+    let installedLine = "";
+    if (isApp && chk && !chk.error && chk.installed) {
+      if (chk.installed_version) {
+        installedLine = `<div class="store-latest"><span class="muted small">On your PS5: <b>${esc(chk.installed_version)}</b>${chk.latest_version ? " &middot; Latest on GitHub: <b>" + esc(chk.latest_version) + "</b>" : ""}${chk.update === true ? ' &middot; <span class="badge b-amber">Update needed</span>' : (chk.update === false ? ' &middot; <span class="badge b-green">Up to date</span>' : "")}</span></div>`;
+      } else if (chk.install_type === "image") {
+        installedLine = `<div class="store-latest"><span class="muted small">${esc(chk.note || "Installed from an image file.")}</span></div>`;
+      }
+    }
     const actions = isApp
-      ? `<button class="btn btn-primary btn-grow" data-install="${esc(i.id)}" data-mode="ps5" ${hasHost ? "" : noHostTip}>${icon("download")}<span>Install app</span></button>
+      ? `<button class="btn btn-primary btn-grow" data-install="${esc(i.id)}" data-mode="ps5" ${hasHost ? "" : noHostTip}${updateReady ? ' title="Download the latest release, back up the old version on the PS5, then swap the new one in."' : ""}>${icon("download")}<span>${updateReady ? "Update app" : "Install app"}</span></button>
         <button class="btn btn-soft" data-install="${esc(i.id)}" data-mode="library" title="Download the .zip only. It is saved in data/apps on this PC.">${icon("download")}<span>Zip only</span></button>`
       : `<button class="btn btn-primary btn-grow" data-install="${esc(i.id)}" data-mode="run" ${hasHost ? "" : noHostTip}>${icon("play")}<span>Install + Run</span></button>
         <button class="btn btn-soft" data-install="${esc(i.id)}" data-mode="ps5" ${hasHost ? "" : noHostTip}>${icon("download")}<span>Install</span></button>
@@ -484,6 +526,8 @@ function renderStore() {
       <p class="store-desc">${esc(i.description)}</p>
       <a class="store-repo" href="https://github.com/${esc(i.repo)}" target="_blank" rel="noopener">${icon("link")}<span>${esc(i.repo)}</span></a>
       ${latestHtml}
+      ${installedLine}
+      ${chk && !chk.error && chk.warning ? `<div class="store-warning"><span class="badge b-red">Two copies</span><span>${esc(chk.warning)}</span></div>` : ""}
       <div class="store-actions">${actions}</div>
       <div class="store-more">${customBtns}${versionsBtn}</div>
       ${versionsHtml}
@@ -500,6 +544,7 @@ async function installItem(btn) {
   const card = btn.closest(".store-card");
   $$("button", card).forEach((b) => { b.disabled = true; });
   btn.innerHTML = '<span class="spinner"></span><span>Working...</span>';
+  let refreshAppCheck = false;
   try {
     const res = await api("/api/store/install", {
       method: "POST",
@@ -513,14 +558,26 @@ async function installItem(btn) {
     }
     toast(parts.join(" "), "ok");
     if (state.storeChecked && mode !== "library") {
-      state.storeChecked[id] = {
-        tag: res.tag, name: res.asset, size: res.size, installed: true, update: false, size_on_ps5: res.size,
-      };
+      const item = (state.catalog || []).find((c) => c.id === id);
+      const isApp = item && String(item.kind || "").toLowerCase() === "app";
+      if (isApp) {
+        refreshAppCheck = true;
+        state.storeChecked[id] = {
+          kind: "app", tag: res.tag, name: res.asset, size: res.size, installed: true,
+          update: !!res.update_available, size_on_ps5: res.size,
+          installed_version: res.installed_version || "", latest_version: res.tag || "",
+        };
+      } else {
+        state.storeChecked[id] = {
+          tag: res.tag, name: res.asset, size: res.size, installed: true, update: false, size_on_ps5: res.size,
+        };
+      }
     }
   } catch (e) {
     toast(e.message, "err");
   }
   renderStore();
+  if (refreshAppCheck) checkInstalled(true);
   try {
     await loadPayloadsData();
     renderDashboardNumbers();
@@ -529,32 +586,170 @@ async function installItem(btn) {
   }
 }
 
-async function checkInstalled() {
+async function checkInstalled(silent) {
   const btn = $("#store-check");
   const info = $("#store-check-info");
+  if (!btn || btn.disabled) return;
+  const quiet = silent === true;
   const old = btn.innerHTML;
-  btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span><span>Checking...</span>';
+  if (!quiet) {
+    state.autoTried = {};
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span><span>Checking...</span>';
+  }
   try {
     const data = await api("/api/store/installed");
     state.storeChecked = data.items || {};
     renderStore();
     const vals = Object.values(state.storeChecked).filter((v) => v && !v.error);
     const n = vals.filter((v) => v.installed).length;
-    const u = vals.filter((v) => v.update).length;
-    info.textContent = n
+    const u = vals.filter((v) => v.update === true).length;
+    if (info) info.textContent = n
       ? n + " installed" + (u ? ", " + u + " update" + (u === 1 ? "" : "s") + " available" : "")
       : "No store items found on the PS5 yet.";
-    toast(n
+    if (!quiet) toast(n
       ? "Checked the PS5. " + n + " store item" + (n === 1 ? " is" : "s are") + " installed."
       : "Checked the PS5. No store items are installed yet.", "ok");
+    autoUpdateApps();
   } catch (e) {
-    state.storeChecked = null;
-    info.textContent = "";
+    if (!quiet) {
+      state.storeChecked = null;
+      if (info) info.textContent = "";
+      toast(e.message, "err");
+    }
+  }
+  if (!quiet) {
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
+}
+
+/* ---------- opt-in automatic app updates ---------- */
+
+async function autoUpdateApps() {
+  if (!state.config || !state.config.auto_update_apps) return;
+  if (state.autoUpdating || !state.storeChecked) return;
+  const pending = (state.catalog || []).filter((item) => {
+    const chk = state.storeChecked[item.id];
+    return String(item.kind || "").toLowerCase() === "app"
+      && chk && !chk.error && chk.installed && chk.update === true && !state.autoTried[item.id];
+  });
+  if (!pending.length) return;
+  state.autoUpdating = true;
+  const info = $("#store-check-info");
+  try {
+    for (let idx = 0; idx < pending.length; idx++) {
+      const item = pending[idx];
+      const chk = state.storeChecked[item.id] || {};
+      state.autoTried[item.id] = true;
+      if (info) {
+        info.textContent = "Auto-update " + (idx + 1) + " of " + pending.length + ": " + item.name
+          + " " + (chk.installed_version || "") + " to " + (chk.latest_version || "latest") + "...";
+      }
+      toast("Auto-update started for " + item.name + ". Keep the PS5 on until it finishes.", "ok");
+      try {
+        const res = await api("/api/store/install", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: item.id, mode: "ps5" }),
+        });
+        toast(res.message, "ok");
+      } catch (e) {
+        toast("Auto-update of " + item.name + " failed: " + e.message, "err");
+      }
+    }
+  } finally {
+    state.autoUpdating = false;
+  }
+  await checkInstalled(true);
+}
+
+/* ---------- PS5 app backups ---------- */
+
+function renderBackups() {
+  const list = $("#backups-list");
+  const total = $("#backups-total");
+  const delAll = $("#backups-delete-all");
+  if (!list) return;
+  const b = state.backups;
+  const busy = state.backupsBusy;
+  const setDelAll = (enabled, label) => {
+    if (!delAll) return;
+    delAll.disabled = !enabled || !!busy;
+    delAll.innerHTML = busy && busy.all
+      ? '<span class="spinner"></span><span>Deleting...</span>'
+      : icon("trash") + "<span>" + label + "</span>";
+  };
+  if (b.error) {
+    list.innerHTML = '<div class="muted small">Cannot read backups: ' + esc(b.error) + "</div>";
+    if (total) total.textContent = "?";
+    setDelAll(false, "Delete all backups");
+    return;
+  }
+  const n = b.items.length;
+  if (total) total.textContent = n ? fmtBytes(b.total) + " in " + n + " backup" + (n === 1 ? "" : "s") : "No backups";
+  setDelAll(n > 0, "Delete all backups");
+  if (!n) {
+    list.innerHTML = '<div class="empty-state small-empty">' + icon("check")
+      + "<b>No app backups on the PS5</b><span>The backup folder is empty or does not exist yet.</span></div>";
+    return;
+  }
+  list.innerHTML = b.items.map((item) => {
+    const mine = busy && !busy.all && busy.name === item.name;
+    return `
+    <div class="backup-row">
+      <div class="backup-text">
+        <b>${esc(item.title || item.name)}${item.version ? ' <span class="badge b-gray">' + esc(item.version) + "</span>" : ""}</b>
+        <span class="muted small">${esc(item.path)} &middot; ${fmtBytes(item.size)} &middot; ${item.files} files</span>
+      </div>
+      <button class="btn btn-ghost btn-sm danger" type="button" data-delete-backup="${esc(item.name)}"${busy ? " disabled" : ""}>${mine ? '<span class="spinner"></span><span>Deleting...</span>' : icon("trash") + "<span>Delete</span>"}</button>
+    </div>`;
+  }).join("");
+}
+
+async function loadBackups() {
+  const list = $("#backups-list");
+  const total = $("#backups-total");
+  const delAll = $("#backups-delete-all");
+  if (!list) return;
+  if (!state.config || !state.config.host) {
+    state.backups = { items: [], total: 0, path: "", error: "" };
+    list.innerHTML = '<div class="muted small">Set the PS5 address first.</div>';
+    if (total) total.textContent = "-";
+    if (delAll) delAll.disabled = true;
+    return;
+  }
+  list.innerHTML = '<div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div>';
+  if (delAll) delAll.disabled = true;
+  try {
+    const data = await api("/api/store/backups");
+    state.backups = { items: data.backups || [], total: data.total_size || 0, path: data.root || "", error: "" };
+  } catch (e) {
+    state.backups = { items: [], total: 0, path: "", error: e.message };
+  }
+  renderBackups();
+}
+
+async function deleteBackup(name, all) {
+  if (state.backupsBusy) return;
+  const msg = all
+    ? "Delete all app backups on the PS5? Installed apps stay as they are."
+    : "Delete the backup " + name + " from the PS5? The installed app stays as it is.";
+  if (!confirm(msg)) return;
+  state.backupsBusy = all ? { all: true, name: "" } : { all: false, name };
+  renderBackups();
+  try {
+    const res = await api("/api/store/backups/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(all ? { all: true } : { name }),
+    });
+    toast("Deleted " + res.deleted + " backup" + (res.deleted === 1 ? "" : "s") + " (" + fmtBytes(res.freed) + " freed).", "ok");
+  } catch (e) {
     toast(e.message, "err");
   }
-  btn.disabled = false;
-  btn.innerHTML = old;
+  state.backupsBusy = null;
+  await loadBackups();
 }
 
 /* ---------- custom store items ---------- */
@@ -1511,6 +1706,16 @@ function renderLogsStatus() {
   else text = "Connecting to " + log.host + ":" + log.port + "...";
   $("#log-live-text").textContent = text;
   $("#log-pause").innerHTML = icon(log.paused ? "play" : "pause") + "<span>" + (log.paused ? "Resume" : "Pause") + "</span>";
+  const dbg = $("#log-debug");
+  if (dbg) dbg.classList.toggle("toggle-on", !!log.debug);
+}
+
+const LOG_DEBUG_RE = /(panic|trap|fault|exception|assert|debug|watchdog|timeout|error|fail|critical|crash|segv|abort)/i;
+
+function toggleLogDebug() {
+  state.logs.debug = !state.logs.debug;
+  renderLogsStatus();
+  renderLogs();
 }
 
 function renderLogs() {
@@ -1518,14 +1723,20 @@ function renderLogs() {
   const view = $("#log-view");
   if (!view) return;
   const filter = ($("#log-filter").value || "").trim().toLowerCase();
-  const lines = filter ? log.lines.filter((x) => x.text.toLowerCase().includes(filter)) : log.lines;
-  $("#log-count").textContent = log.lines.length ? lines.length + " of " + log.lines.length + " lines" : "";
+  let lines = filter ? log.lines.filter((x) => x.text.toLowerCase().includes(filter)) : log.lines;
+  if (log.debug) lines = lines.filter((x) => LOG_DEBUG_RE.test(x.text));
+  $("#log-count").textContent = log.lines.length
+    ? lines.length + " of " + log.lines.length + " lines" + (log.debug ? " - debug view" : "")
+    : "";
   if (!lines.length) {
     let title = "No log lines yet";
     let sub = log.connected ? "Waiting for the PS5 to send kernel log lines." : (log.error || "Open this page again to reconnect.");
     if (!log.host) {
       title = "No PS5 address";
       sub = "Open Settings and enter the IP address of your console.";
+    } else if (log.debug && log.lines.length) {
+      title = "No debug, trap or fault lines";
+      sub = "Press Debug view again to see every line, or clear the search.";
     } else if (filter && log.lines.length) {
       title = "No lines match the filter";
       sub = "Clear the search to see all lines.";
@@ -1557,24 +1768,49 @@ async function clearLogs() {
   }
 }
 
-function saveLogs() {
-  const log = state.logs;
-  if (!log.lines.length) {
-    toast("There are no log lines to save yet.", "err");
-    return;
+async function saveLogs(btn) {
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
   }
-  const text = log.lines.map((x) => "[" + x.t + "] " + x.text).join("\r\n") + "\r\n";
-  const blob = new Blob([text], { type: "text/plain" });
-  const a = document.createElement("a");
-  const now = new Date();
-  const pad = (n) => String(n).padStart(2, "0");
-  a.href = URL.createObjectURL(blob);
-  a.download = "prospero-klog-" + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + "-" + pad(now.getHours()) + pad(now.getMinutes()) + ".txt";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  toast("Log saved to your Downloads folder.", "ok");
+  try {
+    const res = await postJSON("/api/klog/save", {});
+    toast(res.message, "ok");
+    const a = document.createElement("a");
+    a.href = "/api/klog/file?name=" + encodeURIComponent(res.name);
+    a.download = res.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn) btn.disabled = false;
+}
+
+async function snapshotLogs(btn) {
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.dataset.old = btn.innerHTML;
+    btn.innerHTML = '<span class="spinner"></span><span>Saving snapshot...</span>';
+  }
+  try {
+    const res = await postJSON("/api/klog/snapshot", {});
+    toast(res.message, "ok");
+    const a = document.createElement("a");
+    a.href = "/api/klog/file?name=" + encodeURIComponent(res.name);
+    a.download = res.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn) {
+    btn.disabled = false;
+    if (btn.dataset.old) btn.innerHTML = btn.dataset.old;
+  }
 }
 
 function toggleLogPause() {
@@ -1719,6 +1955,23 @@ function renderQuickLinks() {
     `<button class="chip" data-quick="${esc(q[0])}" title="${esc(q[0])}">${icon(q[1])}<span>${esc(q[2])}</span></button>`).join("");
 }
 
+function updateFileSelection() {
+  const sel = state.files.selected;
+  const bar = $("#filesel-bar");
+  if (!bar) return;
+  bar.hidden = sel.size === 0;
+  const count = $("#filesel-count");
+  if (count) count.textContent = sel.size + " selected";
+  const all = $("#file-select-all");
+  if (all) {
+    const n = state.files.entries.length;
+    all.checked = n > 0 && state.files.entries.every((e) => sel.has(e.path));
+    all.indeterminate = sel.size > 0 && !all.checked;
+  }
+}
+
+const ARCHIVE_EXTS_RE = /\.(zip|7z|rar)$/i;
+
 function renderFiles() {
   const path = state.files.path;
 
@@ -1727,34 +1980,42 @@ function renderFiles() {
   updateBookmarkButton();
   const zipBtn = $("#file-zip");
   if (zipBtn) zipBtn.disabled = path === "/";
+  const sel = state.files.selected;
   const rows = [];
   if (path !== "/") {
     rows.push(`
       <tr class="clickable" data-dir="${esc(parentPath(path))}" style="--d:0ms">
-        <td><span class="fname dir">${icon("up")}<span class="fname-text">..</span></span></td><td></td><td></td><td></td>
+        <td class="td-check"></td><td><span class="fname dir">${icon("up")}<span class="fname-text">..</span></span></td><td></td><td></td><td></td>
       </tr>`);
   }
   state.files.entries.forEach((entry, idx) => {
     const delay = "--d:" + Math.min(idx, 20) * 30 + "ms";
+    const checked = sel.has(entry.path) ? " checked" : "";
     if (entry.dir) {
+      const sizeText = state.files.sizes[entry.path] || "";
       rows.push(`
         <tr class="clickable" data-dir="${esc(entry.path)}" style="${delay}">
+          <td class="td-check"><input type="checkbox" data-file-pick="${esc(entry.path)}"${checked} title="Select for copy, move or delete"></td>
           <td><span class="fname dir">${icon("folder")}<span class="fname-text">${esc(entry.name)}</span></span></td>
-          <td class="muted">-</td>
+          <td class="muted">${sizeText ? esc(sizeText) : "-"}</td>
           <td class="muted">${esc(entry.modified || "")}</td>
           <td><div class="row-actions">
+            <button class="btn btn-ghost btn-icon btn-sm" type="button" data-folder-size="${esc(entry.path)}" title="Add up the folder size">${icon("server")}</button>
             <button class="btn btn-ghost btn-icon btn-sm" data-rename="${esc(entry.path)}" data-name="${esc(entry.name)}" title="Rename">${icon("edit")}</button>
             <button class="btn btn-ghost btn-icon btn-sm danger" data-del-path="${esc(entry.path)}" data-del-dir="1" title="Delete">${icon("trash")}</button>
           </div></td>
         </tr>`);
     } else {
       const href = "/api/files/download?path=" + encodeURIComponent(entry.path);
+      const isArchive = ARCHIVE_EXTS_RE.test(entry.name);
       rows.push(`
         <tr style="${delay}">
+          <td class="td-check"><input type="checkbox" data-file-pick="${esc(entry.path)}"${checked} title="Select for copy, move or delete"></td>
           <td><a class="fname" href="${href}">${icon("file")}<span class="fname-text">${esc(entry.name)}</span></a></td>
           <td class="muted">${fmtBytes(entry.size)}</td>
           <td class="muted">${esc(entry.modified || "")}</td>
           <td><div class="row-actions">
+            ${isArchive ? `<button class="btn btn-ghost btn-icon btn-sm" type="button" data-extract="${esc(entry.path)}" title="Unpack this archive on the PS5">${icon("archive")}</button>` : ""}
             <button class="btn btn-ghost btn-icon btn-sm" type="button" data-preview="${esc(entry.path)}" title="Preview">${icon("eye")}</button>
             <a class="btn btn-ghost btn-icon btn-sm" href="${href}" title="Download">${icon("download")}</a>
             <button class="btn btn-ghost btn-icon btn-sm" data-rename="${esc(entry.path)}" data-name="${esc(entry.name)}" title="Rename">${icon("edit")}</button>
@@ -1764,20 +2025,23 @@ function renderFiles() {
     }
   });
   if (!rows.length) {
-    rows.push('<tr><td colspan="4" class="empty-cell"><div class="empty-state">' + icon("folder") +
+    rows.push('<tr><td colspan="5" class="empty-cell"><div class="empty-state">' + icon("folder") +
       "<b>This folder is empty</b><span>Upload a file or make a folder with the buttons above.</span></div></td></tr>");
   }
   $("#file-list").innerHTML = rows.join("");
   const count = state.files.entries.length;
   $("#file-count").textContent = count === 1 ? "1 item" : count + " items";
+  updateFileSelection();
 }
 
 async function loadFiles(path) {
   const target = path || "/";
   const body = $("#file-list");
+  state.files.selected.clear();
   $("#file-count").textContent = "";
+  updateFileSelection();
   body.innerHTML = Array.from({ length: 5 }, () =>
-    '<tr><td colspan="4" class="empty-cell"><div class="skeleton skeleton-row"></div></td></tr>').join("");
+    '<tr><td colspan="5" class="empty-cell"><div class="skeleton skeleton-row"></div></td></tr>').join("");
   try {
     const data = await api("/api/files?path=" + encodeURIComponent(target));
     state.files.path = data.path;
@@ -1788,25 +2052,272 @@ async function loadFiles(path) {
     state.files.entries = [];
     $("#file-path").value = target;
     $("#file-up").disabled = target === "/";
-    body.innerHTML = '<tr><td colspan="4" class="empty-cell"><div class="notice soft" style="margin:0">' + icon("alert") +
+    body.innerHTML = '<tr><td colspan="5" class="empty-cell"><div class="notice soft" style="margin:0">' + icon("alert") +
       "<div><b>Cannot open this folder.</b><span>" + esc(e.message) + "</span></div></div></td></tr>";
   }
 }
 
+const UPLOAD_CHUNK = 4 * 1024 * 1024;
+
+function newUploadId() {
+  try {
+    const bytes = new Uint8Array(12);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  } catch (e) {
+    return (Date.now().toString(16) + Math.random().toString(16).slice(2, 14)).slice(0, 24);
+  }
+}
+
+function renderUploads() {
+  const box = $("#file-uploads");
+  if (!box) return;
+  const items = state.files.uploads || [];
+  box.hidden = items.length === 0;
+  if (!items.length) { box.innerHTML = ""; return; }
+  box.innerHTML = items.map((u) => {
+    const pct = u.total > 0 ? Math.min(100, Math.round((u.sent || 0) / u.total * 100)) : 0;
+    const running = u.status === "uploading" || u.status === "waiting";
+    let statusText;
+    if (u.status === "done") statusText = u.message || "Uploaded.";
+    else if (u.status === "error" || u.status === "retry") statusText = u.message || "Upload failed.";
+    else if (u.status === "cancelled") statusText = "Cancelled.";
+    else if (u.status === "waiting") statusText = "Waiting...";
+    else statusText = "Uploading " + fmtBytes(u.sent || 0) + " of " + fmtBytes(u.total);
+    return `<div class="upload-row upload-${esc(u.status)}">
+      <div class="upload-head"><span class="fname">${icon("upload")}<span class="fname-text">${esc(u.file.name)}</span></span><span class="muted small">${esc(u.target)}${u.unpack ? " - unpack on PS5" : ""}</span></div>
+      <div class="bar"><div class="bar-fill${running && u.total > 0 && u.status === "uploading" ? "" : (u.status === "done" ? "" : " indeterminate")}" style="width:${u.status === "done" ? 100 : pct}%"></div></div>
+      <div class="upload-foot"><span class="muted small">${esc(statusText)}</span><span class="row-actions">
+        ${u.status === "error" || u.status === "retry" ? '<button class="btn btn-soft btn-sm" type="button" data-up-retry="' + esc(u.id) + '">' + icon("refresh") + "<span>Retry</span></button>" : ""}
+        ${running ? '<button class="btn btn-soft btn-sm danger" type="button" data-up-cancel="' + esc(u.id) + '">' + icon("stop") + "<span>Cancel</span></button>" : ""}
+        ${!running ? '<button class="btn btn-ghost btn-icon btn-sm" type="button" data-up-dismiss="' + esc(u.id) + '" title="Remove from list">' + icon("x") + "</button>" : ""}
+      </span></div>
+    </div>`;
+  }).join("");
+}
+
+async function sendUploadChunk(u) {
+  const blob = u.file.slice(u.offset, u.offset + UPLOAD_CHUNK);
+  const url = "/api/files/upload-chunk?id=" + encodeURIComponent(u.id) + "&path=" + encodeURIComponent(u.target)
+    + "&offset=" + u.offset + "&total=" + u.total + "&unpack=" + (u.unpack ? "1" : "0");
+  const res = await fetch(url, {
+    method: "POST", headers: { "X-Studio": "1", "Content-Type": "application/octet-stream" }, body: blob,
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (res.status === 409 && data && typeof data.offset === "number") {
+    u.offset = data.offset;
+    u.sent = data.offset;
+    return;
+  }
+  if (!res.ok || !data || data.ok === false) {
+    const err = new Error((data && data.error) || "Upload failed (HTTP " + res.status + ").");
+    err.status = res.status;
+    throw err;
+  }
+  u.offset = typeof data.offset === "number" ? data.offset : u.offset + blob.size;
+  u.sent = u.offset;
+  if (data.done) {
+    u.status = "done";
+    u.message = data.unpacked
+      ? "Unpacked to " + data.path + " (" + data.files + " files)."
+      : "Uploaded to " + data.path + (data.mode === "resumed" ? " (resumed)." : data.mode === "skipped" ? " (already on the PS5)." : ".");
+  }
+}
+
+async function finishUpload(u) {
+  const res = await postJSON("/api/files/upload-finish", { id: u.id });
+  u.status = "done";
+  u.message = res.unpacked
+    ? "Unpacked to " + res.path + " (" + res.files + " files)."
+    : "Uploaded to " + res.path + (res.mode === "resumed" ? " (resumed)." : res.mode === "skipped" ? " (already on the PS5)." : ".");
+  renderUploads();
+}
+
+async function processUpload(u) {
+  if (u.status === "uploading") return;
+  u.status = "uploading";
+  renderUploads();
+  try {
+    if (u.total === 0) {
+      await api("/api/files/upload?path=" + encodeURIComponent(u.target), { method: "POST", body: u.file });
+      u.status = "done";
+      u.message = "Uploaded an empty file to " + u.target + ".";
+      renderUploads();
+      return;
+    }
+    while (u.offset < u.total) {
+      if (u.cancelled) {
+        u.status = "cancelled";
+        try { await postJSON("/api/files/upload-cancel", { id: u.id }); } catch (e) { /* ignore */ }
+        renderUploads();
+        return;
+      }
+      await sendUploadChunk(u);
+      renderUploads();
+      if (u.status === "done") return;
+    }
+    await finishUpload(u);
+  } catch (e) {
+    if (u.status !== "done") {
+      u.status = e.status === 404 ? "error" : "retry";
+      u.message = e.message;
+      renderUploads();
+    }
+  }
+}
+
+function cancelUpload(id) {
+  const u = (state.files.uploads || []).find((x) => x.id === id);
+  if (!u) return;
+  if (u.status === "waiting") {
+    u.status = "cancelled";
+    u.cancelled = true;
+    postJSON("/api/files/upload-cancel", { id: u.id }).catch(() => {});
+    renderUploads();
+  } else if (u.status === "uploading") {
+    u.cancelled = true;
+    toast("Stopping after the current chunk...", "ok");
+  }
+}
+
+async function retryUpload(id) {
+  const u = (state.files.uploads || []).find((x) => x.id === id);
+  if (!u) return;
+  u.status = "uploading";
+  renderUploads();
+  try {
+    if (u.total > 0 && u.offset >= u.total) {
+      await finishUpload(u);
+      return;
+    }
+    const st = await api("/api/files/upload-status?id=" + encodeURIComponent(u.id));
+    if (!st.exists) throw new Error("That upload is not on this PC now. Remove it and upload the file again.");
+    if (st.total) u.total = st.total;
+    u.offset = st.offset || 0;
+    u.sent = u.offset;
+    u.status = "waiting";
+    await processUpload(u);
+  } catch (e) {
+    u.status = "error";
+    u.message = e.message;
+    renderUploads();
+  }
+}
+
+function dismissUpload(id) {
+  state.files.uploads = (state.files.uploads || []).filter((x) => x.id !== id);
+  renderUploads();
+}
+
 async function uploadToPs5(files) {
   if (!files.length) return;
+  const unpackAll = !!($("#file-unpack") && $("#file-unpack").checked);
+  const queue = [];
   for (const file of files) {
     const target = joinPath(state.files.path, file.name);
-    toast("Uploading " + file.name + "...", "ok");
-    try {
-      await api("/api/files/upload?path=" + encodeURIComponent(target), { method: "POST", body: file });
-      toast("Uploaded " + file.name + " to " + target, "ok");
-    } catch (e) {
-      toast(file.name + ": " + e.message, "err");
-    }
+    const item = {
+      id: newUploadId(), file, target, unpack: unpackAll && ARCHIVE_EXTS_RE.test(file.name),
+      total: file.size || 0, offset: 0, sent: 0, status: "waiting", message: "", cancelled: false,
+    };
+    state.files.uploads.push(item);
+    queue.push(item);
+  }
+  // keep the list short: drop the oldest finished rows
+  if (state.files.uploads.length > 15) {
+    const done = state.files.uploads.filter((u) => u.status === "done" || u.status === "cancelled");
+    const drop = new Set(done.slice(0, state.files.uploads.length - 15).map((u) => u.id));
+    state.files.uploads = state.files.uploads.filter((u) => !drop.has(u.id));
+  }
+  renderUploads();
+  for (const item of queue) {
+    if (item.cancelled) continue;
+    await processUpload(item);
+  }
+  const failed = queue.filter((u) => u.status !== "done").length;
+  if (!failed) {
+    toast(queue.length === 1 ? "Upload finished." : queue.length + " uploads finished.", "ok");
+  } else if (failed < queue.length) {
+    toast((queue.length - failed) + " of " + queue.length + " uploads finished. Press Retry for the others.", "err");
   }
   await loadFiles(state.files.path);
   refreshStatus();
+}
+
+async function fileBulk(action) {
+  const paths = Array.from(state.files.selected || []);
+  if (!paths.length) return;
+  let dest = "";
+  if (action === "move" || action === "copy") {
+    dest = (prompt((action === "move" ? "Move " : "Copy ") + paths.length + " item(s) to this folder on the PS5:", state.files.path) || "").trim();
+    if (!dest) return;
+  }
+  if (action === "delete") {
+    if (!confirm("Delete " + paths.length + " item(s) from the PS5? Folders must be empty. This cannot be undone.")) return;
+  }
+  if (action === "copy") {
+    toast("Copying through this PC. Keep the PS5 on until it finishes...", "ok");
+  }
+  try {
+    const res = await postJSON("/api/files/bulk", { action, paths, dest });
+    toast(res.message, "ok");
+    state.files.selected.clear();
+    await loadFiles(state.files.path);
+  } catch (e) {
+    toast(e.message, "err");
+    if (e.data && e.data.done) await loadFiles(state.files.path);
+  }
+}
+
+async function extractFile(path, btn) {
+  const name = path.split("/").pop() || path;
+  if (!confirm("Unpack " + name + " on the PS5? The files go into a folder with the same name next to the archive.")) return;
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+  }
+  try {
+    const res = await postJSON("/api/files/extract", { path });
+    toast(res.message, "ok");
+    await loadFiles(state.files.path);
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn) btn.disabled = false;
+}
+
+async function folderSizeAction(path, btn) {
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+  }
+  try {
+    const data = await api("/api/files/size?path=" + encodeURIComponent(path));
+    state.files.sizes[path] = data.sizeText + (data.truncated ? "+" : "");
+    renderFiles();
+    toast(path.split("/").pop() + ": " + data.files + " files, " + data.sizeText + (data.truncated ? " (stopped at 30,000 items)" : ""), "ok");
+  } catch (e) {
+    toast(e.message, "err");
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function ejectDrive(btn) {
+  const sel = $("#file-eject-mount");
+  const mount = sel ? sel.value : "";
+  if (!mount) return;
+  if (!confirm("Sync and unmount " + mount + "? Close games, dumps and transfers that use this drive first.")) return;
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+  }
+  try {
+    const res = await postJSON("/api/files/eject", { mount });
+    toast(res.message, "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn) btn.disabled = false;
 }
 
 async function makeFolder() {
@@ -1888,6 +2399,10 @@ async function loadSettings() {
   $("#set-klog-port").value = cfg.klog_port;
   $("#set-ftp-user").value = cfg.ftp_user || "";
   $("#set-ftp-pass").value = cfg.ftp_pass || "";
+  $("#set-keep-app-backup").checked = cfg.keep_app_backup !== false;
+  $("#set-auto-update-apps").checked = !!cfg.auto_update_apps;
+  $("#set-check-updates").checked = cfg.check_updates_startup !== false;
+  loadBackups();
   renderSideConsole();
   await refreshStatus();
   renderSettingsStatus();
@@ -1912,6 +2427,9 @@ async function saveSettings(ev) {
         klog_port: Number($("#set-klog-port").value),
         ftp_user: $("#set-ftp-user").value.trim(),
         ftp_pass: $("#set-ftp-pass").value,
+        keep_app_backup: $("#set-keep-app-backup").checked,
+        auto_update_apps: $("#set-auto-update-apps").checked,
+        check_updates_startup: $("#set-check-updates").checked,
       }),
     });
     state.config = cfg;
@@ -1935,6 +2453,7 @@ async function resetSettings() {
       body: JSON.stringify({
         host: "", ftp_port: 2121, elf_port: 9021, pkg_port: 9090, sh_port: 2323, klog_port: 3232,
         ftp_user: "anonymous", ftp_pass: "anonymous",
+        keep_app_backup: true, auto_update_apps: false, check_updates_startup: true,
       }),
     });
     state.config = cfg;
@@ -2835,7 +3354,9 @@ function renderGameTitles(d, g, dum, dumperBusy) {
     return;
   }
   const dumps = d.dumps || [];
+  const pcs = d.pcDumps || [];
   const canQueue = !!dum.canLaunch;
+  const discOut = titles.some((t) => t.media === "disc" && t.discIn === false);
   const rows = titles.map((t) => {
     const done = dumps.filter((x) => x.titleId === t.titleId);
     const mountedFrom = String(t.mountedFrom || "").trim();
@@ -2852,6 +3373,11 @@ function renderGameTitles(d, g, dum, dumperBusy) {
         ? '<span class="badge b-green" title="A finished dump of this title is on the PS5 already.">Dumped</span>'
         : '<span class="badge b-amber" title="Only an unfinished dump of this title is on the PS5.">Unfinished dump</span>');
     }
+    if (pcs.some((x) => x.valid !== false && (x.titleId === t.titleId || String(x.folder || "").startsWith(t.titleId)))) {
+      badges.push('<span class="badge b-green" title="A dump of this title is saved on this PC in data/dumps.">On PC</span>');
+    }
+    const dlcList = Array.isArray(t.addcontList) ? t.addcontList : [];
+    const canDlc = t.isRunning && dlcList.length > 0 && !mounted && !t.installing;
     let why = "";
     if (dumperBusy) why = "A dump or queue is running. Wait for it to finish.";
     else if (dum.needsCode) why = "Enter the access code from the PS5 first.";
@@ -2873,16 +3399,54 @@ function renderGameTitles(d, g, dum, dumperBusy) {
           <div class="games-row-sub muted small">${esc(t.titleId)}${t.version ? " &middot; v" + esc(t.version) : ""}${t.addcont ? " &middot; " + t.addcont + " DLC" : ""}${t.installed && t.installed < 100 && !t.installing ? " &middot; " + t.installed + "% installed" : ""}</div>
         </div>
         <div class="games-row-side">
+          ${canDlc ? `<button class="btn btn-soft btn-sm" type="button" data-game-dlc="${esc(t.titleId)}"${dumperBusy || !g.target ? " disabled" : ""} title="Dump only the DLC folders of this running game">${icon("archive")}<span>DLC (${dlcList.length})</span></button>` : ""}
           <button class="btn btn-primary btn-sm" type="button" data-game-dump="${esc(t.titleId)}"${why ? ' disabled title="' + esc(why) + '"' : ""}>${icon("play")}<span>Dump</span></button>
         </div>
       </div>`;
   }).join("");
   const sig = JSON.stringify([
-    dum.online, dum.canLaunch, dum.needsCode, dumperBusy, g.target, Array.from(g.selected).sort(),
-    titles.map((t) => [t.titleId, t.title, t.version, t.isRunning, t.installing, t.installed, t.media, t.discIn, t.addcont, t.hasIcon, t.mountedFrom]),
+    dum.online, dum.canLaunch, dum.needsCode, dumperBusy, g.target, Array.from(g.selected).sort(), g.replace,
+    titles.map((t) => [t.titleId, t.title, t.version, t.isRunning, t.installing, t.installed, t.media, t.discIn, t.addcont, t.addcontList, t.hasIcon, t.mountedFrom]),
     dumps.map((x) => [x.folder, x.titleId, x.state]).sort(),
+    pcs.map((x) => [x.folder, x.titleId, x.valid]),
   ]);
-  gamesSetBlock(el, sig, rows);
+  const note = discOut
+    ? '<div class="games-disc-note">' + icon("disc") + "<span>Insert the game disc for titles marked <b>Disc out</b> before you dump them. Digital titles do not need a disc.</span></div>"
+    : "";
+  gamesSetBlock(el, sig, note + rows);
+}
+
+function renderDiscGuide(d) {
+  const el = $("#disc-guide-live");
+  if (!el) return;
+  const dum = d.dumper || {};
+  const titles = d.titles || [];
+  if (!d.host) {
+    el.textContent = "Set the PS5 address in Settings to see your disc titles.";
+    return;
+  }
+  if (!dum.online) {
+    el.textContent = "Start the App Dumper to see your disc titles and whether each disc is in the drive.";
+    return;
+  }
+  const discs = titles.filter((t) => t.media === "disc");
+  if (!discs.length) {
+    el.textContent = "The App Dumper found no disc titles on the PS5 now. Insert a disc, install the game, then press Refresh above.";
+    return;
+  }
+  const out = discs.filter((t) => t.discIn === false);
+  const ready = discs.filter((t) => t.discIn !== false);
+  let text = "App Dumper: " + discs.length + " disc title" + (discs.length === 1 ? "" : "s") + " found.";
+  if (out.length) {
+    text += " " + out.length + " waits for its disc: " + out.slice(0, 3).map((t) => t.title || t.titleId).join(", ") + (out.length > 3 ? " and more" : "") + ".";
+  }
+  if (ready.length) {
+    text += " Disc in the drive for: " + ready.slice(0, 3).map((t) => t.title || t.titleId).join(", ") + (ready.length > 3 ? " and more" : "") + ".";
+  }
+  if (out.length && !ready.length) {
+    text += " If the disc is in the drive and the title still shows Disc out, the drive is not reading it. Read the disc drive notes above.";
+  }
+  el.textContent = text;
 }
 
 function renderPs5Dumps(d, g, copyActive) {
@@ -3240,6 +3804,7 @@ function renderGames() {
     if (activeEl.innerHTML !== activeHtml) activeEl.innerHTML = activeHtml;
   }
 
+  renderDiscGuide(d);
   renderGamesDest(d, g, dum, dumpActive);
   renderGameTitles(d, g, dum, dumpActive);
   renderPs5Dumps(d, g, copyActive);
@@ -3569,6 +4134,938 @@ async function openLocalFolder(folder) {
   }
 }
 
+/* ---------- updates for apps, payloads and HEN ---------- */
+
+async function installAndSend(itemId, btn) {
+  if (!state.config || !state.config.host) {
+    toast("Set the PS5 address in Settings first.", "err");
+    return;
+  }
+  const old = btn ? btn.innerHTML : "";
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span><span>Downloading...</span>';
+  }
+  try {
+    const res = await postJSON("/api/store/install", { id: itemId, mode: "run" });
+    toast(res.message, "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
+}
+
+function renderUpdates() {
+  const box = $("#updates-list");
+  const allBtn = $("#updates-all");
+  if (!box) return;
+  const u = state.updates;
+  if (u.loading) {
+    box.innerHTML = '<span class="muted small">Checking GitHub for newer releases. Installed apps and payloads on the PS5 are read over FTP...</span>';
+    if (allBtn) allBtn.hidden = true;
+    return;
+  }
+  if (u.error) {
+    box.innerHTML = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>Cannot check for updates.</b><span>" + esc(u.error) + "</span></div></div>";
+    if (allBtn) allBtn.hidden = true;
+    return;
+  }
+  if (!u.loaded) {
+    box.innerHTML = '<span class="muted small">Press Check for updates with the PS5 on.</span>';
+    if (allBtn) allBtn.hidden = true;
+    return;
+  }
+  const items = u.items || [];
+  if (!items.length) {
+    box.innerHTML = '<span class="muted small">Installed apps, payloads and HEN tools on the PS5 and in your library are up to date.</span>';
+    if (allBtn) allBtn.hidden = true;
+    return;
+  }
+  if (allBtn) allBtn.hidden = false;
+  box.innerHTML = items.map((it) => `
+    <div class="update-row">
+      <div class="qi-title"><b>${esc(it.name)} <span class="badge ${it.scope === "ps5" ? "b-blue" : "b-violet"}">${it.scope === "ps5" ? "On PS5" : "On PC"}</span></b>
+        <span>${esc(it.current)} &rarr; ${esc(it.latest)}</span></div>
+      <button class="btn btn-soft btn-sm" type="button" data-update-key="${esc(it.key)}"${u.applying ? " disabled" : ""}>${icon("download")}<span>Update</span></button>
+    </div>`).join("");
+}
+
+async function checkUpdates(btn, silent) {
+  const u = state.updates;
+  if (u.loading) return;
+  u.loading = true;
+  u.error = "";
+  renderUpdates();
+  const old = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span><span>Checking...</span>';
+  }
+  try {
+    const res = await api("/api/updates?refresh=1");
+    u.items = res.items || [];
+    u.loaded = true;
+    u.time = Date.now();
+    if (!silent) {
+      toast(u.items.length ? "Found " + u.items.length + " update" + (u.items.length === 1 ? "" : "s") + "." : "Everything is up to date.", "ok");
+    }
+  } catch (e) {
+    u.error = e.message;
+    if (!silent) toast(e.message, "err");
+  }
+  u.loading = false;
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
+  renderUpdates();
+}
+
+async function applyUpdates(keys) {
+  const u = state.updates;
+  if (u.applying) return;
+  const what = keys && keys.length ? keys.length + " selected update" + (keys.length === 1 ? "" : "s") : "all updates";
+  if (!confirm("Download and install " + what + "? The PS5 must stay on until it finishes. Apps and payloads that run now are replaced.")) return;
+  u.applying = true;
+  renderUpdates();
+  try {
+    const res = await postJSON("/api/updates/apply", keys && keys.length ? { keys } : {});
+    toast(res.message, "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  u.applying = false;
+  state.storeChecked = null;
+  await checkUpdates(null, true);
+  try { await loadPayloadsData(); renderDashboardNumbers(); } catch (e) { /* ignore */ }
+}
+
+/* ---------- launch installed titles ---------- */
+
+async function loadLaunch() {
+  const box = $("#launch-list");
+  if (!box) return;
+  box.innerHTML = '<div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div>';
+  try {
+    const data = await api("/api/launch/titles");
+    state.launch = { titles: data.titles || [], loaded: true, error: "", sources: data.sources || [] };
+  } catch (e) {
+    state.launch = { titles: [], loaded: true, error: e.message, sources: [] };
+  }
+  renderLaunch();
+}
+
+function renderLaunch() {
+  const box = $("#launch-list");
+  if (!box) return;
+  const l = state.launch;
+  const count = $("#launch-count");
+  if (l.error) {
+    count.textContent = "";
+    box.innerHTML = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>Cannot list installed titles.</b><span>" + esc(l.error) + "</span></div></div>";
+    return;
+  }
+  const all = l.titles || [];
+  const q = (($("#launch-search") || {}).value || "").trim().toLowerCase();
+  const rows = q ? all.filter((t) => (t.title + " " + t.titleId).toLowerCase().includes(q)) : all;
+  if (count) count.textContent = all.length ? rows.length + " of " + all.length + " titles" : "";
+  if (!rows.length) {
+    box.innerHTML = '<div class="empty-state">' + icon("console") + "<b>" + (all.length ? "No titles match" : "No installed titles found") + "</b><span>" +
+      (all.length ? "Clear the search." : "Turn the PS5 on and check the FTP connection. Titles come from /user/appmeta over FTP.") + "</span></div>";
+    return;
+  }
+  box.innerHTML = rows.map((t) => `
+    <div class="games-row ${t.isRunning ? "is-running" : ""}">
+      <div class="games-ico">${icon(t.isPs4 ? "disc" : "console")}${t.hasIcon ? '<img loading="lazy" alt="" src="/api/launch/icon?title=' + encodeURIComponent(t.titleId) + '" onerror="this.remove()">' : ""}</div>
+      <div class="games-row-text">
+        <div class="games-row-title"><b>${esc(t.title)}</b>${t.isRunning ? '<span class="badge b-green">Running</span>' : ""}${t.isPs4 ? '<span class="badge b-gray">PS4</span>' : ""}${t.mountedFrom ? '<span class="badge b-amber" title="Runs from a folder (ShadowMountPlus).">MOUNT</span>' : ""}</div>
+        <div class="games-row-sub muted small">${esc(t.titleId)}${t.version ? " &middot; v" + esc(t.version) : ""}${t.mountedFrom ? " &middot; from " + esc(t.mountedFrom) : ""}</div>
+      </div>
+      <div class="games-row-side">
+        <button class="btn btn-primary btn-sm" type="button" data-launch="${esc(t.titleId)}" data-launch-title="${esc(t.title)}"${t.isRunning ? " disabled" : ""}>${icon("play")}<span>${t.isRunning ? "Running" : "Launch"}</span></button>
+      </div>
+    </div>`).join("");
+}
+
+async function launchTitle(btn) {
+  const titleId = btn.dataset.launch;
+  const title = btn.dataset.launchTitle || titleId;
+  if (!confirm("Launch " + title + " on the PS5? The game or app that runs now closes.")) return;
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const res = await postJSON("/api/launch/start", { titleId, title });
+    toast(res.message, "ok");
+    setTimeout(() => { if (state.page === "processes") loadLaunch(); }, 4000);
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+  }
+}
+
+/* ---------- payload repositories ---------- */
+
+async function loadRepos() {
+  const box = $("#repo-list");
+  if (!box) return;
+  if (!state.repos.loaded) box.innerHTML = '<div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div>';
+  try {
+    const data = await api("/api/payload-repos");
+    state.repos.items = data.items || [];
+    state.repos.loaded = true;
+  } catch (e) {
+    box.innerHTML = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>Cannot load repositories.</b><span>" + esc(e.message) + "</span></div></div>";
+    return;
+  }
+  renderRepos();
+}
+
+function renderRepos() {
+  const box = $("#repo-list");
+  if (!box) return;
+  const r = state.repos;
+  box.innerHTML = (r.items || []).map((it) => {
+    const open = r.open === it.repo;
+    const rr = r.releases[it.repo] || { loading: false, error: "", items: [], loaded: false };
+    let inner = "";
+    if (open) {
+      if (rr.loading) inner = '<div class="repo-rel muted small"><span class="spinner"></span> Reading releases from GitHub...</div>';
+      else if (rr.error) inner = '<div class="repo-rel"><div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>Cannot read releases.</b><span>" + esc(rr.error) + "</span></div></div></div>";
+      else if (!rr.items.length) inner = '<div class="repo-rel muted small">This repository has no releases with files.</div>';
+      else inner = rr.items.map((rel) => {
+        const files = (rel.assets || []).filter((a) => /\.(elf|bin)$/i.test(a.name));
+        const other = (rel.assets || []).length - files.length;
+        return `<div class="repo-rel">
+          <div class="repo-rel-head"><b>${esc(rel.tag || rel.name || "release")}</b>${rel.prerelease ? '<span class="badge b-amber">Pre-release</span>' : ""}<span class="muted small">${esc((rel.published || "").slice(0, 10))}</span></div>
+          ${files.length ? files.map((a) => `<div class="repo-asset"><span class="fname">${icon("file")}<span class="fname-text">${esc(a.name)}</span></span><span class="pill">${fmtBytes(a.size)}</span><button class="btn btn-primary btn-sm" type="button" data-repo-get="${esc(it.repo)}" data-repo-tag="${esc(rel.tag)}" data-repo-asset="${esc(a.name)}"${r.busy ? " disabled" : ""}>${icon("download")}<span>Download to library</span></button></div>`).join("") : '<div class="muted small">No .elf or .bin files in this release' + (other ? " (" + other + " other files)" : "") + ".</div>"}
+        </div>`;
+      }).join("");
+    }
+    return `<div class="repo-item${open ? " open" : ""}">
+      <div class="repo-head">
+        <div class="qi-title"><b>${esc(it.name)}${it.custom ? ' <span class="badge b-violet">Custom</span>' : ""}</b><span>${esc(it.repo)}${it.description ? " &middot; " + esc(it.description) : ""}</span></div>
+        <div class="row-actions">
+          <button class="btn btn-soft btn-sm" type="button" data-repo-open="${esc(it.repo)}">${icon("archive")}<span>${open ? "Hide releases" : "Releases"}</span></button>
+          ${it.custom ? `<button class="btn btn-ghost btn-icon btn-sm danger" type="button" data-repo-del="${esc(it.repo)}" title="Remove repository">${icon("trash")}</button>` : ""}
+        </div>
+      </div>${inner}
+    </div>`;
+  }).join("");
+}
+
+async function toggleRepo(repo) {
+  const r = state.repos;
+  if (r.open === repo) { r.open = null; renderRepos(); return; }
+  r.open = repo;
+  if (!r.releases[repo] || !r.releases[repo].loaded) {
+    r.releases[repo] = { loading: true, error: "", items: [], loaded: false };
+    renderRepos();
+    try {
+      const data = await api("/api/payload-repos/releases?repo=" + encodeURIComponent(repo));
+      r.releases[repo] = { loading: false, error: "", items: data.releases || [], loaded: true };
+    } catch (e) {
+      r.releases[repo] = { loading: false, error: e.message, items: [], loaded: true };
+    }
+  }
+  renderRepos();
+}
+
+async function addRepo(btn) {
+  const inp = $("#repo-input");
+  const nameInp = $("#repo-name");
+  const repo = ((inp && inp.value) || "").trim();
+  const name = ((nameInp && nameInp.value) || "").trim();
+  if (!repo) { toast("Enter owner/repository or a GitHub link.", "err"); return; }
+  if (btn) { if (btn.disabled) return; btn.disabled = true; }
+  try {
+    const res = await postJSON("/api/payload-repos/custom", { repo, name });
+    toast(res.message, "ok");
+    state.repos.items = res.items || state.repos.items;
+    state.repos.loaded = true;
+    if (inp) inp.value = "";
+    if (nameInp) nameInp.value = "";
+    renderRepos();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn) btn.disabled = false;
+}
+
+async function deleteRepo(repo, btn) {
+  if (!confirm("Remove " + repo + " from your payload repositories? The GitHub repository is not changed.")) return;
+  if (btn) btn.disabled = true;
+  try {
+    const res = await postJSON("/api/payload-repos/custom/delete", { repo });
+    toast(res.message, "ok");
+    state.repos.items = res.items || [];
+    delete state.repos.releases[repo];
+    if (state.repos.open === repo) state.repos.open = null;
+    renderRepos();
+  } catch (e) {
+    toast(e.message, "err");
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function installRepoAsset(btn) {
+  const repo = btn.dataset.repoGet;
+  const tag = btn.dataset.repoTag;
+  const asset = btn.dataset.repoAsset;
+  if (btn.disabled) return;
+  if (!confirm("Download " + asset + " (" + tag + ") from " + repo + " to your payload library on this PC?")) return;
+  state.repos.busy = asset;
+  renderRepos();
+  try {
+    const res = await postJSON("/api/payload-repos/install", { repo, tag, asset });
+    toast(res.message, "ok");
+    try { await loadPayloadsData(); renderDashboardNumbers(); } catch (e) { /* ignore */ }
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  state.repos.busy = "";
+  renderRepos();
+}
+
+/* ---------- network sources for PKG and app ZIP ---------- */
+
+async function pkgNetwork(btn) {
+  const inp = $("#pkg-net-source");
+  const source = ((inp && inp.value) || "").trim();
+  if (!source) { toast("Enter an http(s) link or a .pkg path on a network share.", "err"); return; }
+  if (btn.disabled) return;
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Sending...</span>';
+  try {
+    const res = await postJSON("/api/pkg/network", { source });
+    toast(res.message, "ok");
+    if (inp) inp.value = "";
+    await refreshPkgStatus();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  btn.disabled = false;
+  btn.innerHTML = old;
+}
+
+async function storeNetwork(btn) {
+  const inp = $("#store-net-source");
+  const source = ((inp && inp.value) || "").trim();
+  if (!source) { toast("Enter an http(s) link or a .zip path on a network share.", "err"); return; }
+  if (btn.disabled) return;
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Downloading and installing...</span>';
+  try {
+    const res = await postJSON("/api/store/network-app", { source });
+    toast(res.message, "ok");
+    if (inp) inp.value = "";
+    state.storeChecked = null;
+    await loadStore();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  btn.disabled = false;
+  btn.innerHTML = old;
+}
+
+/* ---------- live console monitor ---------- */
+
+function fmtUptime(sec) {
+  sec = Math.max(0, Number(sec) || 0);
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  return (d ? d + "d " : "") + ((h || d) ? h + "h " : "") + m + "m";
+}
+
+function monCard(title, value, sub, tint, ic) {
+  return `<div class="mon-card"><span class="mon-ico ${tint}">${icon(ic)}</span><div class="mon-text"><span class="mon-label">${esc(title)}</span><b class="mon-value">${esc(value)}</b><span class="muted small">${esc(sub)}</span></div></div>`;
+}
+
+function renderFan() {
+  const f = state.monitor.fan || {};
+  const cfg = f.config || {};
+  const pill = $("#fan-pill");
+  if (pill) {
+    pill.textContent = f.exists
+      ? (cfg.enable ? "On - target " + cfg.target_temperature + " \u00b0C" : "Off")
+      : (f.error ? "FTP error" : "Not set");
+  }
+  const presets = $("#fan-presets");
+  if (presets) {
+    presets.innerHTML = (f.presets || []).map((p) => `<button class="fan-preset${cfg.enable && Number(cfg.target_temperature) === p.temperature ? " active" : ""}" type="button" data-fan-preset="${esc(p.id)}"><b>${esc(p.name)} - ${p.temperature} \u00b0C</b><span>${esc(p.note)}</span></button>`).join("");
+  }
+  const temp = $("#fan-temp");
+  if (temp && document.activeElement !== temp && cfg.target_temperature != null) temp.value = cfg.target_temperature;
+  const info = $("#fan-info");
+  if (info) {
+    info.textContent = f.error
+      ? f.error
+      : (f.exists ? "Config file " + f.path + " is on the PS5." : "No " + (f.path || "/data/fan_control.ini") + " on the PS5 yet. Saving creates it.");
+  }
+}
+
+function renderMonitor() {
+  const m = state.monitor;
+  const data = m.data || {};
+  const online = !!data.online;
+  const pill = $("#mon-pill");
+  if (pill) {
+    pill.className = "badge " + (online ? "b-green" : "b-gray");
+    pill.textContent = online ? "Online" : "Offline";
+  }
+  const notice = $("#mon-notice");
+  if (notice) {
+    if (!online && data.error) {
+      notice.hidden = false;
+      notice.className = "notice warn";
+      notice.innerHTML = icon("alert") + "<div><b>ps5-exporter is not answering.</b><span>" + esc(data.error) + "</span></div>";
+    } else {
+      notice.hidden = true;
+    }
+  }
+  const tiles = $("#mon-tiles");
+  if (tiles) {
+    if (!online) {
+      tiles.innerHTML = '<div class="empty-state">' + icon("pulse") + "<b>No live data yet</b><span>" +
+        (data.error ? esc(data.error) : "Press Refresh with the PS5 on.") + "</span></div>";
+    } else {
+      const cards = [];
+      const temps = data.temps || [];
+      cards.push(monCard("Temperatures", temps.length ? temps.map((t) => t.sensor + " " + t.celsius + " \u00b0C").join(" / ") : "No sensor data", data.hottest ? "Hottest " + data.hottest.sensor + " " + data.hottest.celsius + " \u00b0C" : "", "tint-cyan", "pulse"));
+      if (data.fanPercent != null) cards.push(monCard("Fan", data.fanPercent + " %", "Fan duty from the exporter", "tint-violet", "cpu"));
+      if (data.cpuAvgPercent != null) cards.push(monCard("CPU load", data.cpuAvgPercent + " %", data.cpuGHz != null ? data.cpuGHz + " GHz" : "", "tint-blue", "cpu"));
+      if (data.powerWatts != null) cards.push(monCard("Power", data.powerWatts + " W", "Console power draw", "tint-amber", "bolt"));
+      if (data.fps != null) cards.push(monCard("FPS", data.fps + " fps", data.gameRunning ? "Game " + (data.gameTitleId || "running") : "Game frame rate", "tint-green", "play"));
+      if (data.uptimeSeconds != null) cards.push(monCard("Uptime", fmtUptime(data.uptimeSeconds), data.gameRunning ? "Game: " + (data.gameTitleId || "running") : "No game reported", "tint-blue", "clock"));
+      const mem = data.memory || {};
+      if (mem.swapTotal) {
+        cards.push(monCard("Swap", fmtBytes(mem.swapTotal - (mem.swapFree || 0)) + " used", fmtBytes(mem.swapTotal) + " total" + (mem.directTotal ? " / direct " + fmtBytes(mem.directFree || 0) + " free" : ""), "tint-cyan", "server"));
+      }
+      const info = data.info || {};
+      if (info.model || info.systemVersion || info.firmware) {
+        cards.push(monCard("Console", [info.model, info.systemVersion].filter(Boolean).join(" - ") || "PS5", info.firmware ? "Firmware " + info.firmware : "", "tint-violet", "console"));
+      }
+      tiles.innerHTML = cards.join("");
+    }
+  }
+  const fsBox = $("#mon-filesystems");
+  if (fsBox) {
+    const fs = (online && data.filesystems) || [];
+    fsBox.innerHTML = fs.length ? fs.map((f) => {
+      const pct = f.size > 0 ? Math.max(0, Math.min(100, f.used / f.size * 100)) : 0;
+      return `<div class="mon-fs-row"><div class="mon-fs-head"><b>${esc(f.mount)}</b><span class="muted small">${esc(f.fstype || "")}${f.fstype ? " " : ""}${fmtBytes(f.free)} free of ${fmtBytes(f.size)}</span></div><div class="bar"><div class="bar-fill" style="width:${pct.toFixed(1)}%"></div></div></div>`;
+    }).join("") : "";
+  }
+  const upd = $("#mon-updated");
+  if (upd) upd.textContent = m.time ? "Updated " + new Date(m.time).toLocaleTimeString() : "";
+  renderFan();
+}
+
+async function loadMonitor() {
+  const m = state.monitor;
+  if (m.busy) return;
+  m.busy = true;
+  try {
+    const data = await api("/api/monitor");
+    m.data = data.monitor || {};
+    m.fan = data.fan || {};
+    m.time = Date.now();
+  } catch (e) {
+    m.data = { online: false, error: e.message };
+  }
+  m.busy = false;
+  if (state.page === "monitor") renderMonitor();
+}
+
+function startMonitorPolling() {
+  stopMonitorPolling();
+  state.monitor.timer = setInterval(() => {
+    if (state.page === "monitor" && !document.hidden) loadMonitor();
+  }, 4000);
+}
+
+function stopMonitorPolling() {
+  if (state.monitor.timer) {
+    clearInterval(state.monitor.timer);
+    state.monitor.timer = null;
+  }
+}
+
+async function saveFan(body, btn) {
+  const old = btn ? btn.innerHTML : "";
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span><span>Saving...</span>';
+  }
+  try {
+    const res = await postJSON("/api/monitor/fan", body);
+    state.monitor.fan = Object.assign({}, res, { exists: true });
+    toast(res.message, "ok");
+    renderFan();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
+}
+
+/* ---------- saves ---------- */
+
+function renderSavesJob() {
+  const box = $("#saves-job");
+  if (!box) return;
+  const job = state.saves.job || (state.saves.data && state.saves.data.job) || {};
+  const show = job.active || job.state === "done" || job.state === "error" || job.state === "cancelled";
+  if (!show) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  const total = Number(job.totalFiles || 0), done = Number(job.filesDone || 0);
+  const running = !!job.active;
+  const label = running
+    ? (job.action === "restore" ? "Restoring" : "Backing up")
+    : (job.state === "done" ? "Done" : job.state === "error" ? "Failed" : "Cancelled");
+  const cls = job.state === "done" ? "b-green" : job.state === "error" ? "b-red" : job.state === "cancelled" ? "b-amber" : "b-cyan";
+  const pct = total > 0 ? Math.min(100, done / total * 100) : 0;
+  box.hidden = false;
+  box.innerHTML = `<div class="saves-job-row">
+      <div class="qi-title"><b>${esc(job.titleId || "")} <span class="badge ${cls}">${label}</span></b>
+        <span>${esc(job.message || "")}${total ? " - " + done + " / " + total + " files - " + fmtBytes(job.bytesDone || 0) + " / " + fmtBytes(job.totalBytes || 0) : ""}</span></div>
+      ${running ? '<button class="btn btn-soft btn-sm danger" type="button" id="saves-job-cancel">' + icon("stop") + "<span>Stop</span></button>" : ""}
+    </div>
+    ${running ? '<div class="bar"><div class="bar-fill' + (total > 0 ? "" : " indeterminate") + '" style="width:' + (total > 0 ? pct.toFixed(1) : 35) + '%"></div></div>' : ""}`;
+}
+
+function renderSaves() {
+  const s = state.saves;
+  const data = s.data || {};
+  const notice = $("#saves-notice");
+  if (notice) {
+    if (s.error) {
+      notice.hidden = false;
+      notice.className = "notice warn";
+      notice.innerHTML = icon("alert") + "<div><b>Cannot read saves from the PS5.</b><span>" + esc(s.error) + "</span></div>";
+    } else {
+      notice.hidden = true;
+    }
+  }
+  const garlic = $("#saves-garlic-link");
+  if (garlic) {
+    if (data.garlicUrl) {
+      garlic.href = data.garlicUrl;
+      garlic.hidden = false;
+    } else {
+      garlic.hidden = true;
+    }
+  }
+  const dir = $("#saves-dir");
+  if (dir && data.dir) dir.textContent = data.dir;
+  renderSavesJob();
+  const job = s.job || data.job || {};
+  const list = $("#saves-list");
+  const saves = data.saves || [];
+  if (list) {
+    if (!s.loaded) {
+      list.innerHTML = '<div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div>';
+    } else if (s.error) {
+      list.innerHTML = "";
+    } else if (!saves.length) {
+      list.innerHTML = '<div class="empty-state">' + icon("archive") + "<b>No save folders found</b><span>Turn the PS5 on and check the FTP connection. Saves are read from /user/home.</span></div>";
+    } else {
+      list.innerHTML = saves.map((row) => {
+        const key = [row.user, row.platform, row.titleId].join("|");
+        return `
+        <div class="games-row">
+          <div class="games-row-text">
+            <div class="games-row-title"><b>${esc(row.titleId)}</b><span class="badge ${row.platform === "ps5" ? "b-blue" : "b-gray"}">${row.platform === "ps5" ? "PS5" : "PS4"}</span>${row.hasBackup ? '<span class="badge b-green" title="A backup of this save is on this PC.">Backed up</span>' : ""}</div>
+            <div class="games-row-sub muted small">User ${esc(row.user)} &middot; ${row.files} files &middot; ${fmtBytes(row.size)}${row.modified ? " &middot; " + esc(row.modified) : ""}</div>
+          </div>
+          <div class="games-row-side">
+            <button class="btn btn-primary btn-sm" type="button" data-save-backup="${esc(key)}"${job.active ? " disabled" : ""}>${icon("download")}<span>${row.hasBackup ? "Back up again" : "Back up to PC"}</span></button>
+            ${row.hasBackup ? `<button class="btn btn-soft btn-sm" type="button" data-save-restore="${esc(key)}"${job.active ? " disabled" : ""}>${icon("upload")}<span>Restore</span></button>` : ""}
+          </div>
+        </div>`;
+      }).join("");
+    }
+  }
+  const pcList = $("#saves-pc-list");
+  const backups = data.backups || [];
+  const pcCount = $("#saves-pc-count");
+  if (pcCount) pcCount.textContent = String(backups.length);
+  if (pcList) {
+    pcList.innerHTML = backups.length ? backups.map((b) => {
+      const key = [b.user, b.platform, b.titleId].join("|");
+      return `
+      <div class="games-row">
+        <div class="games-row-text">
+          <div class="games-row-title"><b>${esc(b.titleId)}</b><span class="badge ${b.platform === "ps5" ? "b-blue" : "b-gray"}">${b.platform === "ps5" ? "PS5" : "PS4"}</span></div>
+          <div class="games-row-sub muted small">User ${esc(b.user)} &middot; ${b.files} files &middot; ${fmtBytes(b.size)}${b.backedUp ? " &middot; saved " + esc(b.backedUp) : ""}</div>
+        </div>
+        <div class="games-row-side">
+          <button class="btn btn-soft btn-sm" type="button" data-save-files="${esc(key)}">${icon("eye")}<span>Files</span></button>
+          <button class="btn btn-soft btn-sm danger" type="button" data-save-del="${esc(key)}">${icon("trash")}<span>Delete</span></button>
+        </div>
+      </div>`;
+    }).join("") : '<div class="empty-state">' + icon("archive") + "<b>No save backups on this PC</b><span>Pick a save above and press Back up to PC.</span></div>";
+  }
+}
+
+async function loadSaves(quiet) {
+  const s = state.saves;
+  if (s.busy) return;
+  s.busy = "load";
+  if (!quiet) {
+    s.loaded = false;
+    renderSaves();
+  }
+  try {
+    const data = await api("/api/saves");
+    s.data = data;
+    if (data.job) s.job = data.job;
+    s.error = "";
+  } catch (e) {
+    s.error = e.message;
+  }
+  s.loaded = true;
+  s.busy = "";
+  renderSaves();
+  if (state.page === "media") startSavesPolling();
+}
+
+async function pollSaveJob() {
+  if (state.page !== "media") return;
+  let job;
+  try {
+    job = (await api("/api/saves/job")).job || {};
+  } catch (e) {
+    return;
+  }
+  state.saves.job = job;
+  renderSavesJob();
+  if (!job.active && job.state !== "idle" && job.finished && job.finished !== state.saves.notified) {
+    state.saves.notified = job.finished;
+    if (job.state === "done") {
+      toast(job.message || "Save job done.", "ok");
+      await loadSaves(true);
+    } else if (job.state === "error") {
+      toast(job.message || "Save job failed.", "err");
+      renderSaves();
+    } else {
+      toast(job.message || "Save job stopped.", "ok");
+      renderSaves();
+    }
+  }
+}
+
+function startSavesPolling() {
+  stopSavesPolling();
+  state.saves.timer = setInterval(pollSaveJob, 900);
+}
+
+function stopSavesPolling() {
+  if (state.saves.timer) {
+    clearInterval(state.saves.timer);
+    state.saves.timer = null;
+  }
+}
+
+async function saveAction(action, key, btn) {
+  const parts = String(key || "").split("|");
+  if (parts.length !== 3) return;
+  const [user, platform, titleId] = parts;
+  if (action === "restore") {
+    if (!confirm("Restore the " + titleId + " backup to the PS5? This writes the backup files over the " + platform.toUpperCase() + " save data for that title. Close the game first.")) return;
+  }
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+  }
+  try {
+    const res = await postJSON("/api/saves/" + action, { user, platform, titleId });
+    state.saves.job = res.job || state.saves.job;
+    toast(res.message || "Started.", "ok");
+    renderSavesJob();
+    startSavesPolling();
+  } catch (e) {
+    toast(e.message, "err");
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function deleteSaveBackup(key, btn) {
+  const parts = String(key || "").split("|");
+  if (parts.length !== 3) return;
+  const [user, platform, titleId] = parts;
+  if (!confirm("Delete the " + titleId + " (" + platform.toUpperCase() + ") backup from this PC? The save on the PS5 is not touched.")) return;
+  if (btn) btn.disabled = true;
+  try {
+    const res = await postJSON("/api/saves/delete", { user, platform, titleId });
+    if (state.saves.data) state.saves.data.backups = res.backups || [];
+    const row = ((state.saves.data || {}).saves || []).find((r) => r.user === user && r.platform === platform && r.titleId === titleId);
+    if (row) { row.hasBackup = false; row.backup = null; }
+    toast(res.message, "ok");
+    renderSaves();
+  } catch (e) {
+    toast(e.message, "err");
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function showSaveFiles(key) {
+  const parts = String(key || "").split("|");
+  if (parts.length !== 3) return;
+  const [user, platform, titleId] = parts;
+  const modal = $("#preview-modal");
+  const title = $("#preview-title");
+  const body = $("#preview-body");
+  if (!modal || !title || !body) return;
+  title.textContent = titleId + " backup files";
+  body.innerHTML = '<div class="empty-state"><span class="spinner"></span><b>Loading files...</b></div>';
+  modal.hidden = false;
+  try {
+    const data = await api("/api/saves/files?user=" + encodeURIComponent(user) + "&platform=" + encodeURIComponent(platform) + "&titleId=" + encodeURIComponent(titleId));
+    const files = data.files || [];
+    body.innerHTML = files.length
+      ? '<div class="table-wrap"><table class="table"><thead><tr><th>File</th><th>Size</th><th>Modified</th></tr></thead><tbody>' +
+        files.map((f) => `<tr><td><span class="fname">${icon("file")}<span class="fname-text">${esc(f.name)}</span></span></td><td class="muted">${fmtBytes(f.size)}</td><td class="muted">${esc(f.modified || "")}</td></tr>`).join("") +
+        "</tbody></table></div>"
+      : '<div class="empty-state">' + icon("archive") + "<b>No files in this backup</b><span>The backup folder is empty.</span></div>";
+  } catch (e) {
+    body.innerHTML = '<div class="notice err" style="margin:0">' + icon("alert") + "<div><b>Cannot read the backup.</b><span>" + esc(e.message) + "</span></div></div>";
+  }
+}
+
+/* ---------- screenshots and clips ---------- */
+
+function renderMedia() {
+  const m = state.media;
+  const notice = $("#media-notice");
+  if (notice) {
+    if (m.error) {
+      notice.hidden = false;
+      notice.className = "notice warn";
+      notice.innerHTML = icon("alert") + "<div><b>Cannot read captures from the PS5.</b><span>" + esc(m.error) + "</span></div>";
+    } else {
+      notice.hidden = true;
+    }
+  }
+  const count = $("#media-count");
+  if (count) count.textContent = m.loaded ? String(m.total || 0) : "";
+  const list = $("#media-list");
+  if (!list) return;
+  if (m.loading && !m.loaded) {
+    list.innerHTML = '<div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div>';
+    return;
+  }
+  if (m.error) { list.innerHTML = ""; return; }
+  const items = m.items || [];
+  if (!items.length) {
+    list.innerHTML = '<div class="empty-state">' + icon("eye") + "<b>No captures found</b><span>Take a screenshot or clip on the PS5, then press Refresh.</span></div>";
+    return;
+  }
+  const shown = items.slice(0, 120);
+  list.innerHTML = shown.map((it) => `
+    <div class="games-row media-row">
+      <div class="media-thumb">${it.previewable ? '<img loading="lazy" alt="" src="/api/files/preview?raw=1&path=' + encodeURIComponent(it.path) + '">' : icon(it.kind === "video" ? "play" : "eye")}</div>
+      <div class="games-row-text">
+        <div class="games-row-title"><b>${esc(it.name)}</b><span class="badge ${it.kind === "photo" ? "b-blue" : "b-violet"}">${it.kind === "photo" ? "Screenshot" : "Video"}</span></div>
+        <div class="games-row-sub muted small">${esc(it.titleId || it.folder || "PS5")} &middot; ${fmtBytes(it.size)}${it.modified ? " &middot; " + esc(it.modified) : ""}${it.ext === ".jxr" ? " &middot; JXR does not show in the browser" : ""}</div>
+      </div>
+      <div class="games-row-side">
+        <a class="btn btn-ghost btn-icon btn-sm" href="/api/files/download?path=${encodeURIComponent(it.path)}" title="Download to this PC">${icon("download")}</a>
+        <button class="btn btn-ghost btn-icon btn-sm danger" type="button" data-media-del="${esc(it.path)}" data-media-name="${esc(it.name)}" title="Delete on the PS5">${icon("trash")}</button>
+      </div>
+    </div>`).join("") + ((m.truncated || items.length > shown.length) ? '<div class="muted small">Showing ' + shown.length + " of " + (m.total || items.length) + " captures. Use the filter above to narrow the list.</div>" : "");
+}
+
+async function loadMedia() {
+  const m = state.media;
+  if (m.loading) return;
+  m.loading = true;
+  m.error = "";
+  renderMedia();
+  try {
+    const kindSel = $("#media-kind");
+    const kind = kindSel ? kindSel.value : "all";
+    const data = await api("/api/media?kind=" + encodeURIComponent(kind));
+    m.items = data.items || [];
+    m.total = data.total || 0;
+    m.counts = data.counts || {};
+    m.truncated = !!data.truncated;
+    m.loaded = true;
+  } catch (e) {
+    m.error = e.message;
+    m.loaded = true;
+  }
+  m.loading = false;
+  renderMedia();
+}
+
+async function deleteMedia(path, name, btn) {
+  if (!confirm("Delete " + name + " on the PS5? This cannot be undone.")) return;
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+  }
+  try {
+    const res = await postJSON("/api/media/delete", { path });
+    toast(res.message, "ok");
+    state.media.items = (state.media.items || []).filter((x) => x.path !== path);
+    state.media.total = Math.max(0, (state.media.total || 1) - 1);
+    renderMedia();
+  } catch (e) {
+    toast(e.message, "err");
+    if (btn) btn.disabled = false;
+  }
+}
+
+/* ---------- dump health check and DLC dump ---------- */
+
+function renderDumpCheck() {
+  const box = $("#dumpcheck-result");
+  if (!box) return;
+  const c = state.dumpcheck || {};
+  const btn = $("#dumpcheck-run");
+  const running = !!c.active || c.state === "running" || c.state === "starting";
+  if (btn && !running) {
+    btn.disabled = false;
+    btn.innerHTML = icon("shield") + "<span>Check dumps</span>";
+  }
+  if (running) {
+    const total = Number(c.total || 0), done = Number(c.done || 0);
+    const pct = total > 0 ? Math.round(done / total * 100) : 35;
+    box.innerHTML = '<div class="muted small">' + esc(c.message || "Checking dumps...") + '</div><div class="bar" style="margin-top:8px"><div class="bar-fill' + (total > 0 ? "" : " indeterminate") + '" style="width:' + pct + '%"></div></div>';
+    return;
+  }
+  if (!c.result && c.state !== "error" && c.state !== "cancelled") {
+    box.innerHTML = '<span class="muted small">No check run yet. Press Check dumps to look at the dumps saved on this PC.</span>';
+    return;
+  }
+  if (c.state === "cancelled") {
+    box.innerHTML = '<span class="muted small">' + esc(c.message || "Health check cancelled.") + "</span>";
+    return;
+  }
+  if (c.state === "error") {
+    box.innerHTML = '<div class="notice err" style="margin:0">' + icon("alert") + "<div><b>Health check failed.</b><span>" + esc(c.error || c.message || "") + "</span></div></div>";
+    return;
+  }
+  const r = c.result || {};
+  const folders = r.folders || [];
+  const dups = r.duplicates || [];
+  const rows = folders.map((f) => {
+    const kind = f.kind === "dlc" ? ' <span class="badge b-pink">DLC</span>' : (f.kind === "game" ? ' <span class="badge b-blue">Game</span>' : "");
+    const issues = (f.issues || []).length ? f.issues.map(esc).join("; ") : "no problems found";
+    return `<div class="dc-row"><div class="qi-title"><b>${esc(f.folder)}${kind}</b><span>${f.files} files &middot; ${fmtBytes(f.bytes)} &middot; ${issues}</span></div></div>`;
+  }).join("");
+  const dupRows = dups.map((g) => {
+    const first = (g.files || [])[0] || {};
+    return `<div class="dc-row"><div class="qi-title"><b>${esc(first.file || "file")} <span class="badge b-amber">${g.count} copies &middot; ${fmtBytes(g.wasted || 0)} wasted</span></b><span>${(g.files || []).slice(0, 4).map((x) => esc(x.folder)).join(", ")}${g.count > 4 ? " ..." : ""}</span></div></div>`;
+  }).join("");
+  box.innerHTML = '<div class="dc-summary"><b>' + esc(r.message || "") + "</b></div>" + rows +
+    (dupRows ? '<div class="dc-head">Duplicate files across dumps (you can remove the extra copies in the PC dumps list)</div>' + dupRows : "");
+}
+
+async function refreshDumpCheck() {
+  let c;
+  try {
+    c = await api("/api/games/check");
+  } catch (e) {
+    return;
+  }
+  state.dumpcheck = Object.assign({}, state.dumpcheck, c);
+  renderDumpCheck();
+  if (c.active || c.state === "running") startDumpCheckPolling();
+  else stopDumpCheckPolling();
+}
+
+function startDumpCheckPolling() {
+  if (state.dumpcheck.timer) return;
+  state.dumpcheck.timer = setInterval(async () => {
+    if (state.page !== "games") {
+      stopDumpCheckPolling();
+      return;
+    }
+    let c;
+    try {
+      c = await api("/api/games/check");
+    } catch (e) {
+      return;
+    }
+    state.dumpcheck = Object.assign({}, state.dumpcheck, c);
+    renderDumpCheck();
+    if (!c.active && c.state !== "running") stopDumpCheckPolling();
+  }, 900);
+}
+
+function stopDumpCheckPolling() {
+  if (state.dumpcheck && state.dumpcheck.timer) {
+    clearInterval(state.dumpcheck.timer);
+    state.dumpcheck.timer = null;
+  }
+}
+
+async function startDumpCheck(btn) {
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span><span>Checking...</span>';
+  }
+  try {
+    const res = await postJSON("/api/games/check", {});
+    state.dumpcheck = Object.assign({}, state.dumpcheck, res);
+    renderDumpCheck();
+    startDumpCheckPolling();
+  } catch (e) {
+    toast(e.message, "err");
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = icon("shield") + "<span>Check dumps</span>";
+    }
+  }
+}
+
+async function startDlcDump(titleId, btn) {
+  const g = state.games;
+  const d = g.data || {};
+  const t = (d.titles || []).find((x) => x.titleId === titleId);
+  if (!t) return;
+  const list = (t.addcontList || []).map((x) => x.label + (x.bytes ? " (" + fmtBytes(x.bytes) + ")" : "")).join(", ");
+  if (!confirm("Dump only the DLC of " + t.title + " to the destination on the PS5? DLC folders: " + list)) return;
+  const send = (overwrite) => postJSON("/api/games/dump-dlc", { titleId, target: g.target, overwrite });
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+  }
+  try {
+    let res;
+    try {
+      res = await send(!!g.replace);
+    } catch (e) {
+      if (e.data && e.data.exists) {
+        if (!confirm("A DLC dump of this title is already on the PS5. Replace it?")) return;
+        res = await send(true);
+      } else {
+        throw e;
+      }
+    }
+    toast(res.message, "ok");
+    await loadGames();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn && document.body.contains(btn)) btn.disabled = false;
+}
+
 /* ---------- routing and events ---------- */
 
 function showPage(name) {
@@ -3586,6 +5083,10 @@ function showPage(name) {
   else stopJailPolling();
   if (name === "games") startGamesPolling();
   else stopGamesPolling();
+  if (name === "monitor") startMonitorPolling();
+  else stopMonitorPolling();
+  if (name === "media") startSavesPolling();
+  else stopSavesPolling();
   loadPage(name);
 }
 
@@ -3594,13 +5095,15 @@ async function loadPage(name) {
     if (name === "dashboard") await loadDashboard();
     else if (name === "jailbreak") await loadJailbreak();
     else if (name === "store") await loadStore();
-    else if (name === "games") await loadGames();
+    else if (name === "games") { await loadGames(); refreshDumpCheck(); }
     else if (name === "installer") { await refreshPkgStatus(); await loadHistory(); }
-    else if (name === "payloads") await loadPayloads();
-    else if (name === "processes") await loadProcesses();
+    else if (name === "payloads") { await loadPayloads(); loadRepos(); }
+    else if (name === "processes") { await loadProcesses(); loadLaunch(); }
     else if (name === "hen") await loadHen();
     else if (name === "logs") { renderLogsStatus(); await refreshLogs(); }
     else if (name === "files") await loadFiles(state.files.path || "/");
+    else if (name === "monitor") await loadMonitor();
+    else if (name === "media") { await loadSaves(); await loadMedia(); }
     else if (name === "guides") await loadGuides();
     else if (name === "settings") await loadSettings();
   } catch (e) {
@@ -3652,6 +5155,12 @@ document.addEventListener("click", async (ev) => {
   const delCustom = ev.target.closest("[data-delete-custom]");
   if (delCustom) {
     deleteCustomItem(delCustom.dataset.deleteCustom);
+    return;
+  }
+
+  const delBackup = ev.target.closest("[data-delete-backup]");
+  if (delBackup) {
+    deleteBackup(delBackup.dataset.deleteBackup, false);
     return;
   }
 
@@ -3898,6 +5407,78 @@ document.addEventListener("click", async (ev) => {
     return;
   }
 
+  if (ev.target.closest("#updates-check")) { checkUpdates(ev.target.closest("#updates-check"), false); return; }
+  if (ev.target.closest("#updates-all")) { applyUpdates(null); return; }
+  const updKey = ev.target.closest("[data-update-key]");
+  if (updKey) { applyUpdates([updKey.dataset.updateKey]); return; }
+
+  const launchBtn = ev.target.closest("[data-launch]");
+  if (launchBtn) { launchTitle(launchBtn); return; }
+
+  const repoOpen = ev.target.closest("[data-repo-open]");
+  if (repoOpen) { toggleRepo(repoOpen.dataset.repoOpen); return; }
+  const repoDel = ev.target.closest("[data-repo-del]");
+  if (repoDel) { deleteRepo(repoDel.dataset.repoDel, repoDel); return; }
+  const repoGet = ev.target.closest("[data-repo-get]");
+  if (repoGet) { installRepoAsset(repoGet); return; }
+
+  if (ev.target.closest("#pkg-net-go")) { pkgNetwork(ev.target.closest("#pkg-net-go")); return; }
+  if (ev.target.closest("#store-net-go")) { storeNetwork(ev.target.closest("#store-net-go")); return; }
+
+  const dlcBtn = ev.target.closest("[data-game-dlc]");
+  if (dlcBtn) { startDlcDump(dlcBtn.dataset.gameDlc, dlcBtn); return; }
+  const dcBtn = ev.target.closest("#dumpcheck-run");
+  if (dcBtn) { startDumpCheck(dcBtn); return; }
+
+  const fanPreset = ev.target.closest("[data-fan-preset]");
+  if (fanPreset) { saveFan({ preset: fanPreset.dataset.fanPreset }, null); return; }
+  if (ev.target.closest("#fan-save")) { saveFan({ temperature: Number($("#fan-temp").value), enable: true }, $("#fan-save")); return; }
+  if (ev.target.closest("#fan-off")) {
+    if (confirm("Turn fan control off? The PS5 returns to its own fan target.")) saveFan({ enable: false }, $("#fan-off"));
+    return;
+  }
+  if (ev.target.closest("#fan-start")) { installAndSend("ps5-fan-control", $("#fan-start")).then(() => setTimeout(loadMonitor, 4000)); return; }
+  if (ev.target.closest("#mon-start")) { installAndSend("ps5-exporter", $("#mon-start")).then(() => setTimeout(loadMonitor, 5000)); return; }
+  if (ev.target.closest("#mon-refresh")) { loadMonitor(); return; }
+
+  if (ev.target.closest("#saves-refresh")) { loadSaves(); return; }
+  if (ev.target.closest("#saves-garlic-start")) { installAndSend("garlic-savemgr", $("#saves-garlic-start")); return; }
+  if (ev.target.closest("#saves-job-cancel")) {
+    postJSON("/api/saves/cancel", {}).then((res) => toast(res.message, "ok")).catch((e) => toast(e.message, "err"));
+    return;
+  }
+  const saveBackupBtn = ev.target.closest("[data-save-backup]");
+  if (saveBackupBtn) { saveAction("backup", saveBackupBtn.dataset.saveBackup, saveBackupBtn); return; }
+  const saveRestoreBtn = ev.target.closest("[data-save-restore]");
+  if (saveRestoreBtn) { saveAction("restore", saveRestoreBtn.dataset.saveRestore, saveRestoreBtn); return; }
+  const saveFilesBtn = ev.target.closest("[data-save-files]");
+  if (saveFilesBtn) { showSaveFiles(saveFilesBtn.dataset.saveFiles); return; }
+  const saveDelBtn = ev.target.closest("[data-save-del]");
+  if (saveDelBtn) { deleteSaveBackup(saveDelBtn.dataset.saveDel, saveDelBtn); return; }
+  if (ev.target.closest("#media-refresh")) { loadMedia(); return; }
+  const mediaDel = ev.target.closest("[data-media-del]");
+  if (mediaDel) { deleteMedia(mediaDel.dataset.mediaDel, mediaDel.dataset.mediaName || "this capture", mediaDel); return; }
+
+  if (ev.target.closest("#log-debug")) { toggleLogDebug(); return; }
+  if (ev.target.closest("#log-snapshot")) { snapshotLogs(ev.target.closest("#log-snapshot")); return; }
+
+  const folderSizeBtn = ev.target.closest("[data-folder-size]");
+  if (folderSizeBtn) { folderSizeAction(folderSizeBtn.dataset.folderSize, folderSizeBtn); return; }
+  const extractBtn = ev.target.closest("[data-extract]");
+  if (extractBtn) { extractFile(extractBtn.dataset.extract, extractBtn); return; }
+  if (ev.target.closest("#filesel-delete")) { fileBulk("delete"); return; }
+  if (ev.target.closest("#filesel-copy")) { fileBulk("copy"); return; }
+  if (ev.target.closest("#filesel-move")) { fileBulk("move"); return; }
+  if (ev.target.closest("#filesel-clear")) { state.files.selected.clear(); renderFiles(); return; }
+  const ejectBtn = ev.target.closest("#file-eject");
+  if (ejectBtn) { ejectDrive(ejectBtn); return; }
+  const upRetry = ev.target.closest("[data-up-retry]");
+  if (upRetry) { retryUpload(upRetry.dataset.upRetry); return; }
+  const upCancel = ev.target.closest("[data-up-cancel]");
+  if (upCancel) { cancelUpload(upCancel.dataset.upCancel); return; }
+  const upDismiss = ev.target.closest("[data-up-dismiss]");
+  if (upDismiss) { dismissUpload(upDismiss.dataset.upDismiss); return; }
+
   const quick = ev.target.closest("[data-quick]");
   if (quick) {
     loadFiles(quick.dataset.quick);
@@ -3984,7 +5565,7 @@ document.addEventListener("click", async (ev) => {
   }
 
   const row = ev.target.closest("tr[data-dir]");
-  if (row && !ev.target.closest("button, a")) {
+  if (row && !ev.target.closest("button, a, input, label")) {
     loadFiles(row.dataset.dir);
   }
 });
@@ -4015,6 +5596,21 @@ document.addEventListener("keydown", (ev) => {
 });
 
 document.addEventListener("change", (ev) => {
+  if (ev.target.id === "media-kind") { loadMedia(); return; }
+  if (ev.target.id === "file-select-all") {
+    const on = ev.target.checked;
+    state.files.selected.clear();
+    if (on) state.files.entries.forEach((e) => state.files.selected.add(e.path));
+    renderFiles();
+    return;
+  }
+  const fPick = ev.target.closest("[data-file-pick]");
+  if (fPick) {
+    if (fPick.checked) state.files.selected.add(fPick.dataset.filePick);
+    else state.files.selected.delete(fPick.dataset.filePick);
+    updateFileSelection();
+    return;
+  }
   const gPick = ev.target.closest("[data-game-pick]");
   if (gPick) {
     if (gPick.checked) state.games.selected.add(gPick.dataset.gamePick);
@@ -4133,7 +5729,11 @@ function bindInputs() {
   $("#hen-save-payloads").addEventListener("click", saveHenPayloads);
   $("#log-pause").addEventListener("click", toggleLogPause);
   $("#log-clear").addEventListener("click", clearLogs);
-  $("#log-save").addEventListener("click", saveLogs);
+  $("#log-save").addEventListener("click", () => saveLogs($("#log-save")));
+  $("#launch-refresh").addEventListener("click", loadLaunch);
+  $("#launch-search").addEventListener("input", () => { if (state.launch.loaded) renderLaunch(); });
+  $("#repo-add").addEventListener("click", () => addRepo($("#repo-add")));
+  $("#repo-input").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); addRepo($("#repo-add")); } });
   $("#log-filter").addEventListener("input", () => { if (state.logs.loaded) renderLogs(); });
   bindDropzone($("#pkg-drop"), (files) => handlePkgFiles(files));
 
@@ -4158,6 +5758,8 @@ function bindInputs() {
   $("#preview-close").addEventListener("click", closePreview);
   $("#settings-form").addEventListener("submit", saveSettings);
   $("#reset-settings").addEventListener("click", resetSettings);
+  $("#backups-refresh").addEventListener("click", loadBackups);
+  $("#backups-delete-all").addEventListener("click", () => deleteBackup("", true));
   $("#selftest-run").addEventListener("click", runSelfTest);
   $("#selftest-copy").addEventListener("click", copySelfTest);
   $("#jail-install").addEventListener("click", () => jailInstall("install"));
@@ -4193,6 +5795,8 @@ async function init() {
   } catch (e) {
     state.config = { host: "" };
   }
+  const foot = $("#side-foot");
+  if (foot) foot.innerHTML = "v" + esc((state.config && state.config.version) || "9") + " &middot; PS5 only";
   renderSideConsole();
   await refreshStatus();
   showPage("dashboard");

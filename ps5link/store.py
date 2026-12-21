@@ -17,6 +17,8 @@ from . import __version__, settings
 CATALOG_PATH = os.path.join(settings.ROOT, "catalog.json")
 RESOURCES_PATH = os.path.join(settings.ROOT, "resources.json")
 CUSTOM_CATALOG_PATH = os.path.join(settings.DATA_DIR, "custom_catalog.json")
+PAYLOAD_REPOS_PATH = os.path.join(settings.ROOT, "payload_repos.json")
+CUSTOM_REPOS_PATH = os.path.join(settings.DATA_DIR, "payload_repos.json")
 CATEGORIES = ("Store", "Jailbreak", "HEN", "Manager", "Server", "Tool")
 ITEM_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,48}$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -29,19 +31,80 @@ CACHE_MAX_AGE = 30 * 60
 _cache_lock = threading.RLock()
 _key_locks = {}
 _key_locks_guard = threading.Lock()
+_repo_lock = threading.Lock()
+_repo_cache = {}
 
 
 class StoreError(Exception):
     pass
 
 
-MAX_APP_FILES = 6000
+MAX_APP_FILES = 20000
 MAX_APP_BYTES = 2 * 1024 * 1024 * 1024  # 2 GB unpacked
 
 
 def is_app(item):
     """True for native PS5 app ZIPs (kind: 'app'); False for ELF payloads and installers."""
     return str(item.get("kind") or "").lower() == "app"
+
+
+def parse_version(text):
+    """Turn 'v1.72' or '01.072.000' into (1, 72) or (1, 72, 0). Empty tuple when not a version."""
+    raw = str(text or "").strip()
+    if raw[:1] in ("v", "V"):
+        raw = raw[1:]
+    if not re.match(r"^\d+(\.\d+)*$", raw):
+        return ()
+    return tuple(int(part) for part in raw.split("."))
+
+
+def compare_versions(a, b):
+    """Return -1, 0 or 1. Missing parts count as 0, so 1.60 equals 1.60.0."""
+    pa, pb = parse_version(a), parse_version(b)
+    if not pa or not pb:
+        return 0
+    size = max(len(pa), len(pb))
+    pa = pa + (0,) * (size - len(pa))
+    pb = pb + (0,) * (size - len(pb))
+    return (pa > pb) - (pa < pb)
+
+
+def version_label(text):
+    """Short label for a version: '01.060.000' and 'v1.60' both become 'v1.60'."""
+    parts = list(parse_version(text))
+    if not parts:
+        return str(text or "").strip()
+    while len(parts) > 2 and parts[-1] == 0:
+        parts.pop()
+    return "v" + ".".join(str(part) for part in parts)
+
+
+def tag_content_version(tag):
+    """Padrino Store's build stamps contentVersion 01.<run:03d>.000 for release tag v1.<run>."""
+    parts = parse_version(tag)
+    if len(parts) != 2 or parts[0] != 1 or parts[1] > 999:
+        return ""
+    return "01.%03d.000" % parts[1]
+
+
+def read_param_version(text):
+    """Return (contentVersion, titleName) from a PS5 sce_sys/param.json text."""
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        return "", ""
+    if not isinstance(data, dict):
+        return "", ""
+    version = str(data.get("contentVersion") or "").strip()
+    name = ""
+    localized = data.get("localizedParameters")
+    if isinstance(localized, dict):
+        entry = localized.get("en-US")
+        if not isinstance(entry, dict):
+            entry = localized.get(str(localized.get("defaultLanguage") or ""))
+        if isinstance(entry, dict):
+            name = str(entry.get("titleName") or "")
+    return version, name
 
 
 def extract_zip(zip_path, dest_dir, max_files=MAX_APP_FILES, max_bytes=MAX_APP_BYTES):
@@ -535,3 +598,191 @@ def download_asset(release, dest_path):
             "The downloaded file does not match the SHA-256 that GitHub lists for this release. "
             "The file was removed. Try again later or get the file from the GitHub page."
         )
+
+
+# -- payload repositories ----------------------------------------------------
+
+def _read_builtin_repos():
+    try:
+        with open(PAYLOAD_REPOS_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as exc:
+        raise StoreError("Cannot read payload_repos.json. [%s]" % exc) from exc
+    items = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        return []
+    return [
+        item for item in items
+        if isinstance(item, dict) and item.get("id") and item.get("repo")
+    ]
+
+
+def _read_custom_repos_raw(strict=False):
+    try:
+        with open(CUSTOM_REPOS_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as exc:
+        if strict:
+            raise StoreError("data/payload_repos.json cannot be read. Fix or remove the file. [%s]" % exc) from exc
+        return []
+    items = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        if strict:
+            raise StoreError("data/payload_repos.json has no items list. Fix or remove the file.")
+        return []
+    out = []
+    for item in items:
+        if not isinstance(item, dict) or not item.get("repo"):
+            continue
+        clean = {key: value for key, value in item.items() if key != "custom"}
+        out.append(clean)
+    return out
+
+
+def _write_custom_repos(items):
+    settings.ensure_dirs()
+    fd, tmp = tempfile.mkstemp(dir=settings.DATA_DIR, suffix=".json")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"version": 1, "items": items}, f, indent=2)
+        os.replace(tmp, CUSTOM_REPOS_PATH)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def load_payload_repos():
+    """Built-in payload repositories plus the custom ones saved on this PC."""
+    builtin = []
+    seen = set()
+    for item in _read_builtin_repos():
+        try:
+            repo = normalize_repo(item.get("repo"))
+        except StoreError:
+            continue
+        if repo.lower() in seen:
+            continue
+        seen.add(repo.lower())
+        builtin.append({
+            "id": str(item.get("id") or _slug(repo)),
+            "name": str(item.get("name") or repo),
+            "repo": repo,
+            "description": str(item.get("description") or ""),
+            "custom": False,
+        })
+    custom = []
+    for item in _read_custom_repos_raw():
+        try:
+            repo = normalize_repo(item.get("repo"))
+        except StoreError:
+            continue
+        if repo.lower() in seen:
+            continue
+        seen.add(repo.lower())
+        custom.append({
+            "id": str(item.get("id") or ("custom-" + _slug(repo))),
+            "name": str(item.get("name") or repo),
+            "repo": repo,
+            "description": str(item.get("description") or ""),
+            "custom": True,
+        })
+    return builtin + custom
+
+
+def save_custom_repo(raw):
+    if not isinstance(raw, dict):
+        raise StoreError("The repository data is not valid.")
+    repo = normalize_repo(raw.get("repo"))
+    if any(item["repo"].lower() == repo.lower() for item in load_payload_repos()):
+        raise StoreError("That repository is already in the payload repository list.")
+    name = str(raw.get("name") or "").strip()[:80] or repo.split("/", 1)[1]
+    description = str(raw.get("description") or "").strip()[:300]
+    custom = _read_custom_repos_raw(strict=True)
+    used = {item.get("id") for item in load_payload_repos()}
+    base = "custom-" + _slug(repo)
+    item_id = base
+    bump = 1
+    while item_id in used:
+        bump += 1
+        item_id = "%s-%d" % (base, bump)
+    item = {"id": item_id, "name": name, "repo": repo, "description": description}
+    custom.append(item)
+    _write_custom_repos(custom)
+    return dict(item, custom=True)
+
+
+def delete_custom_repo(repo):
+    wanted = normalize_repo(repo).lower()
+    custom = _read_custom_repos_raw(strict=True)
+    kept = [item for item in custom if str(item.get("repo") or "").lower() != wanted]
+    if len(kept) == len(custom):
+        raise StoreError("That repository is not a custom repository.")
+    _write_custom_repos(kept)
+    return {"ok": True, "repo": wanted}
+
+
+def _copy_releases(releases):
+    return [dict(rel, assets=[dict(asset) for asset in rel.get("assets") or []]) for rel in releases]
+
+
+def repo_releases(repo, refresh=False):
+    """Every GitHub release of a repository with its files (name, size, url, sha256)."""
+    repo = normalize_repo(repo)
+    with _repo_lock:
+        cached = _repo_cache.get(repo)
+    if not refresh and cached is not None and time.time() - cached["time"] < 600:
+        return _copy_releases(cached["releases"])
+    data = _get_json(RELEASES_URL.format(repo=repo))
+    if not isinstance(data, list):
+        raise StoreError("GitHub sent an unexpected answer.")
+    releases = []
+    for raw in data[:20]:
+        if not isinstance(raw, dict) or raw.get("draft"):
+            continue
+        assets = []
+        for asset in raw.get("assets") or []:
+            if not isinstance(asset, dict):
+                continue
+            name = str(asset.get("name") or "")
+            url = str(asset.get("browser_download_url") or "")
+            if not name or not url:
+                continue
+            digest = str(asset.get("digest") or "")
+            assets.append({
+                "name": name,
+                "size": int(asset.get("size") or 0),
+                "url": url,
+                "sha256": digest[7:].strip().lower() if digest.lower().startswith("sha256:") else "",
+            })
+        if not assets:
+            continue
+        releases.append({
+            "tag": str(raw.get("tag_name") or ""),
+            "name": str(raw.get("name") or raw.get("tag_name") or ""),
+            "prerelease": bool(raw.get("prerelease")),
+            "published": str(raw.get("published_at") or ""),
+            "assets": assets,
+        })
+    with _repo_lock:
+        _repo_cache[repo] = {"time": time.time(), "releases": releases}
+    return _copy_releases(releases)
+
+
+def find_repo_asset(repo, tag, asset_name):
+    """Return one file of one release of a repository."""
+    wanted_tag = str(tag or "").strip()
+    wanted_name = str(asset_name or "").strip()
+    if not wanted_name:
+        raise StoreError("Pick a release file first.")
+    releases = repo_releases(repo, refresh=True)
+    release = next((rel for rel in releases if rel["tag"] == wanted_tag), None)
+    if release is None:
+        raise StoreError("That release is not on GitHub now.")
+    asset = next((item for item in release["assets"] if item["name"] == wanted_name), None)
+    if asset is None:
+        raise StoreError("That release file is not on GitHub now.")
+    return dict(asset, tag=release["tag"], prerelease=release["prerelease"], published=release["published"])

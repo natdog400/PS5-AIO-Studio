@@ -34,6 +34,7 @@ Thank you to all the developers and communities listed below.
 | JB Store | Yahballon | Store | https://github.com/Yahballon/JB_STORE |
 | Omega | TheCriicom | Store | https://github.com/TheCriicom/omega-dashboard |
 | Orbit Store | saawant12 | Store | https://github.com/saawant12/orbit-store-ps5 |
+| Padrino Store | B4ckd0orl | Store | https://github.com/B4ckd0orl/Padrino-Store |
 | ProsperoStore | darkxex | Store | https://github.com/darkxex/ProsperoStore |
 | ProsperoStore (homebrew.page) | blackbearreloaded | Store | https://github.com/blackbearreloaded/ProsperoStore |
 | RecompStore | elripalda | Store | https://github.com/elripalda/RecompStore |

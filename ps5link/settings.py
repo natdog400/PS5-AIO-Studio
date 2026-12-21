@@ -14,6 +14,8 @@ BACKUP_DIR = os.path.join(DATA_DIR, "backups")
 AUTOLOADER_DIR = os.path.join(DATA_DIR, "autoloader")
 APPS_DIR = os.path.join(DATA_DIR, "apps")
 DUMPS_DIR = os.path.join(DATA_DIR, "dumps")
+LOGS_DIR = os.path.join(DATA_DIR, "logs")
+SAVES_DIR = os.path.join(DATA_DIR, "saves")
 
 DEFAULTS = {
     "host": "",
@@ -24,7 +26,12 @@ DEFAULTS = {
     "klog_port": 3232,
     "ftp_user": "anonymous",
     "ftp_pass": "anonymous",
+    "keep_app_backup": True,
+    "auto_update_apps": False,
+    "check_updates_startup": True,
 }
+
+BOOL_KEYS = ("keep_app_backup", "auto_update_apps", "check_updates_startup")
 
 PORT_KEYS = (
     ("ftp_port", "FTP port"),
@@ -35,8 +42,21 @@ PORT_KEYS = (
 )
 
 
+def _as_bool(value, default):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    text = str(value).strip().lower()
+    if text in ("1", "true", "on", "yes"):
+        return True
+    if text in ("0", "false", "off", "no", ""):
+        return False
+    return default
+
+
 def ensure_dirs():
-    for path in (DATA_DIR, LIB_DIR, TMP_DIR, CACHE_DIR, BACKUP_DIR, AUTOLOADER_DIR, APPS_DIR, DUMPS_DIR):
+    for path in (DATA_DIR, LIB_DIR, TMP_DIR, CACHE_DIR, BACKUP_DIR, AUTOLOADER_DIR, APPS_DIR, DUMPS_DIR, LOGS_DIR, SAVES_DIR):
         os.makedirs(path, exist_ok=True)
 
 
@@ -60,6 +80,8 @@ def load():
             cfg[key] = DEFAULTS[key]
     cfg["ftp_user"] = str(cfg["ftp_user"])
     cfg["ftp_pass"] = str(cfg["ftp_pass"])
+    for key in BOOL_KEYS:
+        cfg[key] = _as_bool(cfg.get(key), DEFAULTS[key])
     return cfg
 
 
@@ -83,6 +105,9 @@ def save(raw):
     user = str(raw.get("ftp_user", cfg["ftp_user"])).strip()[:64]
     cfg["ftp_user"] = user or "anonymous"
     cfg["ftp_pass"] = str(raw.get("ftp_pass", cfg["ftp_pass"]))[:128]
+    for key in BOOL_KEYS:
+        if key in raw:
+            cfg[key] = _as_bool(raw[key], cfg[key])
     ensure_dirs()
     fd, tmp = tempfile.mkstemp(dir=DATA_DIR, suffix=".json")
     try:

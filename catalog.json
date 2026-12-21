@@ -412,6 +412,40 @@
       "repo": "seregonwar/zftpd",
       "asset": "^zftpd-ps5-v.*\\.elf$",
       "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "padrino-store",
+      "name": "Padrino Store",
+      "author": "B4ckd0orl",
+      "category": "Store",
+      "kind": "app",
+      "app_id": "PPSA99059",
+      "description": "Game store app for the PS5 with a large game catalog and downloads straight to the console. Folder install. Prospero Studio reads the installed version from param.json, tells you when a newer release is out, and updates it with a backup.",
+      "repo": "B4ckd0orl/Padrino-Store",
+      "asset": "^update-app\\.zip$",
+      "install_dir": "/data/homebrew",
+      "param_version": true,
+      "image_pattern": "^PadrinoStore(?:-PPSA99059)?.*\\.exfat$"
+    },
+    {
+      "id": "ps5-exporter",
+      "name": "PS5 Exporter",
+      "author": "Marice",
+      "category": "Tool",
+      "description": "Live console monitor payload. Serves read-only CPU and SoC temperatures, fan speed, CPU load, power, memory and storage on port 9100 (Prometheus metrics).",
+      "repo": "Marice/ps5-exporter",
+      "asset": "^ps5-exporter\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-fan-control",
+      "name": "PS5 Fan Control",
+      "author": "owendswang",
+      "category": "Tool",
+      "description": "Keeps a custom fan temperature target from /data/fan_control.ini (30 to 90 C). The Monitor page writes that file. Also built into ShadowMountPlus.",
+      "repo": "owendswang/ps5-fan-control",
+      "asset": "^ps5-fan-control.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
     }
   ]
 }

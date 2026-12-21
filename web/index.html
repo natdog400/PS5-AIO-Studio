@@ -72,9 +72,11 @@
       <button class="nav-item" data-page="installer"><svg class="icon"><use href="#i-pkg"/></svg><span>PKG Installer</span><span id="nav-installer-badge" class="nav-badge" hidden></span></button>
       <button class="nav-item" data-page="payloads"><svg class="icon"><use href="#i-bolt"/></svg><span>Payloads</span></button>
       <button class="nav-item" data-page="processes"><svg class="icon"><use href="#i-cpu"/></svg><span>Processes</span></button>
+      <button class="nav-item" data-page="monitor"><svg class="icon"><use href="#i-pulse"/></svg><span>Monitor</span></button>
       <button class="nav-item" data-page="hen"><svg class="icon"><use href="#i-shield"/></svg><span>HEN</span></button>
       <button class="nav-item" data-page="logs"><svg class="icon"><use href="#i-pulse"/></svg><span>Logs</span></button>
       <button class="nav-item" data-page="files"><svg class="icon"><use href="#i-folder"/></svg><span>Files</span></button>
+      <button class="nav-item" data-page="media"><svg class="icon"><use href="#i-archive"/></svg><span>Saves &amp; Media</span></button>
       <button class="nav-item" data-page="guides"><svg class="icon"><use href="#i-book"/></svg><span>Guides</span></button>
       <button class="nav-item" data-page="settings"><svg class="icon"><use href="#i-settings"/></svg><span>Settings</span></button>
     </nav>
@@ -86,7 +88,7 @@
       <div id="side-host" class="side-host">Not set</div>
       <div id="side-dots" class="side-dots"></div>
     </div>
-    <div class="side-foot">v0.4 &middot; PS5 only</div>
+    <div class="side-foot" id="side-foot">v0.8 &middot; PS5 only</div>
   </aside>
 
   <main class="main">
@@ -159,6 +161,21 @@
         <div id="selftest-list" class="selftest-list"></div>
       </div>
 
+      <div class="card pop" style="--d:265ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-refresh"/></svg></div>
+          <div class="head-text">
+            <h2>Updates for apps, payloads and HEN</h2>
+            <p class="muted small">Checks GitHub for newer releases of installed PS5 apps, payloads on the PS5 (nexHEN, services, tools) and payloads in your library on this PC. Nothing installs until you press Update.</p>
+          </div>
+          <div class="queue-head-actions">
+            <button id="updates-all" class="btn btn-primary btn-sm" type="button" hidden><svg class="icon"><use href="#i-download"/></svg><span>Update all</span></button>
+            <button id="updates-check" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Check for updates</span></button>
+          </div>
+        </div>
+        <div id="updates-list" class="updates-list muted small">Open this page with the PS5 on to check installed items.</div>
+      </div>
+
       <div class="card pop" style="--d:280ms">
         <div class="card-head">
           <div class="head-icon"><svg class="icon"><use href="#i-sparkles"/></svg></div>
@@ -168,6 +185,16 @@
           </div>
         </div>
         <div class="action-grid">
+          <button class="action-tile" data-goto="monitor">
+            <span class="action-icon tint-cyan"><svg class="icon"><use href="#i-pulse"/></svg></span>
+            <span class="action-text"><b>Live console monitor</b><small>Temperatures, fan, CPU, memory and storage</small></span>
+            <svg class="icon action-arrow"><use href="#i-arrow"/></svg>
+          </button>
+          <button class="action-tile" data-goto="media">
+            <span class="action-icon tint-green"><svg class="icon"><use href="#i-archive"/></svg></span>
+            <span class="action-text"><b>Saves and captures</b><small>Back up saves, browse screenshots and clips</small></span>
+            <svg class="icon action-arrow"><use href="#i-arrow"/></svg>
+          </button>
           <button class="action-tile" data-goto="store">
             <span class="action-icon tint-violet"><svg class="icon"><use href="#i-store"/></svg></span>
             <span class="action-text"><b>Browse the store</b><small>Install PS5 homebrew in one click</small></span>
@@ -245,11 +272,50 @@
       </div>
       <p class="store-note muted small">Each card shows the newest release on GitHub. Press <b>Versions</b> on a card to install an older release, for example when a newer one does not work on your PS5. Press <b>Add item</b> to add any GitHub project to the Store on this PC.</p>
       <div id="store-grid" class="store-grid"></div>
+      <div class="card pop" style="--d:40ms">
+        <div class="card-head">
+          <div class="head-icon tint-green"><svg class="icon"><use href="#i-link"/></svg></div>
+          <div class="head-text">
+            <h2>Install an app ZIP from a link or network share</h2>
+            <p class="muted small">Downloads a PS5 app <code>.zip</code> from an <code>http(s)</code> link or a Windows/network path (for example <code>\\server\share\app.zip</code>) and installs it to <code>/data/homebrew/&lt;title ID&gt;</code> with the same checks and safe update as the Store. The PC must be able to open the link or share.</p>
+          </div>
+        </div>
+        <div class="alt-row">
+          <input id="store-net-source" class="input" type="text" placeholder="https://example.com/app.zip or \\server\share\app.zip" spellcheck="false" autocomplete="off">
+          <button id="store-net-go" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-download"/></svg><span>Install app ZIP</span></button>
+        </div>
+      </div>
     </section>
 
     <!-- Game Dump -->
     <section id="page-games" class="page">
       <div class="card pop" style="--d:0ms">
+        <div class="card-head">
+          <div class="head-icon tint-amber"><svg class="icon"><use href="#i-disc"/></svg></div>
+          <div class="head-text">
+            <h2>Back up a game disc</h2>
+            <p class="muted small">A disc game is dumped from its installed copy on the PS5, not straight from the disc. You do not need the internet for this if the console has already read a disc before. Here is the full path from disc to PC.</p>
+          </div>
+        </div>
+        <ol class="disc-steps">
+          <li><b>Insert the disc.</b><span>The PS5 copies the game to its storage. Wait until the install is complete. A PS5 game can be 50 to 100 GB.</span></li>
+          <li><b>Start the game once from the home screen.</b><span>For a disc game the App Dumper needs the disc in the drive and the game running. Keep the disc in until the dump finishes.</span></li>
+          <li><b>Start the App Dumper and press Dump on the title.</b><span>Use the titles with the <b>Disc</b> badge below. A title that shows <b>Disc out</b> waits for its disc. The queue asks you to swap the disc between games.</span></li>
+          <li><b>Save to PC.</b><span>Dumps go first to a USB drive or console storage. Use <b>Save to PC</b> in "Dumps on the PS5" below to copy them to <code>data/dumps</code>, then run <b>Check dumps</b>.</span></li>
+        </ol>
+        <div class="disc-drive-box">
+          <b>Does the disc drive need the internet?</b>
+          <ul>
+            <li><b>Original PS5 Disc Edition (CFI-1xxx):</b> the drive is built in and paired at the factory. It reads discs offline.</li>
+            <li><b>PS5 Slim or PS5 Pro with a disc drive:</b> the drive pairs one time with your console during setup, and that step needs the internet and the newest firmware. After pairing it reads discs offline. A drive that is not paired shows an error and spins no disc.</li>
+            <li><b>No offline pairing tool exists today.</b> Do not factory reset or reinstall firmware on a Slim or Pro with a paired drive: that can remove the pairing, and a jailbroken console on old firmware cannot pair it again without losing the jailbreak.</li>
+            <li><b>Movie Blu-ray discs:</b> offline movie playback can need a Blu-ray license. In etaHEN Toolbox, <b>Blu-Ray (license) Activation</b> turns the movie license on. It does not pair the drive and is not needed for game discs.</li>
+          </ul>
+        </div>
+        <div id="disc-guide-live" class="disc-guide-live muted small"></div>
+      </div>
+
+      <div class="card pop" style="--d:20ms">
         <div class="card-head">
           <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-disc"/></svg></div>
           <div class="head-text">
@@ -313,6 +379,21 @@
         <div id="games-pc-dumps" class="games-list"></div>
         <p class="games-legal muted small">Dump only games you own, for your own backup. Do not share or sell dumps. A dump can run from a folder with ShadowMountPlus; keep it for personal use.</p>
       </div>
+
+      <div class="card pop" style="--d:200ms">
+        <div class="card-head">
+          <div class="head-icon tint-blue"><svg class="icon"><use href="#i-shield"/></svg></div>
+          <div class="head-text">
+            <h2>Dump health check</h2>
+            <p class="muted small">Checks every dump in <code>data/dumps</code>: file count and size, zero-byte files, <code>eboot.bin</code>, <code>sce_sys/param.json</code>, dump-info data, and duplicate files across dumps and the space they waste. PS5 Dump Forge (in the Store) handles exFAT/FFPKG conversion.</p>
+          </div>
+          <div class="queue-head-actions">
+            <button class="btn btn-soft btn-sm" type="button" data-goto-store="ps5-dump-forge"><svg class="icon"><use href="#i-store"/></svg><span>Open Dump Forge</span></button>
+            <button id="dumpcheck-run" class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-shield"/></svg><span>Check dumps</span></button>
+          </div>
+        </div>
+        <div id="dumpcheck-result" class="dumpcheck-result muted small">No check run yet. Press Check dumps to look at the dumps saved on this PC.</div>
+      </div>
     </section>
 
     <!-- PKG Installer -->
@@ -365,6 +446,20 @@
             <span class="muted small">Runs <code>df</code> in shsrv. It needs the shell server on.</span>
           </div>
           <pre id="pkg-space-out" class="term" hidden></pre>
+        </div>
+      </div>
+
+      <div class="card pop" style="--d:40ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-link"/></svg></div>
+          <div class="head-text">
+            <h2>Install from a link or network share</h2>
+            <p class="muted small">Streams a <code>.pkg</code> from an <code>http(s)</code> link or a Windows/network path (for example <code>\\server\share\game.pkg</code>) through this PC to nexHEN's package installer. The PC must be able to open the link or share.</p>
+          </div>
+        </div>
+        <div class="alt-row">
+          <input id="pkg-net-source" class="input" type="text" placeholder="https://example.com/game.pkg or \\server\share\game.pkg" spellcheck="false" autocomplete="off">
+          <button id="pkg-net-go" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-upload"/></svg><span>Send to PS5</span></button>
         </div>
       </div>
 
@@ -424,6 +519,21 @@
           </table>
         </div>
       </div>
+      <div class="card pop" style="--d:80ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-server"/></svg></div>
+          <div class="head-text">
+            <h2>Payload repositories</h2>
+            <p class="muted small">Browse GitHub payload repositories, check their releases and download an <code>.elf</code> or <code>.bin</code> straight to your library on this PC. Downloads are checked against the GitHub SHA-256 and the old file is kept in <code>data/backups</code>.</p>
+          </div>
+        </div>
+        <div class="alt-row">
+          <input id="repo-input" class="input" type="text" placeholder="owner/repository or GitHub link" spellcheck="false" autocomplete="off">
+          <input id="repo-name" class="input repo-name" type="text" placeholder="Name (optional)" autocomplete="off">
+          <button id="repo-add" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-plus"/></svg><span>Add repository</span></button>
+        </div>
+        <div id="repo-list" class="repo-list"></div>
+      </div>
     </section>
 
     <!-- Processes -->
@@ -471,6 +581,24 @@
         </form>
         <pre id="shell-out" class="term" hidden></pre>
       </div>
+      <div class="card pop" style="--d:160ms">
+        <div class="card-head">
+          <div class="head-icon tint-green"><svg class="icon"><use href="#i-play"/></svg></div>
+          <div class="head-text">
+            <h2>Launch a game or app</h2>
+            <p class="muted small">Lists installed titles from the PS5 app metadata over FTP and starts one with the shell server command <code>launch &lt;title ID&gt;</code>. Starting a title closes the game that runs now.</p>
+          </div>
+          <button id="launch-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div class="toolbar">
+          <div class="search-box">
+            <svg class="icon"><use href="#i-search"/></svg>
+            <input id="launch-search" class="input input-search" type="search" placeholder="Search installed games and apps...">
+          </div>
+          <span id="launch-count" class="muted small"></span>
+        </div>
+        <div id="launch-list" class="games-list"></div>
+      </div>
     </section>
 
     <!-- HEN -->
@@ -514,8 +642,10 @@
             <p class="muted small"><span id="log-live" class="live-dot"></span><span id="log-live-text">Not connected.</span></p>
           </div>
           <div class="queue-head-actions">
+            <button id="log-debug" class="btn btn-soft btn-sm" type="button" title="Show only trap, panic, fault, exception and debug lines"><svg class="icon"><use href="#i-cpu"/></svg><span>Debug view</span></button>
+            <button id="log-snapshot" class="btn btn-soft btn-sm" type="button" title="Save the kernel log, process list and storage info to data/logs"><svg class="icon"><use href="#i-shield"/></svg><span>Debug snapshot</span></button>
             <button id="log-pause" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-pause"/></svg><span>Pause</span></button>
-            <button id="log-save" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-download"/></svg><span>Save</span></button>
+            <button id="log-save" class="btn btn-soft btn-sm" type="button" title="Save a timestamped copy to data/logs and download it"><svg class="icon"><use href="#i-download"/></svg><span>Save</span></button>
             <button id="log-clear" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-trash"/></svg><span>Clear</span></button>
           </div>
         </div>
@@ -545,17 +675,117 @@
         <div id="file-bookmarks" class="chips" hidden></div>
         <div class="file-toolbar">
           <label class="btn btn-primary btn-sm"><svg class="icon"><use href="#i-upload"/></svg><span>Upload file</span><input id="file-upload" type="file" multiple hidden></label>
+          <label class="check file-unpack-check" title="Unpack .zip (and .7z or .rar with 7-Zip on this PC) on the PS5 instead of uploading the archive"><input id="file-unpack" type="checkbox"><span>Unpack archive on the PS5</span></label>
           <button id="file-newfolder" class="btn btn-soft btn-sm"><svg class="icon"><use href="#i-plus"/></svg><span>New folder</span></button>
           <button id="file-bookmark" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-plus"/></svg><span>Bookmark folder</span></button>
           <button id="file-zip" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-archive"/></svg><span>Download .zip</span></button>
+          <select id="file-eject-mount" class="input input-inline" title="Drive to unmount">
+            <option value="/mnt/usb0">usb0</option><option value="/mnt/usb1">usb1</option><option value="/mnt/usb2">usb2</option><option value="/mnt/usb3">usb3</option>
+            <option value="/mnt/usb4">usb4</option><option value="/mnt/usb5">usb5</option><option value="/mnt/usb6">usb6</option><option value="/mnt/usb7">usb7</option>
+          </select>
+          <button id="file-eject" class="btn btn-soft btn-sm" type="button" title="Sync and unmount a USB or extended storage drive through shsrv"><svg class="icon"><use href="#i-stop"/></svg><span>Eject drive</span></button>
           <span id="file-count" class="muted small"></span>
         </div>
+        <div id="filesel-bar" class="filesel-bar" hidden>
+          <span id="filesel-count" class="muted small"></span>
+          <button id="filesel-delete" class="btn btn-soft btn-sm danger" type="button"><svg class="icon"><use href="#i-trash"/></svg><span>Delete selected</span></button>
+          <button id="filesel-copy" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-file"/></svg><span>Copy to...</span></button>
+          <button id="filesel-move" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-arrow"/></svg><span>Move to...</span></button>
+          <button id="filesel-clear" class="btn btn-ghost btn-sm" type="button">Clear selection</button>
+        </div>
+        <div id="file-uploads" class="uploads" hidden></div>
         <div class="table-wrap">
           <table class="table">
-            <thead><tr><th>Name</th><th>Size</th><th>Modified</th><th></th></tr></thead>
+            <thead><tr><th class="th-check"><input id="file-select-all" type="checkbox" title="Select all"></th><th>Name</th><th>Size</th><th>Modified</th><th></th></tr></thead>
             <tbody id="file-list"></tbody>
           </table>
         </div>
+      </div>
+    </section>
+
+    <!-- Monitor -->
+    <section id="page-monitor" class="page">
+      <div class="card pop" style="--d:0ms">
+        <div class="card-head">
+          <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-pulse"/></svg></div>
+          <div class="head-text">
+            <h2>Live console monitor</h2>
+            <p class="muted small">Reads <b>ps5-exporter</b> on port <span id="mon-port">9100</span> (read-only): CPU and SoC temperatures, fan speed, CPU load, power, memory and storage. Nothing here changes the console.</p>
+          </div>
+          <span id="mon-pill" class="badge b-gray">Offline</span>
+        </div>
+        <div id="mon-notice" class="notice" hidden></div>
+        <div id="mon-tiles" class="stat-grid mon-grid"></div>
+        <div id="mon-filesystems" class="mon-fs"></div>
+        <div class="card-foot">
+          <button id="mon-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+          <button id="mon-start" class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Start ps5-exporter on PS5</span></button>
+          <span id="mon-updated" class="muted small"></span>
+        </div>
+      </div>
+      <div class="card pop" style="--d:80ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-cpu"/></svg></div>
+          <div class="head-text">
+            <h2>Fan control preset</h2>
+            <p class="muted small">Writes the fan temperature target to <code>/data/fan_control.ini</code> on the PS5. It needs the PS5 Fan Control payload (or the fan control inside ShadowMountPlus) on the console. The PS5 fan driver still sets the fan speed; this only changes its temperature target.</p>
+          </div>
+          <span id="fan-pill" class="pill">-</span>
+        </div>
+        <div id="fan-presets" class="fan-presets"></div>
+        <div class="fan-row">
+          <label class="field fan-custom"><span>Custom target temperature (&deg;C, 30 to 90)</span><input id="fan-temp" class="input" type="number" min="30" max="90" step="1" value="70"></label>
+          <button id="fan-save" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-check"/></svg><span>Save target</span></button>
+          <button id="fan-off" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-stop"/></svg><span>Turn fan control off</span></button>
+          <button id="fan-start" class="btn btn-soft" type="button" title="Install and send the PS5 Fan Control payload"><svg class="icon"><use href="#i-bolt"/></svg><span>Send fan payload</span></button>
+        </div>
+        <div id="fan-info" class="muted small"></div>
+      </div>
+    </section>
+
+    <!-- Saves and media -->
+    <section id="page-media" class="page">
+      <div class="card pop" style="--d:0ms">
+        <div class="card-head">
+          <div class="head-icon tint-green"><svg class="icon"><use href="#i-archive"/></svg></div>
+          <div class="head-text">
+            <h2>Save data backup and restore</h2>
+            <p class="muted small">Copies save folders from <code>/user/home/&lt;user&gt;/savedata_prospero</code> (PS5) and <code>/user/home/&lt;user&gt;/savedata</code> (PS4) to this PC over FTP and puts them back. PS5 saves are encrypted; for decrypted export or import, start Garlic SaveMgr and open its page on port 8082.</p>
+          </div>
+          <div class="queue-head-actions">
+            <a id="saves-garlic-link" class="btn btn-soft btn-sm" href="#" target="_blank" rel="noopener" hidden><svg class="icon"><use href="#i-link"/></svg><span>Open Garlic SaveMgr page</span></a>
+            <button id="saves-garlic-start" class="btn btn-soft btn-sm" type="button" title="Install and send Garlic SaveMgr (port 8082)"><svg class="icon"><use href="#i-bolt"/></svg><span>Send Garlic SaveMgr</span></button>
+            <button id="saves-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+          </div>
+        </div>
+        <div id="saves-notice" class="notice soft" hidden></div>
+        <div id="saves-job" class="saves-job" hidden></div>
+        <div id="saves-list" class="games-list"></div>
+        <div class="saves-pc-head">
+          <div><b>Backups on this PC</b><span class="muted small">Saved in <code id="saves-dir">data/saves</code>.</span></div>
+          <span id="saves-pc-count" class="pill">0</span>
+        </div>
+        <div id="saves-pc-list" class="games-list"></div>
+      </div>
+      <div class="card pop" style="--d:80ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-eye"/></svg></div>
+          <div class="head-text">
+            <h2>Screenshots and video clips</h2>
+            <p class="muted small">Reads captures from <code>/user/av_contents/photo</code> and <code>/user/av_contents/video</code> over FTP. Preview images in the browser, download them to this PC, or delete them on the PS5.</p>
+          </div>
+          <div class="queue-head-actions">
+            <select id="media-kind" class="input input-inline">
+              <option value="all">All captures</option>
+              <option value="photo">Screenshots</option>
+              <option value="video">Video clips</option>
+            </select>
+            <span id="media-count" class="pill">0</span>
+            <button id="media-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+          </div>
+        </div>
+        <div id="media-notice" class="notice soft" hidden></div>
+        <div id="media-list" class="games-list"></div>
       </div>
     </section>
 
@@ -700,6 +930,14 @@
               <label class="field"><span>FTP user</span><input id="set-ftp-user" class="input" type="text" autocomplete="off" spellcheck="false"></label>
               <label class="field"><span>FTP password</span><input id="set-ftp-pass" class="input" type="password" autocomplete="off"></label>
             </div>
+            <div class="settings-switches">
+              <label class="check"><input id="set-keep-app-backup" type="checkbox"><span>Keep the old app folder on the PS5 after an update (rollback copy)</span></label>
+              <span class="muted small">Saved in <code>/data/prospero-studio-backup/&lt;title ID&gt;</code> on the PS5 internal drive. One copy per app; a new update replaces the old copy. Turn this off to remove the copy after each update.</span>
+              <label class="check"><input id="set-auto-update-apps" type="checkbox"><span>Auto-update installed apps when the Store opens</span></label>
+              <span class="muted small">Only for apps with a version check, like Padrino Store. Off by default, so apps that update themselves can do it. Automatic updates use the same safe update with staging and checks.</span>
+              <label class="check"><input id="set-check-updates" type="checkbox"><span>Check for app, payload and HEN updates when the app opens</span></label>
+              <span class="muted small">Checks GitHub for newer releases of installed PS5 apps, payloads on the PS5 and files in your payload library, and shows them on the Dashboard. Nothing installs until you press Update.</span>
+            </div>
             <div class="form-actions">
               <button id="save-settings" class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"/></svg><span>Save and test</span></button>
               <button id="reset-settings" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Reset to defaults</span></button>
@@ -723,6 +961,21 @@
             </div>
           </div>
           <div id="settings-status"></div>
+        </div>
+        <div class="card pop" style="--d:160ms">
+          <div class="card-head">
+            <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-archive"/></svg></div>
+            <div class="head-text">
+              <h2>App backups on the PS5</h2>
+              <p class="muted small">Old app folders kept for rollback in <code>/data/prospero-studio-backup</code> on the PS5 internal drive. One copy per app. Delete them to free space. You can still install an older version with <b>Versions</b> in the Store.</p>
+            </div>
+            <span id="backups-total" class="pill">-</span>
+          </div>
+          <div id="backups-list" class="backups-list"></div>
+          <div class="form-actions">
+            <button id="backups-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+            <button id="backups-delete-all" class="btn btn-ghost btn-sm" type="button"><svg class="icon"><use href="#i-trash"/></svg><span>Delete all backups</span></button>
+          </div>
         </div>
       </div>
     </section>

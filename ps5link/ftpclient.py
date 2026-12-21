@@ -31,19 +31,42 @@ def _wrap(exc):
     return FTPError("PS5 FTP error: %s" % text)
 
 
+def _disable_self_mode(ftp):
+    """Turn off ftpsrv's SELF transfer mode on this connection.
+
+    Newer ftpsrv servers can unpack fake-signed SELF files (4f 15 3d 1d) on the fly:
+    SIZE, LIST and RETR then show the ELF inside, not the file on the console. That
+    breaks upload checks and returns a different file on download. The SELF command
+    toggles the mode for this connection; older servers answer 500/502 and are fine.
+    """
+    for _ in range(2):
+        try:
+            reply = str(ftp.sendcmd("SELF"))
+        except (ftplib.error_perm, ftplib.error_reply):
+            return
+        except ftplib.all_errors:
+            return
+        low = reply.lower()
+        if "disabled" in low:
+            return
+        if "enabled" not in low:
+            return
+
+
 class PS5FTP:
-    def __init__(self, cfg):
+    def __init__(self, cfg, timeout=10):
         self.host = str(cfg.get("host") or "").strip()
         self.port = int(cfg.get("ftp_port") or 2121)
         self.user = cfg.get("ftp_user") or "anonymous"
         self.password = cfg.get("ftp_pass") or ""
+        self.timeout = timeout
         self.ftp = None
 
     def __enter__(self):
         if not self.host:
             raise FTPError("No PS5 address is set. Open Settings and enter the IP address of your PS5.")
         try:
-            ftp = ftplib.FTP(timeout=10)
+            ftp = ftplib.FTP(timeout=self.timeout)
             ftp.connect(self.host, self.port)
             ftp.login(self.user, self.password)
             ftp.set_pasv(True)
@@ -53,6 +76,7 @@ class PS5FTP:
                 "is on in nexHEN (port 2121). [%s]" % (self.host, self.port, exc)
             ) from exc
         self.ftp = ftp
+        _disable_self_mode(ftp)
         return self
 
     def __exit__(self, exc_type, exc, tb):
@@ -226,7 +250,44 @@ class PS5FTP:
         except ftplib.all_errors as exc:
             raise _wrap(exc) from exc
 
-    def upload_tree(self, local_dir, remote_dir, max_files=6000):
+    def remote_size(self, remote_path):
+        """Return the size of a remote file, or None when it is not there."""
+        target = norm(remote_path)
+        parent = posixpath.dirname(target) or "/"
+        name = posixpath.basename(target)
+        try:
+            entries = self.listdir(parent)
+        except FTPError:
+            return None
+        for entry in entries:
+            if not entry["dir"] and entry["name"] == name:
+                return int(entry.get("size") or 0)
+        return None
+
+    def upload_resume(self, local_path, remote_path, ensure_parent=False):
+        """Upload a file and skip the transfer when the same size is on the PS5.
+
+        Returns 'skipped' when the remote file already has the same size, or
+        'uploaded'. A smaller or larger remote file is replaced by a full STOR,
+        because appending could mix bytes from a different file. Resuming a
+        stopped upload is done on this PC: the browser sends the rest of the
+        saved .part file and this method sends the full file at the end.
+        """
+        target = norm(remote_path)
+        if ensure_parent:
+            self.makedirs(posixpath.dirname(target))
+        size = os.path.getsize(local_path)
+        remote = self.remote_size(target)
+        if remote is not None and size > 0 and remote == size:
+            return "skipped"
+        try:
+            with open(local_path, "rb") as local:
+                self.ftp.storbinary("STOR " + target, local, blocksize=64 * 1024)
+        except ftplib.all_errors as exc:
+            raise _wrap(exc) from exc
+        return "uploaded"
+
+    def upload_tree(self, local_dir, remote_dir, max_files=20000):
         """Copy a local folder (and its subfolders) to a remote folder. Returns the file count."""
         base = norm(remote_dir)
         self.makedirs(base)
@@ -265,5 +326,28 @@ class PS5FTP:
         buf = io.BytesIO(str(text).encode("utf-8"))
         try:
             self.ftp.storbinary("STOR " + target, buf, blocksize=64 * 1024)
+        except ftplib.all_errors as exc:
+            raise _wrap(exc) from exc
+
+    def write_bytes(self, remote_path, data, atomic=True):
+        """Write bytes to a remote file.
+
+        With atomic (the default), the data goes to a temp file in the same folder
+        and is renamed over the old file, so the old file stays intact on an error.
+        """
+        target = norm(remote_path)
+        temp = target + ".ps_refresh_tmp"
+        try:
+            self.ftp.storbinary("STOR " + (temp if atomic else target), io.BytesIO(data), blocksize=64 * 1024)
+            if not atomic:
+                return
+            try:
+                self.ftp.rename(temp, target)
+            except ftplib.all_errors:
+                try:
+                    self.ftp.delete(temp)
+                except ftplib.all_errors:
+                    pass
+                raise
         except ftplib.all_errors as exc:
             raise _wrap(exc) from exc
