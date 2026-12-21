@@ -2529,7 +2529,7 @@ function renderSelfTest() {
   if (res.failed) parts.push(res.failed + " failed");
   if (res.warned) parts.push(res.warned + " note" + (res.warned === 1 ? "" : "s"));
   if (res.skipped) parts.push(res.skipped + " skipped");
-  summary.textContent = "Test of " + (res.host || "the console") + " at " + res.time + ": " + parts.join(", ") + " (" + (res.duration_ms / 1000).toFixed(1) + " s).";
+  summary.textContent = (res.title || "Test") + " of " + (res.host || "the console") + " at " + res.time + ": " + parts.join(", ") + " (" + (res.duration_ms / 1000).toFixed(1) + " s).";
   summary.className = "selftest-summary small " + (res.failed ? "has-fail" : "all-pass");
   list.innerHTML = res.results.map((r, i) => `
     <div class="selftest-row st-${esc(r.status)} pop" style="--d:${Math.min(i, 16) * 25}ms">
@@ -2539,28 +2539,38 @@ function renderSelfTest() {
   copy.hidden = false;
 }
 
-async function runSelfTest() {
+async function runSelfTest(kind) {
   if (state.selftest.running) return;
+  const safe = kind === "safe";
   state.selftest.running = true;
-  const btn = $("#selftest-run");
+  const btn = $(safe ? "#selftest-safe" : "#selftest-run");
+  const other = $(safe ? "#selftest-run" : "#selftest-safe");
   const old = btn.innerHTML;
   btn.disabled = true;
+  if (other) other.disabled = true;
   btn.innerHTML = '<span class="spinner"></span><span>Testing...</span>';
   const summary = $("#selftest-summary");
-  summary.textContent = "Running the full test. This can take a few seconds...";
+  summary.textContent = safe
+    ? "Running the safe write test. It adds one small test file in /data and removes it again..."
+    : "Running the full test. This can take a few seconds...";
   summary.className = "selftest-summary muted small";
   $("#selftest-list").innerHTML = "";
   $("#selftest-copy").hidden = true;
   try {
-    state.selftest.result = await api("/api/selftest");
+    state.selftest.result = await api(safe ? "/api/selftest/write" : "/api/selftest");
     renderSelfTest();
     const res = state.selftest.result;
-    toast(
-      res.failed
-        ? "Full test finished with " + res.failed + " failed check" + (res.failed === 1 ? "" : "s") + "."
-        : "Full test finished. All checks passed.",
-      res.failed ? "err" : "ok"
-    );
+    let msg;
+    if (res.failed) {
+      msg = (safe ? "Safe write test" : "Full test") + " finished with " + res.failed + " failed check" + (res.failed === 1 ? "" : "s") + ".";
+    } else if (safe) {
+      msg = res.clean
+        ? "Safe write test finished. The test file is removed and /data is the same as before."
+        : "Safe write test finished. Check the rows below.";
+    } else {
+      msg = "Full test finished. All checks passed.";
+    }
+    toast(msg, res.failed || (safe && !res.clean) ? "err" : "ok");
   } catch (e) {
     state.selftest.result = null;
     summary.textContent = "The test could not run: " + e.message;
@@ -2569,13 +2579,14 @@ async function runSelfTest() {
   }
   btn.disabled = false;
   btn.innerHTML = old;
+  if (other) other.disabled = false;
   state.selftest.running = false;
 }
 
 function copySelfTest() {
   const res = state.selftest.result;
   if (!res) return;
-  const lines = ["Prospero Studio full PS5 test", "Console: " + (res.host || "not set"), "Time: " + res.time, ""];
+  const lines = ["Prospero Studio " + (res.title || "Full PS5 test"), "Console: " + (res.host || "not set"), "Time: " + res.time, ""];
   for (const r of res.results) {
     lines.push("[" + (SELFTEST_LABEL[r.status] || r.status).toUpperCase() + "] " + r.label + ": " + r.detail);
   }
@@ -5953,7 +5964,8 @@ function bindInputs() {
   $("#reset-settings").addEventListener("click", resetSettings);
   $("#backups-refresh").addEventListener("click", loadBackups);
   $("#backups-delete-all").addEventListener("click", () => deleteBackup("", true));
-  $("#selftest-run").addEventListener("click", runSelfTest);
+  $("#selftest-run").addEventListener("click", () => runSelfTest("full"));
+  $("#selftest-safe").addEventListener("click", () => runSelfTest("safe"));
   $("#selftest-copy").addEventListener("click", copySelfTest);
   $("#jail-install").addEventListener("click", () => jailInstall("install"));
   $("#jail-library").addEventListener("click", () => jailInstall("library"));

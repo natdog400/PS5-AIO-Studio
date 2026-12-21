@@ -32,7 +32,7 @@ from ps5link import (
     nexhen, payloads, pkg, saves, selftest, settings, shell, store,
 )
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = settings.ROOT
 WEB_DIR = os.path.join(ROOT, "web")
 TITLE_ID_RE = re.compile(r"^[A-Z]{4}\d{5}$")
 UPLOAD_ID_RE = re.compile(r"^[a-f0-9]{16,64}$")
@@ -134,7 +134,14 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "ProsperoStudio/" + __version__
 
     def log_message(self, fmt, *args):
-        sys.stderr.write("[%s] %s\n" % (time.strftime("%H:%M:%S"), fmt % args))
+        # A windowed .exe has no console, so sys.stderr is None there.
+        stream = sys.stderr
+        if stream is None:
+            return
+        try:
+            stream.write("[%s] %s\n" % (time.strftime("%H:%M:%S"), fmt % args))
+        except (OSError, ValueError):
+            pass
 
     # -- response helpers --------------------------------------------------
 
@@ -317,6 +324,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, autoloader.get_autoload(settings.load()))
             if route == "/api/selftest":
                 return self.send_json(200, selftest.run(settings.load()))
+            if route == "/api/selftest/write":
+                return self.send_json(200, selftest.run_safe_write(settings.load()))
             if route == "/api/history":
                 return self.send_json(200, {"ok": True, "items": history.list_items()})
             if route == "/api/pkg/pick":
@@ -1357,7 +1366,8 @@ class Handler(BaseHTTPRequestHandler):
                         )
                         if param_required:
                             detail += ", version %s of %s" % (staged_raw or "none", local_param or "none")
-                        sys.stderr.write("[store] app upload check failed: %s\n" % detail)
+                        if sys.stderr is not None:
+                            sys.stderr.write("[store] app upload check failed: %s\n" % detail)
                         self._ftp_remove_tree(client, stage_root)
                         raise ApiError(
                             502,

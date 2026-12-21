@@ -217,10 +217,10 @@ Everything a jailbroken PS5 user can do, and where the toolkit covers it today.
 
 - [x] **Reset settings to defaults** on the Settings page **(v0.4)**
 - [x] **Launcher window** (`launcher.cmd` / `launcher.py`, plus `launcher.sh`): start and stop the app, open it in the browser, start and stop the WebKit Autoloader host tool (downloads it first when needed), stop all related processes and close, with live PS5 status; also `--status`, `--start`, `--stop` and `--port` on the command line **(v0.5)**
-- [x] **Launcher window restyled** to match the Web UI: dark gradient background, rounded status cards with status pills, colored action buttons with hover effects, and status checks in a background thread so the window stays responsive **(v1.0)**
+- [x] **Launcher window restyled** to match the Web UI: dark gradient background, rounded status cards with status pills, colored action buttons with hover effects, and status checks in a background thread so the window stays responsive; the hover color stays on the button across the 2-second status refresh **(v1.0)**
 - [x] **Portable and open source**: all paths are relative to the project folder, `start.sh` / `launcher.sh` for macOS and Linux, MIT `LICENSE`, `CREDITS.md` for every Store project and Guide link, and `.gitignore` keeps `data/` and caches out of git **(v0.5)**
 - [ ] Carry old settings forward after an update
-- [ ] One-click Windows `.exe` (PyInstaller) with an app icon, so users do not need Python
+- [x] **One-click Windows `.exe`**: `studio_exe.py` and `build_windows.py` build `Prospero-Studio-v1.0.exe` with PyInstaller (one file, windowed, app icon `assets/prospero.ico`, web files and catalogs inside); launcher and server run from the same `.exe` (`--run-app`), data stays in `data` next to the `.exe`; first GitHub Release asset **(v1.0)**
 - [ ] Auto-open the browser and check for app updates
 - [ ] Help page inside the app and screenshots for the README
 
@@ -236,6 +236,7 @@ These items still need one run on the real console. With the PS5 on and the PC o
 network, the **Run full test** button on the Dashboard checks most of them in one press.
 
 - [ ] Dashboard: **Run full test** (address, 6 services, FTP files, nexHEN settings, PKG state, shell, kernel log, store updates)
+- [ ] Dashboard: **Safe write test** (adds one small test file in its own folder under `/data`, reads it back, renames it, deletes it, removes the folder, and `/data` has the same entries as before; tested against a fake FTP service only)
 - [ ] Settings: Find my PS5 and Save and test
 - [ ] Jailbreak: download the installer and host tool, start the host tool, set the PS5 DNS, open Settings > User's Guide, and check the console jailbreaks
 - [ ] Jailbreak: read and save `autoload.txt`, then reboot the PS5 and check the payloads start

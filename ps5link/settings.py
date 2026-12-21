@@ -2,10 +2,32 @@
 
 import json
 import os
+import sys
 import tempfile
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_DIR = os.environ.get("PROSPERO_STUDIO_DATA") or os.path.join(ROOT, "data")
+FROZEN = bool(getattr(sys, "frozen", False))
+# In the .exe, the bundled files (web/, catalog.json, ...) are in the PyInstaller folder.
+ROOT = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _default_data_dir():
+    """Project folder data/ when run from source; data/ next to the .exe when frozen."""
+    if not FROZEN:
+        return os.path.join(ROOT, "data")
+    folder = os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "data")
+    try:
+        os.makedirs(folder, exist_ok=True)
+        probe = os.path.join(folder, ".write-test")
+        with open(probe, "w", encoding="utf-8") as f:
+            f.write("")
+        os.remove(probe)
+        return folder
+    except OSError:
+        local = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        return os.path.join(local, "Prospero Studio", "data")
+
+
+DATA_DIR = os.environ.get("PROSPERO_STUDIO_DATA") or _default_data_dir()
 LIB_DIR = os.path.join(DATA_DIR, "payloads")
 TMP_DIR = os.path.join(DATA_DIR, "tmp")
 CACHE_DIR = os.path.join(DATA_DIR, "cache")

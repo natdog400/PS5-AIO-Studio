@@ -18,13 +18,32 @@ import urllib.error
 import urllib.request
 import webbrowser
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+try:
+    from ps5link import settings as _settings
+
+    ROOT = _settings.ROOT
+    DATA_DIR = _settings.DATA_DIR
+except Exception:  # pragma: no cover - only when ps5link is not next to launcher.py
+    ROOT = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
+    DATA_DIR = os.environ.get("PROSPERO_STUDIO_DATA") or os.path.join(ROOT, "data")
+FROZEN = bool(getattr(sys, "frozen", False))
+BASE_DIR = os.path.dirname(os.path.abspath(sys.executable)) if FROZEN else ROOT
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 PORT = int(os.environ.get("PROSPERO_STUDIO_PORT") or DEFAULT_PORT)
 BASE = "http://%s:%d" % (HOST, PORT)
-DATA_DIR = os.environ.get("PROSPERO_STUDIO_DATA") or os.path.join(ROOT, "data")
 LOG_PATH = os.path.join(DATA_DIR, "launcher.log")
+
+
+def _out(text, err=False):
+    """Print to the console when there is one (a windowed .exe has no console)."""
+    stream = sys.stderr if err else sys.stdout
+    if stream is None:
+        return
+    try:
+        print(text, file=stream, flush=True)
+    except OSError:
+        pass
 
 
 def configure_port(port):
@@ -110,22 +129,27 @@ class AppProcess:
             return True
         os.makedirs(DATA_DIR, exist_ok=True)
         log = open(LOG_PATH, "ab")
+        env = os.environ.copy()
+        env["PROSPERO_STUDIO_DATA"] = DATA_DIR
+        if FROZEN:
+            cmd = [sys.executable, "--run-app", "--no-browser", "--port", str(PORT)]
+        else:
+            cmd = [sys.executable, os.path.join(ROOT, "app.py"), "--no-browser", "--port", str(PORT)]
         try:
             kwargs = {
-                "cwd": ROOT,
+                "cwd": BASE_DIR,
                 "stdin": subprocess.DEVNULL,
                 "stdout": log,
                 "stderr": subprocess.STDOUT,
+                "env": env,
             }
             if os.name == "nt":
                 kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            self.proc = subprocess.Popen(
-                [sys.executable, os.path.join(ROOT, "app.py"), "--no-browser", "--port", str(PORT)],
-                **kwargs,
-            )
+            self.proc = subprocess.Popen(cmd, **kwargs)
         finally:
             log.close()
-        deadline = time.time() + 14.0
+        # The one-file .exe unpacks itself first, which can take a while on a cold start.
+        deadline = time.time() + (60.0 if FROZEN else 14.0)
         while time.time() < deadline:
             if app_status()["running"]:
                 return True
@@ -190,9 +214,9 @@ def run_gui():
         import tkinter as tk
         from tkinter import font as tkfont
     except Exception as exc:  # pragma: no cover - depends on the Python build
-        print("Cannot open the launcher window: %s" % exc, file=sys.stderr)
-        print("On Linux, install tkinter (for example: sudo apt install python3-tk).")
-        print("Or start Prospero Studio without the launcher: python app.py")
+        _out("Cannot open the launcher window: %s" % exc, err=True)
+        _out("On Linux, install tkinter (for example: sudo apt install python3-tk).")
+        _out("Or start Prospero Studio without the launcher: python app.py")
         return 1
 
     P = {
@@ -220,6 +244,13 @@ def run_gui():
 
     def app_version():
         try:
+            from ps5link import __version__
+
+            if __version__:
+                return str(__version__)
+        except Exception:
+            pass
+        try:
             with open(os.path.join(ROOT, "ps5link", "__init__.py"), "r", encoding="utf-8") as f:
                 for line in f:
                     if line.startswith("__version__"):
@@ -234,6 +265,15 @@ def run_gui():
     root.geometry("660x624")
     root.minsize(600, 610)
     root.configure(bg=P["bg"])
+    icon_path = os.path.join(ROOT, "assets", "prospero.ico")
+    if os.path.exists(icon_path):
+        try:
+            root.iconbitmap(default=icon_path)
+        except Exception:
+            try:
+                root.iconbitmap(icon_path)
+            except Exception:
+                pass
     try:
         families = set(tkfont.families(root))
     except Exception:
@@ -653,7 +693,21 @@ def run_gui():
     return 0
 
 
+def run_app_server(argv):
+    """Run the Prospero Studio web server in this process (used by the .exe)."""
+    try:
+        import app as studio_app
+    except Exception as exc:
+        _out("Cannot start Prospero Studio: %s" % exc, err=True)
+        return 1
+    return studio_app.main(argv)
+
+
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if "--run-app" in argv:
+        argv.remove("--run-app")
+        return run_app_server(argv)
     parser = argparse.ArgumentParser(description="Prospero Studio Launcher.")
     parser.add_argument("--status", action="store_true", help="Print the status as JSON and exit.")
     parser.add_argument("--stop", action="store_true", help="Stop the host tool and the app, then exit.")
@@ -667,15 +721,15 @@ def main(argv=None):
         except ValueError as exc:
             parser.error(str(exc))
     if args.status:
-        print(json.dumps(app_status(), indent=2))
+        _out(json.dumps(app_status(), indent=2))
         return 0
     if args.stop:
         ok = AppProcess().stop()
-        print("Stopped." if ok else "The app is still running.")
+        _out("Stopped." if ok else "The app is still running.")
         return 0 if ok else 1
     if args.start:
         ok = AppProcess().start()
-        print("Prospero Studio is running at %s" % BASE + "/" if ok else "Could not start. Check %s" % LOG_PATH)
+        _out("Prospero Studio is running at %s" % BASE + "/" if ok else "Could not start. Check %s" % LOG_PATH)
         return 0 if ok else 1
     return run_gui()
 

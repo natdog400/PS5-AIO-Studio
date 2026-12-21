@@ -6,6 +6,7 @@ shows the rows as the test report.
 """
 
 import concurrent.futures
+import os
 import time
 
 from . import autoloader, console, ftpclient, klog, nexhen, pkg, shell, store
@@ -18,6 +19,7 @@ def _row(rows, cid, label, status, detail):
 def _result(host, rows, started):
     return {
         "ok": True,
+        "title": "Full PS5 test",
         "host": host,
         "time": time.strftime("%Y-%m-%d %H:%M:%S"),
         "duration_ms": int((time.monotonic() - started) * 1000),
@@ -214,3 +216,195 @@ def run(cfg):
         _row(rows, "store", "Store and GitHub", "fail", str(exc))
 
     return _result(host, rows, started)
+
+
+SAFE_TEST_ROOT = "/data"
+
+
+def _listing_names(entries):
+    """Return sorted names for a listing; folders get a trailing slash."""
+    return sorted((e["name"] + "/") if e["dir"] else e["name"] for e in entries)
+
+
+SAFE_TEST_NAME = "prospero-studio-selftest-"
+SAFE_TEST_FILES = ("test.bin", "renamed.bin")
+
+
+def _remove_old_test_folders(client, rows):
+    """Remove test folders left by an earlier run that stopped before cleanup.
+
+    Only folders with the test name prefix are used, and only when they hold
+    nothing but the two test file names. Any other folder is left alone.
+    """
+    try:
+        entries = client.listdir(SAFE_TEST_ROOT)
+    except Exception:
+        return
+    removed = []
+    kept = []
+    for entry in entries:
+        if not entry["dir"] or not entry["name"].startswith(SAFE_TEST_NAME):
+            continue
+        try:
+            inside = client.listdir(entry["path"])
+            if any(item["dir"] or item["name"] not in SAFE_TEST_FILES for item in inside):
+                kept.append(entry["name"])
+                continue
+            for item in inside:
+                client.delete(item["path"])
+            client.delete(entry["path"], is_dir=True)
+            removed.append(entry["name"])
+        except Exception:
+            kept.append(entry["name"])
+    if removed:
+        _row(rows, "leftovers", "Old test folders removed", "pass",
+             "Removed %d test folder(s) from an earlier run that did not finish." % len(removed))
+    if kept:
+        _row(rows, "leftovers", "Old test folders removed", "warn",
+             "Kept test folder(s) with other files inside: %s." % ", ".join(kept[:5]))
+
+
+def run_safe_write(cfg):
+    """Safe write test: add one small test file in its own folder under /data,
+    read it back, rename it, delete it and remove the folder. Then check that
+    /data has the same entries as before. No other PS5 file is touched.
+    """
+    started = time.monotonic()
+    rows = []
+    host = str(cfg.get("host") or "").strip()
+    clean = False
+
+    def finish():
+        out = _result(host, rows, started)
+        out["title"] = "Safe write test"
+        out["clean"] = clean
+        return out
+
+    if not host:
+        _row(rows, "address", "PS5 address", "fail",
+             "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        return finish()
+    _row(rows, "address", "PS5 address", "pass", "Testing the console at %s." % host)
+
+    client = ftpclient.PS5FTP(cfg)
+    try:
+        client.__enter__()
+    except Exception as exc:
+        _row(rows, "ftp", "FTP login", "fail", str(exc))
+        return finish()
+
+    try:
+        _remove_old_test_folders(client, rows)
+        try:
+            before = client.listdir(SAFE_TEST_ROOT)
+        except Exception as exc:
+            _row(rows, "snapshot", "/data before the test", "fail", "Cannot list /data: %s" % exc)
+            return finish()
+        before_names = _listing_names(before)
+        _row(rows, "snapshot", "/data before the test", "pass",
+             "/data has %d item(s). This list is kept for the check at the end." % len(before_names))
+
+        taken = {e["name"] for e in before}
+        token = time.strftime("%Y%m%d-%H%M%S") + "-" + os.urandom(3).hex()
+        name = SAFE_TEST_NAME + token
+        folder = SAFE_TEST_ROOT + "/" + name
+        file1 = folder + "/test.bin"
+        file2 = folder + "/renamed.bin"
+        data = b"Prospero Studio safe write test " + token.encode("ascii") + b"\n" + os.urandom(8192)
+
+        created = False
+        if name in taken:
+            _row(rows, "mkdir", "Create test folder", "fail",
+                 "A folder named %s is already in /data. Nothing was written." % name)
+        else:
+            try:
+                client.makedirs(folder)
+                created = True
+                _row(rows, "mkdir", "Create test folder", "pass",
+                     "Created %s. The test uses only this folder." % folder)
+            except Exception as exc:
+                _row(rows, "mkdir", "Create test folder", "fail", "Could not create %s: %s" % (folder, exc))
+
+        if created:
+            try:
+                client.write_bytes(file1, data, atomic=False)
+                size = client.remote_size(file1)
+                if size != len(data):
+                    raise RuntimeError("The PS5 reports %s bytes, expected %d." % (size, len(data)))
+                _row(rows, "upload", "Upload test file", "pass",
+                     "Uploaded %d bytes to %s. The PS5 reports the same size." % (len(data), file1))
+            except Exception as exc:
+                _row(rows, "upload", "Upload test file", "fail", str(exc))
+            else:
+                try:
+                    back = client.download_bytes(file1, limit=len(data) + 16)
+                    if back != data:
+                        raise RuntimeError("The file read back is different (%d bytes)." % len(back))
+                    _row(rows, "read", "Read back and compare", "pass",
+                         "Read back %d bytes. The file is the same." % len(back))
+                except Exception as exc:
+                    _row(rows, "read", "Read back and compare", "fail", str(exc))
+                try:
+                    client.rename(file1, file2)
+                    names = {e["name"] for e in client.listdir(folder)}
+                    if names != {"renamed.bin"}:
+                        raise RuntimeError("The folder has: %s." % (", ".join(sorted(names)) or "nothing"))
+                    _row(rows, "rename", "Rename test file", "pass", "Renamed test.bin to renamed.bin.")
+                except Exception as exc:
+                    _row(rows, "rename", "Rename test file", "fail", str(exc))
+                try:
+                    for entry in client.listdir(folder):
+                        client.delete(entry["path"], is_dir=entry["dir"])
+                    names = {e["name"] for e in client.listdir(folder)}
+                    if names:
+                        raise RuntimeError("Files left in the test folder: %s." % ", ".join(sorted(names)))
+                    _row(rows, "delete", "Delete test file", "pass",
+                         "Deleted the test file. The test folder is empty.")
+                except Exception as exc:
+                    _row(rows, "delete", "Delete test file", "fail", str(exc))
+
+        cleaned = False
+        if created:
+            try:
+                for entry in client.listdir(folder):
+                    client.delete(entry["path"], is_dir=entry["dir"])
+                client.delete(folder, is_dir=True)
+                if any(e["name"] == name for e in client.listdir(SAFE_TEST_ROOT)):
+                    raise RuntimeError("%s is still in /data." % name)
+                cleaned = True
+                _row(rows, "cleanup", "Remove the test folder", "pass",
+                     "Removed %s and everything in it." % folder)
+            except Exception as exc:
+                _row(rows, "cleanup", "Remove the test folder", "fail",
+                     "Could not remove %s: %s" % (folder, exc))
+        else:
+            cleaned = True
+            _row(rows, "cleanup", "Remove the test folder", "pass",
+                 "The test folder was not created, so there was nothing to remove.")
+
+        try:
+            after = client.listdir(SAFE_TEST_ROOT)
+            after_names = _listing_names(after)
+            added = [n for n in after_names if n not in before_names]
+            removed = [n for n in before_names if n not in after_names]
+            if added or removed:
+                parts = []
+                if added:
+                    parts.append("new: " + ", ".join(added[:8]))
+                if removed:
+                    parts.append("gone: " + ", ".join(removed[:8]))
+                _row(rows, "after", "/data after the test (same as before)", "fail",
+                     "/data is different from before (%s)." % "; ".join(parts))
+            else:
+                clean = bool(cleaned)
+                _row(rows, "after", "/data after the test (same as before)", "pass",
+                     "/data has the same %d item(s) as before. Nothing from the test is left." % len(after_names))
+        except Exception as exc:
+            _row(rows, "after", "/data after the test (same as before)", "fail",
+                 "Cannot list /data again: %s" % exc)
+    finally:
+        try:
+            client.__exit__(None, None, None)
+        except Exception:
+            pass
+    return finish()

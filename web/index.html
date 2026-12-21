@@ -150,14 +150,15 @@
           <div class="head-icon tint-green"><svg class="icon"><use href="#i-shield"/></svg></div>
           <div class="head-text">
             <h2>Full PS5 test</h2>
-            <p class="muted small">Checks every service, the FTP files, nexHEN settings, the package installer, the shell, the kernel log and GitHub. Run it with the PS5 on.</p>
+            <p class="muted small">Checks every service, the FTP files, nexHEN settings, the package installer, the shell, the kernel log and GitHub. Run it with the PS5 on. The full test only reads. <b>Safe write test</b> adds one small test file in its own folder under <code>/data</code>, reads it back, removes it, and checks that <code>/data</code> is the same as before.</p>
           </div>
           <div class="queue-head-actions">
             <button id="selftest-copy" class="btn btn-soft btn-sm" type="button" hidden><svg class="icon"><use href="#i-file"/></svg><span>Copy report</span></button>
+            <button id="selftest-safe" class="btn btn-soft btn-sm" type="button" title="Adds one small test file in its own folder under /data, removes it, and checks that /data is the same as before."><svg class="icon"><use href="#i-shield"/></svg><span>Safe write test</span></button>
             <button id="selftest-run" class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Run full test</span></button>
           </div>
         </div>
-        <div id="selftest-summary" class="selftest-summary muted small">No test run yet. Turn the PS5 on, then press Run full test.</div>
+        <div id="selftest-summary" class="selftest-summary muted small">No test run yet. Turn the PS5 on, then press Run full test (read-only) or Safe write test (adds one test file, then removes it).</div>
         <div id="selftest-list" class="selftest-list"></div>
       </div>
 

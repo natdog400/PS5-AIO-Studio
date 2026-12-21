@@ -29,6 +29,12 @@ New in v1.0:
   background, rounded status cards, status pills, colored action buttons with hover effects
   and a live status that does not freeze the window. It still uses only the Python standard
   library and keeps the same features and command line options.
+- **Windows app (no Python needed)**: `Prospero-Studio-v1.0.exe` in the GitHub Releases is
+  one file with the PS app icon. Double-click it to open the launcher window. It keeps your
+  data in a `data` folder next to the `.exe`. Source runs still work the same way.
+- **Safe write test**: a second button on the Dashboard test card adds one small test file
+  in its own folder under `/data`, reads it back, renames it, deletes it, removes the folder
+  and checks that `/data` has the same entries as before. The full test stays read-only.
 
 New in v0.9 (not yet run on a real PS5 - the console was off during the build):
 
@@ -308,7 +314,12 @@ result to this PC.
 
 ## Requirements
 
-- Windows, macOS or Linux with Python 3.10 or newer. No extra packages are needed.
+- **Windows (no Python needed)**: download `Prospero-Studio-v1.0.exe` from the Releases page
+  on GitHub and double-click it. Windows may show a SmartScreen warning because the file has
+  no paid publisher signature: press **More info**, then **Run anyway**. The app keeps its
+  `data` folder next to the `.exe` (or in `%LOCALAPPDATA%\Prospero Studio\data` when that
+  folder cannot be written).
+- Or run from source: Windows, macOS or Linux with Python 3.10 or newer. No extra packages are needed.
   The launcher window uses `tkinter`, which comes with the Windows and macOS Python installers.
   On Linux, install it with your package manager (for example `sudo apt install python3-tk`).
   If `tkinter` is missing, start the app without the launcher.
@@ -329,7 +340,8 @@ The server listens on localhost only. All paths are relative to the folder that 
 
 ### Launcher
 
-Double-click `launcher.cmd` on Windows, run `./launcher.sh` on macOS or Linux, or run
+With the Windows `.exe`, double-click `Prospero-Studio-v1.0.exe`. From source,
+double-click `launcher.cmd` on Windows, run `./launcher.sh` on macOS or Linux, or run
 `python launcher.py` to open the launcher window. It
 has one place to start and stop Prospero Studio on this PC, open the app in the browser, and
 start, stop or close all related processes (the app server and the WebKit Autoloader host
@@ -337,8 +349,18 @@ tool). It also shows the PS5 connection state. The window matches the Web UI sty
 dark gradient background, rounded cards, status pills and hover buttons. **Stop all and close** stops the host tool and
 the app server, then closes the window. The app can still be started from `start.cmd`; the
 launcher finds and stops it too. On the command line: `python launcher.py --status`,
-`--start` and `--stop`. Use `--port 9000` or the `PROSPERO_STUDIO_PORT` environment variable
+  `--start` and `--stop`. Use `--port 9000` or the `PROSPERO_STUDIO_PORT` environment variable
 when the app runs on another port. The app server log is written to `data/launcher.log`.
+The `.exe` has the same buttons and keeps its data in `data` next to the `.exe`.
+
+### Windows .exe release
+
+`build_windows.py` makes the one-file Windows app with PyInstaller: it bundles Python,
+tkinter, the `web` folder, `catalog.json`, `resources.json`, `payload_repos.json` and
+`assets/prospero.ico`. It needs PyInstaller on the build PC (`pip install pyinstaller`); the
+built app needs nothing. Run `python build_windows.py` and upload
+`dist/Prospero-Studio-v<version>.exe` to a GitHub Release. The server runs as
+`Prospero Studio.exe --run-app` when the launcher presses Start.
 
 ## Move to another PC
 
@@ -355,7 +377,9 @@ copy `data/dumps` or `data/payloads` over too if you need them.
 
 1. **Settings**: enter the PS5 IP address, then press **Save and test**. A green card means the
    service is on.
-2. **Dashboard**: press **Run full test** to check everything in one go.
+2. **Dashboard**: press **Run full test** to check everything in one go (it only reads).
+   **Safe write test** checks FTP writing in a test folder of its own, removes it, and
+   confirms that `/data` is the same as before.
 3. **Jailbreak**: if the console is not jailbroken yet, start the host tool and follow the
    steps on the page. If it is, send the installer and reboot once.
 4. **Store**: press **Install + Run** or **Install** on a payload or installer ELF. For a store
@@ -388,7 +412,8 @@ copy `data/dumps` or `data/payloads` over too if you need them.
 
 - `app.py` - local web server and API.
 - `launcher.py`, `launcher.cmd` and `launcher.sh` - the launcher window to start and stop all
-  related processes.
+  related processes. `studio_exe.py` is the entry point of the `.exe`; `build_windows.py`
+  builds it. `assets/prospero.ico` is the app icon.
 - `start.cmd` and `start.sh` - start the app directly.
 - `LICENSE` - MIT license. `CREDITS.md` - credits for every Store project and Guide link.
 - `.gitignore` - keeps `data/`, caches and local files out of git.
@@ -397,7 +422,8 @@ copy `data/dumps` or `data/payloads` over too if you need them.
   resources and GitHub releases), `discover.py` (network scan), `shell.py` (shsrv shell and
   processes), `klog.py` (live kernel log), `nexhen.py` (config.ini and payloads.ini over FTP),
   `autoloader.py` (WebKit Autoloader, host tool, autoload.txt),   `dumper.py` (PS5 App Dumper
-  client, dump listing, copy to PC and back), `selftest.py` (full PS5 test), `history.py` (recent
+  client, dump listing, copy to PC and back), `selftest.py` (read-only full PS5 test and the
+  safe write test that cleans up its own test folder), `history.py` (recent
   installs).
 - `CHECKLIST.md` - the master feature checklist (done and to do).
 - `web/` - the user interface (HTML, CSS, JavaScript).
@@ -422,7 +448,9 @@ copy `data/dumps` or `data/payloads` over too if you need them.
 ## Limits and next steps
 
 - `CHECKLIST.md` lists all remaining work. Big ones: a larger remote Store catalog, save
-  backup (needs a console-side helper), and a one-click Windows `.exe`.
+  backup (needs a console-side helper), and carrying settings across updates.
+- The safe write test and the Dashboard test card are tested against a fake FTP service;
+  run **Safe write test** once on the real PS5 with the console on to confirm it.
 - The read-only **Run full test** on the Dashboard passed on a real PS5 with nexHEN loaded
   (all 6 services, FTP, config.ini, payloads.ini, package installer, shell, kernel log and
   GitHub). **Check installed** and the safe app update (Padrino Store v1.60 to v1.73, with
