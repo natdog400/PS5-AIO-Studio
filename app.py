@@ -28,8 +28,8 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ps5link import (
-    __version__, autoloader, console, discover, dumpcheck, dumper, forge, ftpclient, history, klog, media, monitor,
-    nexhen, payloads, pkg, saves, selftest, settings, shell, store,
+    __version__, autoloader, console, discover, dumpcheck, dumper, forge, ftpclient, history, klog, media, mediapreview,
+    monitor, nexhen, payloads, pkg, saves, selftest, settings, shell, store,
 )
 
 ROOT = settings.ROOT
@@ -184,6 +184,56 @@ class Handler(BaseHTTPRequestHandler):
         try:
             with open(local_path, "rb") as f:
                 shutil.copyfileobj(f, self.wfile, 256 * 1024)
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            pass
+
+    def send_media_file(self, local_path, ctype, cache="no-store", name=None):
+        """Send a local preview file. Supports one Range (bytes=) for video seeking."""
+        size = os.path.getsize(local_path)
+        start, end, status = 0, size - 1, 200
+        rng = (self.headers.get("Range") or "").strip()
+        match = re.match(r"^bytes=(\d*)-(\d*)$", rng) if rng else None
+        if match and size > 0 and (match.group(1) or match.group(2)):
+            try:
+                if match.group(1) == "":
+                    start = max(0, size - int(match.group(2)))
+                else:
+                    start = int(match.group(1))
+                    end = int(match.group(2)) if match.group(2) else size - 1
+                end = min(end, size - 1)
+            except ValueError:
+                start, end = 0, size - 1
+            else:
+                if start > end or start >= size:
+                    self.send_response(416)
+                    self.send_header("Content-Range", "bytes */%d" % size)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                status = 206
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Accept-Ranges", "bytes")
+        if status == 206:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        self.send_header("Cache-Control", cache)
+        if name:
+            safe = name.replace('"', "").replace("\r", "").replace("\n", "")
+            self.send_header("Content-Disposition", 'inline; filename="%s"' % safe)
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+        try:
+            with open(local_path, "rb") as f:
+                f.seek(start)
+                remaining = end - start + 1
+                while remaining > 0:
+                    chunk = f.read(min(256 * 1024, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
         except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
             pass
 
@@ -2255,6 +2305,10 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
         kind = str(query.get("kind", ["all"])[0] or "all")
         data = media.list_captures(cfg, kind)
+        can_jxr = mediapreview.jxr_available()
+        for item in data.get("items") or []:
+            if item.get("hdr"):
+                item["previewable"] = can_jxr
         out = {"ok": True}
         out.update(data)
         return self.send_json(200, out)
@@ -2615,8 +2669,53 @@ class Handler(BaseHTTPRequestHandler):
                 if entry is None:
                     raise ApiError(404, "File not found on the PS5.")
                 size = int(entry.get("size") or 0)
+                raw = query.get("raw", ["0"])[0] == "1"
+                if ext in mediapreview.JXR_EXTS:
+                    if not mediapreview.jxr_available():
+                        return self.send_json(200, {
+                            "ok": True, "kind": "none", "name": base, "size": size,
+                            "message": "HDR screenshots (.jxr) can be converted for preview only on Windows. "
+                                       "Download this file to open it on this PC.",
+                        })
+                    url = "/api/files/preview?raw=1&path=" + urllib.parse.quote(remote, safe="")
+                    if not raw:
+                        return self.send_json(200, {
+                            "ok": True, "kind": "image", "hdr": True, "name": base, "size": size,
+                            "note": "HDR screenshot, converted to a JPEG copy on this PC for preview.",
+                            "url": url,
+                        })
+                    try:
+                        cached = mediapreview.preview_jpeg(
+                            remote, size, str(entry.get("modified") or ""), lambda dst: client.download(remote, dst)
+                        )
+                    except ftpclient.FTPError as exc:
+                        raise ApiError(400, str(exc))
+                    if not cached:
+                        raise ApiError(500, "The HDR screenshot could not be converted for preview. "
+                                           "Download the file to open it on this PC.")
+                    return self.send_media_file(
+                        cached, "image/jpeg", cache="private, max-age=300", name=os.path.splitext(base)[0] + ".jpg"
+                    )
+                if ext in mediapreview.VIDEO_TYPES:
+                    url = "/api/files/preview?raw=1&path=" + urllib.parse.quote(remote, safe="")
+                    if not raw:
+                        return self.send_json(200, {
+                            "ok": True, "kind": "video", "name": base, "size": size,
+                            "note": "Plays in the browser from a copy on this PC. Download keeps the original file.",
+                            "url": url,
+                        })
+                    try:
+                        cached = mediapreview.video_path(
+                            remote, size, str(entry.get("modified") or ""), ext,
+                            lambda dst: client.download(remote, dst),
+                        )
+                    except ftpclient.FTPError as exc:
+                        raise ApiError(400, str(exc))
+                    except OSError as exc:
+                        raise ApiError(400, "The clip could not be copied from the PS5 for playback. %s" % exc)
+                    return self.send_media_file(cached, mediapreview.VIDEO_TYPES[ext], cache="private, max-age=300", name=base)
                 if ext in IMAGE_PREVIEW_TYPES:
-                    if query.get("raw", ["0"])[0] == "1":
+                    if raw:
                         if size > 8 * 1024 * 1024:
                             raise ApiError(400, "The image is too large to preview (limit 8 MB).")
                         client.download(remote, tmp)

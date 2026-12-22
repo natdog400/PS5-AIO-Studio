@@ -6,15 +6,45 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.1)
+## What it does today (v1.2)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+New in v1.2:
+
+- **Saves come back in the game after Restore to PS5**: after the files are back, Restore
+  to PS5 also adds or fixes the row for the save in the console save list (`savedata.db`).
+  It keeps a copy of the old database in `data/backups/savedata`, reads the real save size
+  from the `sdimg` file on the console or in the PC backup, checks the database and writes
+  it over the same `savedata.db` file with 644 (in place, so the console's save service
+  sees it). Tested on a real PS5 with PPSA21783: the save showed in the PS5 Saved Data
+  screen (checked by the user, 2026-12-22). Loading it in the game failed with CE-107109-8
+  when the database was renamed over the open file (kernel log error 0x809F8071); the
+  in-place write fixed that, and after a PS5 restart the game log showed no mount error.
+  That first backup held only the game's System Data save (`settings.sav`). Full retest on
+  2026-12-22 with a new save made in the game: the PS5 had the System, Enhanced and Auto
+  saves plus their backup copies (6 files, 72,351,744 bytes). Back up to PC matched the
+  console in all 6 files (size and SHA-256). After the save was deleted on the PS5 (folder
+  gone, no rows for PPSA21783 in `savedata.db`), Restore to PS5 wrote the 6 files and added
+  the 3 rows in place (old `savedata.db` copy kept first, integrity ok, 22 rows). The Load
+  list in the game showed the Enhanced and Auto saves (checked by the user). Loading the
+  Enhanced save into the game was not reported yet.
+- **HDR screenshot preview**: HDR screenshots (`.jxr`) from the PS5 show in the Saves &
+  Media page and in the Files preview. On Windows the app converts a `.jxr` file to a
+  1280 px JPEG copy in `data/cache/media` with the Windows JPEG XR decoder
+  (PowerShell/WIC), so the thumbnail and preview show the picture. Other systems keep the
+  download note. Tested on a real PS5 (2026-12-22): the HDR `.jxr` on the console listed
+  and showed a JPEG thumbnail.
+- **Video clips play in the browser**: press play on a `.webm`/`.mp4`/`.m4v`/`.mov` row on
+  the Saves & Media page; the clip is copied once to `data/cache/media` (cache kept under
+  2 GB) and served with byte ranges, so the player can seek. Tested on a real PS5
+  (2026-12-22): a 9.2 MB `.webm` clip (1920x1088, 44 s) played in the browser.
 
 New in v1.1:
 
 - **Restore to PS5 for saves**: every save backup on this PC has a **Restore to PS5** button.
   It also works after the save was deleted from the console, and sets the console's own
-  permissions (700 for folders, 600 for files). Tested on a real PS5 with PPSA21783.
+  permissions (700 for folders, 600 for files).
 - **Fan send check**: **Send fan payload** reads `/data/fan_control.ini` on the PS5 first and
   does not send the payload when the target or on/off value differs from the Monitor page.
 - **Safe Launch for PS4 titles**: Launch uses App Dumper when it is on. PS4 titles start only
@@ -60,9 +90,14 @@ New in v0.9 (not yet run on a real PS5 - the console was off during the build):
 - **Saves & Media** page: save data backup and restore over FTP for PS5
   (`/user/home/<user>/savedata_prospero`) and PS4 (`savedata`) saves, kept in `data/saves`
   with progress and stop; **Restore to PS5** sits on every backup on this PC, also when the
-  save was deleted from the console; a link and Start button for Garlic SaveMgr (port 8082); screenshot
+  save was deleted from the console, and adds the save back to the console save list
+  (`savedata.db`) with its real size from the `sdimg` file (PS5 saves; the old database copy
+  stays in `data/backups/savedata`; restart the PS5 after a restore to reload the save list);
+  a link and Start button for Garlic SaveMgr (port 8082); screenshot
   and video clip browser for `/user/av_contents/photo` and `/video` with preview, download
-  and delete.
+  and delete. HDR screenshots (`.jxr`) are converted to a small JPEG copy on this PC for the
+  thumbnail and preview (Windows, built-in JPEG XR decoder; the copy stays in `data/cache/media`).
+  Video clips play in the browser from a copy in `data/cache/media` (the cache is kept under 2 GB).
 - **Resumable uploads and archive unpacking**: Files uploads go in 4 MB chunks with a
   queue, progress, Cancel and Retry (the `.part` file stays on the PC so Retry, or a new
   upload of the same name, resumes); the **Unpack archive on the PS5** switch and the
@@ -336,7 +371,7 @@ result to this PC.
 
 ## Requirements
 
-- **Windows (no Python needed)**: download `Prospero-Studio-v1.1.exe` from the Releases page
+- **Windows (no Python needed)**: download `Prospero-Studio-v1.2.exe` from the Releases page
   on GitHub and double-click it. Windows may show a SmartScreen warning because the file has
   no paid publisher signature: press **More info**, then **Run anyway**. The app keeps its
   `data` folder next to the `.exe` (or in `%LOCALAPPDATA%\Prospero Studio\data` when that
@@ -362,7 +397,7 @@ The server listens on localhost only. All paths are relative to the folder that 
 
 ### Launcher
 
-With the Windows `.exe`, double-click `Prospero-Studio-v1.1.exe`. From source,
+With the Windows `.exe`, double-click `Prospero-Studio-v1.2.exe`. From source,
 double-click `launcher.cmd` on Windows, run `./launcher.sh` on macOS or Linux, or run
 `python launcher.py` to open the launcher window. It
 has one place to start and stop Prospero Studio on this PC, open the app in the browser, and

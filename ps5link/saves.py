@@ -16,7 +16,7 @@ import threading
 import time
 import uuid
 
-from . import ftpclient, settings
+from . import ftpclient, savedb, settings
 
 HOME_ROOT = "/user/home"
 PLATFORMS = (("ps5", "savedata_prospero"), ("ps4", "savedata"))
@@ -343,9 +343,25 @@ def _restore_worker(cfg, user, platform, title_id):
                         with _job_lock:
                             _job["filesDone"] += 1
                             _job["bytesDone"] += os.path.getsize(full)
+            # Put the save back into the console's save list (savedata.db).
+            _set_job(message="Updating the PS5 save list (savedata.db)...")
+            repair_note = ""
+            try:
+                rep = savedb.repair(client, user, platform, title_id, dest)
+                if rep.get("added") or rep.get("updated"):
+                    repair_note = (
+                        " The PS5 save list was updated (%d added, %d updated; savedata.db copy kept at %s)."
+                        " Restart the PS5 if the save does not show or load in the game yet."
+                        % (len(rep.get("added") or []), len(rep.get("updated") or []), rep.get("backup") or "")
+                    )
+                elif rep.get("skipped"):
+                    repair_note = " " + rep["skipped"]
+            except Exception as exc:  # the files are on the PS5; only the list update failed
+                repair_note = " The PS5 save list was not updated: %s" % exc
         message = "Restored %s %s (%d files) to the PS5." % (
             title_id, "PS5" if platform == "ps5" else "PS4", total_files
         )
+        message += repair_note
         if pre_backup:
             message += " The save that was on the console is kept at %s." % pre_backup.replace("\\", "/")
         _set_job(

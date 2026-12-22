@@ -1917,6 +1917,9 @@ async function previewFile(path) {
     } else if (data.kind === "image") {
       body.innerHTML = '<img class="preview-img" alt="Preview">';
       body.querySelector("img").src = data.url;
+    } else if (data.kind === "video") {
+      body.innerHTML = '<video class="preview-img" controls autoplay playsinline preload="metadata"></video>';
+      body.querySelector("video").src = data.url;
     } else {
       body.innerHTML = '<div class="notice soft" style="margin:0">' + icon("file") +
         "<div><b>" + esc(data.name || "File") + "</b><span>" + esc(data.message || "No preview for this file.") + "</span></div></div>";
@@ -4952,18 +4955,46 @@ function renderMedia() {
     return;
   }
   const shown = items.slice(0, 120);
-  list.innerHTML = shown.map((it) => `
-    <div class="games-row media-row">
-      <div class="media-thumb">${it.previewable ? '<img loading="lazy" alt="" src="/api/files/preview?raw=1&path=' + encodeURIComponent(it.path) + '">' : icon(it.kind === "video" ? "play" : "eye")}</div>
-      <div class="games-row-text">
-        <div class="games-row-title"><b>${esc(it.name)}</b><span class="badge ${it.kind === "photo" ? "b-blue" : "b-violet"}">${it.kind === "photo" ? "Screenshot" : "Video"}</span></div>
-        <div class="games-row-sub muted small">${esc(it.titleId || it.folder || "PS5")} &middot; ${fmtBytes(it.size)}${it.modified ? " &middot; " + esc(it.modified) : ""}${it.ext === ".jxr" ? " &middot; JXR does not show in the browser" : ""}</div>
-      </div>
-      <div class="games-row-side">
-        <a class="btn btn-ghost btn-icon btn-sm" href="/api/files/download?path=${encodeURIComponent(it.path)}" title="Download to this PC">${icon("download")}</a>
-        <button class="btn btn-ghost btn-icon btn-sm danger" type="button" data-media-del="${esc(it.path)}" data-media-name="${esc(it.name)}" title="Delete on the PS5">${icon("trash")}</button>
-      </div>
-    </div>`).join("") + ((m.truncated || items.length > shown.length) ? '<div class="muted small">Showing ' + shown.length + " of " + (m.total || items.length) + " captures. Use the filter above to narrow the list.</div>" : "");
+  const playing = m.playing && items.some((x) => x.path === m.playing) ? m.playing : "";
+  list.innerHTML = shown.map((it) => {
+    const isVideo = it.kind === "video";
+    const canPlay = isVideo && !!it.playable;
+    const active = canPlay && playing === it.path;
+    const thumb = it.previewable
+      ? '<img loading="lazy" alt="" src="/api/files/preview?raw=1&path=' + encodeURIComponent(it.path) + '">'
+      : (canPlay
+        ? '<button class="media-play' + (active ? " active" : "") + '" type="button" data-media-play="' + esc(it.path) + '" title="' + (active ? "Stop the player" : "Play in the browser") + '" aria-label="' + (active ? "Stop the player" : "Play in the browser") + '">' + icon("play") + '</button>'
+        : icon(isVideo ? "play" : "eye"));
+    const notes = [];
+    if (it.hdr) {
+      notes.push(it.previewable ? "HDR, preview converted to JPEG on this PC" : "HDR (.jxr) preview works on Windows only");
+    }
+    if (isVideo) notes.push(canPlay ? (active ? "Playing in the browser" : "Press play to watch in the browser") : "This video format does not play in the browser; download it");
+    return `
+    <div class="media-item${active ? " is-open" : ""}">
+      <div class="games-row media-row">
+        <div class="media-thumb">${thumb}</div>
+        <div class="games-row-text">
+          <div class="games-row-title"><b>${esc(it.name)}</b><span class="badge ${it.kind === "photo" ? "b-blue" : "b-violet"}">${it.kind === "photo" ? "Screenshot" : "Video"}</span></div>
+          <div class="games-row-sub muted small">${esc(it.titleId || it.folder || "PS5")} &middot; ${fmtBytes(it.size)}${it.modified ? " &middot; " + esc(it.modified) : ""}${notes.length ? " &middot; " + esc(notes.join("; ")) : ""}</div>
+        </div>
+        <div class="games-row-side">
+          <a class="btn btn-ghost btn-icon btn-sm" href="/api/files/download?path=${encodeURIComponent(it.path)}" title="Download to this PC">${icon("download")}</a>
+          <button class="btn btn-ghost btn-icon btn-sm danger" type="button" data-media-del="${esc(it.path)}" data-media-name="${esc(it.name)}" title="Delete on the PS5">${icon("trash")}</button>
+        </div>
+      </div>${active ? `
+      <div class="media-player">
+        <video controls autoplay playsinline preload="metadata" src="/api/files/preview?raw=1&path=${encodeURIComponent(it.path)}"></video>
+        <div class="muted small">The clip is copied to this PC from the PS5, then it plays here. Use the download button to keep the original file.</div>
+      </div>` : ""}
+    </div>`;
+  }).join("") + ((m.truncated || items.length > shown.length) ? '<div class="muted small">Showing ' + shown.length + " of " + (m.total || items.length) + " captures. Use the filter above to narrow the list.</div>" : "");
+}
+
+function toggleMediaPlay(path) {
+  if (!state.media) return;
+  state.media.playing = state.media.playing === path ? "" : path;
+  renderMedia();
 }
 
 async function loadMedia() {
@@ -4981,6 +5012,7 @@ async function loadMedia() {
     m.counts = data.counts || {};
     m.truncated = !!data.truncated;
     m.loaded = true;
+    if (m.playing && !m.items.some((x) => x.path === m.playing)) m.playing = "";
   } catch (e) {
     m.error = e.message;
     m.loaded = true;
@@ -5000,6 +5032,7 @@ async function deleteMedia(path, name, btn) {
     toast(res.message, "ok");
     state.media.items = (state.media.items || []).filter((x) => x.path !== path);
     state.media.total = Math.max(0, (state.media.total || 1) - 1);
+    if (state.media.playing === path) state.media.playing = "";
     renderMedia();
   } catch (e) {
     toast(e.message, "err");
@@ -5703,6 +5736,8 @@ document.addEventListener("click", async (ev) => {
   const saveDelBtn = ev.target.closest("[data-save-del]");
   if (saveDelBtn) { deleteSaveBackup(saveDelBtn.dataset.saveDel, saveDelBtn); return; }
   if (ev.target.closest("#media-refresh")) { loadMedia(); return; }
+  const mediaPlay = ev.target.closest("[data-media-play]");
+  if (mediaPlay) { toggleMediaPlay(mediaPlay.dataset.mediaPlay); return; }
   const mediaDel = ev.target.closest("[data-media-del]");
   if (mediaDel) { deleteMedia(mediaDel.dataset.mediaDel, mediaDel.dataset.mediaName || "this capture", mediaDel); return; }
 

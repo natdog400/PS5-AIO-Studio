@@ -7,10 +7,11 @@ Captures live in /user/av_contents/photo and /user/av_contents/video as
 import posixpath
 import re
 
-from . import ftpclient
+from . import ftpclient, mediapreview
 
 CAPTURE_ROOTS = (("photo", "/user/av_contents/photo"), ("video", "/user/av_contents/video"))
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+VIDEO_EXTS = tuple(mediapreview.VIDEO_TYPES)
 SKIP_EXTS = (".meta", ".dat", ".ext")
 TITLE_RE = re.compile(r"^[A-Z]{4}\d{5}$")
 MAX_VISIT = 4000
@@ -59,6 +60,8 @@ def _walk(client, root, kind, out, visited):
                 "ext": ext,
                 "titleId": title_id,
                 "previewable": ext in IMAGE_EXTS,
+                "playable": ext in VIDEO_EXTS,
+                "hdr": ext in mediapreview.JXR_EXTS,
             })
 
 
