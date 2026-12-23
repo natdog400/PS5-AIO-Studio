@@ -581,6 +581,132 @@
       "description": "Large catalogue of PS5 payloads with categories, versions and short descriptions, updated hourly.",
       "how": "Browse the table to find a payload. Each source link goes to the developer repository.",
       "url": "https://github.com/lucaszhongsj/ps5-payloads-atlas"
+    },
+    {
+      "id": "y2jb-autoloader-guide",
+      "name": "Y2JB Autoloader guide",
+      "category": "Jailbreak",
+      "author": "ps5-jb-guide",
+      "description": "Step-by-step guide to the Y2JB Autoloader entry (YouTube app). Y2JB Autoloader v1.2.0 uses the Relapse exploit with an offline KASLR leak for firmware 7.00 to 13.60 (except 9.05) and supports 4.03 to 13.60.",
+      "how": "Read the guide before you start. The Y2JB Autoloader is a separate entry from the WebKit Autoloader; use the one that fits your console.",
+      "url": "https://ps5-jb-guide.vercel.app/en/guias/y2jb-autoloader"
+    },
+    {
+      "id": "y2jb-installer",
+      "name": "Y2JB Installer (PC app)",
+      "category": "Jailbreak",
+      "author": "jamesst20",
+      "description": "PC app that automates the Y2JB YouTube setup: LAN scan, region-aware download0.dat picker, fake PSN sign-in, offline account activation and YouTube update blocking in appinfo.db (v1.4.1).",
+      "how": "Download the release for your PC from GitHub and follow its README. It bundles the fake sign-in payload. Use it when you want a ready-made helper for the YouTube entry.",
+      "url": "https://github.com/jamesst20/ps5-y2jb-installer"
+    },
+    {
+      "id": "elf-arsenal",
+      "name": "Elf Arsenal",
+      "category": "Tool",
+      "author": "soniciso",
+      "description": "All-in-one payload stack and web UI on port 6969: bundles kstuff-lite, ShadowMountPlus, cheats and XML patches, saves page (8082), FTP (2121), kernel log (3232), trophy unlock, fan control, nanoDNS, fake PSN sign-in, Linux loader and app database tools.",
+      "how": "Get elf-arsenal.elf from the project releases and send it to the ELF loader (port 9021). Open http://PS5-IP:6969/ for its web page. The Services page of this app finds it when it is on.",
+      "url": "https://git.etawen.dev/soniciso/elf-arsenal"
+    },
+    {
+      "id": "kraken-mount",
+      "name": "Kraken Mount",
+      "category": "Tool",
+      "author": "quer3q",
+      "description": "Alternative game mounter (v0.6.1): debug .pkg, plain and compressed game folders, .exfat/.ffpkg/.ffpfs/.ffpfsc images and PS4 titles, with covers, drive filters, SMB/FTP/NFS sources and fan control.",
+      "how": "Get the ELF from the GitHub release and read its README. Run one main mounter at a time (ShadowMountPlus or Kraken Mount). The Services page shows it when it runs.",
+      "url": "https://github.com/quer3q/kraken-mount"
+    },
+    {
+      "id": "ps5-suite",
+      "name": "PS5-Suite",
+      "category": "App",
+      "author": "manos555555",
+      "description": "PC, phone and web PS5 manager: fast parallel transfers, trophy unlock, FPKG builder on the PC, streaming PKG install, memory tools, remote shell, fan and LED control, and an on-console web UI on port 17382.",
+      "how": "Get the release for your system from GitHub and read its README. The Services page of this app finds the on-console web UI on port 17382.",
+      "url": "https://github.com/manos555555/PS5-Suite"
+    },
+    {
+      "id": "ps5-nexus",
+      "name": "PS5 Nexus Manager",
+      "category": "Jailbreak",
+      "author": "Edigax",
+      "description": "Offline bundle ecosystem for Windows: WebKit host, Y2JB bundle and Loader/Manager/Files tools with SHA-256 sums and no external mirrors.",
+      "how": "Download the release from GitHub and read its README. It is useful when the console has no internet connection.",
+      "url": "https://github.com/Edigax/PS5-Nexus"
+    },
+    {
+      "id": "ps5-tools",
+      "name": "PS5-Tools",
+      "category": "Jailbreak",
+      "author": "maxjivi05",
+      "description": "Guided setup tool that helps pick the right kstuff and game mounter for your firmware and puts them in the right order.",
+      "how": "Read the README on GitHub. Check the firmware list in the release notes before you change your console setup.",
+      "url": "https://github.com/maxjivi05/PS5-Tools"
+    },
+    {
+      "id": "ezremote-server",
+      "name": "ezRemote Server",
+      "category": "Server",
+      "author": "Brewology listing",
+      "description": "Payload on port 6701 that streams PS4 and PS5 packages into the console installer in the background, from a PC or NAS, and pauses for rest mode (v1.13).",
+      "how": "Get the payload from the Brewology page and send it to the ELF loader. The Services page of this app finds it on port 6701.",
+      "url": "https://store.brewology.com/ps5/ezremote-server"
+    },
+    {
+      "id": "ezremote-client",
+      "name": "ezRemote Client",
+      "category": "App",
+      "author": "Brewology listing",
+      "description": "File client for FTP, SFTP, SMB, NFS, WebDAV and HTTP with a web UI on port 9090 (v2.24).",
+      "how": "Get it from the Brewology page and read the install notes there. Use it to reach SMB or NAS shares that FTP cannot open.",
+      "url": "https://store.brewology.com/ps5/ezremote-client"
+    },
+    {
+      "id": "web-file-manager",
+      "name": "Web file manager",
+      "category": "Server",
+      "author": "Brewology listing",
+      "description": "Browser file manager on the console, port 8888 (v1.18).",
+      "how": "Get the release from the Brewology page and start it. The Services page of this app finds it on port 8888.",
+      "url": "https://store.brewology.com/ps5/web-file-manager"
+    },
+    {
+      "id": "nanodns-encore",
+      "name": "nanoDNS Encore (13.60)",
+      "category": "Server",
+      "author": "niakw",
+      "description": "nanoDNS build for firmware 13.60 with 124 compiled-in block rules and a Quad9 upstream (v0.4-13.60.5).",
+      "how": "Read the Brewology page for the files. Edit the config in the Services page of this app (nanoDNS settings card).",
+      "url": "https://store.brewology.com/ps5/nanodns-13-60"
+    },
+    {
+      "id": "anchorps5",
+      "name": "AnchorPS5",
+      "category": "App",
+      "author": "Kuroge",
+      "description": "Windows desktop homebrew browser and updater (alpha): catalog, SHA-256 checked downloads from official GitHub releases, update all, version history with rollback and a beta channel.",
+      "how": "Read the forum thread for the release file. This app now shows hashes, a beta switch and old-copy rollback in its Store too.",
+      "url": "https://gbatemp.net/threads/anchorps5-browse-download-and-update-ps5-homebrew-from-your-pc.684934/"
+    },
+    {
+      "id": "playbridge",
+      "name": "PlayBridge",
+      "category": "App",
+      "author": "ramalhoboss",
+      "description": "Streams PS5 video and audio to Windows up to 4K. Sends its bundled payload to the ELF loader (port 9021) by itself.",
+      "how": "Get the release from GitHub and follow the README. Keep App Dumper off if you use another payload on that port.",
+      "url": "https://github.com/ramalhoboss/PlayBridge"
+    },
+    {
+      "id": "brewology-new",
+      "name": "Brewology: what is new (PS5)",
+      "category": "Guide",
+      "author": "Brewology",
+      "description": "Recent PS5 homebrew releases with dates: Home Screen Manager, PS5 Cleanup, USB Formatter, PS5 Medic, sync-clock, syslang and more.",
+      "how": "Open the page to see the newest tools. Each entry links to its own page and files.",
+      "url": "https://store.brewology.com/ps5/new/"
     }
   ]
 }

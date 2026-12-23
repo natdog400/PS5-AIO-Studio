@@ -543,6 +543,24 @@ textarea.input { resize: vertical; min-height: 72px; }
 a.fname:hover .fname-text { text-decoration: underline; }
 .row-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 
+/* ---------- services page ---------- */
+
+.subhead { margin: 18px 0 4px; font-size: 15px; }
+.nd-text {
+  width: 100%; margin: 10px 0 4px; resize: vertical; min-height: 190px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; line-height: 1.5;
+  white-space: pre; overflow-x: auto;
+}
+.store-beta-check { margin-left: 2px; }
+.svc .btn-link-open { margin-left: auto; }
+.sm-storage-row { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 12px; }
+#sm-storage { margin-top: 10px; }
+#sm-storage .sm-storage-row:first-child { border-top: 0; }
+#sm-info { margin: 4px 0 8px; }
+#nd-summary { margin: 2px 0 4px; }
+#pkg-preflight-box { margin-bottom: 12px; }
+#pkg-preflight-box ul { margin: 6px 0 0; padding-left: 18px; }
+
 .path-bar { display: flex; gap: 9px; align-items: center; margin-bottom: 11px; }
 .path-input-wrap { position: relative; flex: 1; display: flex; align-items: center; min-width: 0; }
 .path-input-wrap > .icon { position: absolute; left: 12px; color: var(--muted); pointer-events: none; }

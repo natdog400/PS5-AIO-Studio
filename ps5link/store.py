@@ -785,6 +785,7 @@ def _releases_for(item, refresh=False):
             if entry["asset"] and not entry["prerelease"]:
                 latest = entry["asset"]
                 break
+        latest_stable = latest
         if latest is None:
             for entry in releases:
                 if entry["asset"]:
@@ -796,9 +797,57 @@ def _releases_for(item, refresh=False):
                 "No release file matches %s in %s %s."
                 % (item.get("asset"), item["repo"], newest)
             )
-        record = {"time": time.time(), "latest": latest, "releases": releases}
+        latest_any = next((entry["asset"] for entry in releases if entry["asset"]), None)
+        record = {
+            "time": time.time(), "latest": latest, "latest_stable": latest_stable,
+            "latest_any": latest_any or latest, "releases": releases,
+        }
         _cache_put(key, record)
         return record
+
+
+def _want_beta(allow_beta=None):
+    if allow_beta is not None:
+        return bool(allow_beta)
+    try:
+        return bool(settings.load().get("store_betas"))
+    except Exception:
+        return False
+
+
+def pick_latest(record, allow_beta=False):
+    """Newest release file from a cached record. With allow_beta, pre-releases count too."""
+    if not isinstance(record, dict):
+        return None
+    any_rel = record.get("latest_any") or record.get("latest")
+    stable = record.get("latest_stable")
+    if stable is None:
+        for entry in record.get("releases") or []:
+            if isinstance(entry, dict) and entry.get("asset") and not entry.get("prerelease"):
+                stable = entry["asset"]
+                break
+    if any_rel is None:
+        for entry in record.get("releases") or []:
+            if isinstance(entry, dict) and entry.get("asset"):
+                any_rel = entry["asset"]
+                break
+    picked = any_rel if allow_beta else stable
+    if picked is None:
+        picked = any_rel or stable
+    return dict(picked) if picked else None
+
+
+def pick_latest_tag(releases, allow_beta=False):
+    """Tag the Store picks now from a newest-first release list (same rule as pick_latest)."""
+    rows = [entry for entry in (releases or []) if isinstance(entry, dict) and entry.get("tag")]
+    if not rows:
+        return ""
+    if allow_beta:
+        return rows[0]["tag"]
+    for entry in rows:
+        if not entry.get("prerelease"):
+            return entry["tag"]
+    return rows[0]["tag"]
 
 
 def _direct_release(item):
@@ -816,14 +865,31 @@ def _direct_release(item):
     }
 
 
-def latest_release(item, refresh=False):
-    """Return {tag, name, url, size, ...} for the newest release file that matches item['asset']."""
+def latest_release(item, refresh=False, allow_beta=None):
+    """Return {tag, name, url, size, ...} for the newest release file that matches item['asset'].
+
+    A pre-release is picked only when the Store beta switch is on, or when the project
+    has no stable release with a file.
+    """
     if item.get("direct"):
         return _direct_release(item)
-    return dict(_releases_for(item, refresh)["latest"])
+    picked = pick_latest(_releases_for(item, refresh), _want_beta(allow_beta))
+    if picked is None:
+        raise StoreError("This project has no release file yet.")
+    return picked
 
 
-def latest_release_light(item, refresh=False):
+_FEED_PRERELEASE_RE = re.compile(
+    r"[-._](alpha|beta|rc|pre|preview|dev|nightly|canary|snapshot|experimental|test)", re.IGNORECASE
+)
+
+
+def _feed_tag_is_prerelease(tag):
+    """True when a release tag looks like a pre-release (the Atom feed has no flag for it)."""
+    return bool(_FEED_PRERELEASE_RE.search(str(tag or "")))
+
+
+def latest_release_light(item, refresh=False, allow_beta=None):
     """Newest release tag for Store cards and checks, without one GitHub API call per item.
 
     Order: PS5 Homebrew Catalog file, fresh saved GitHub API result, GitHub release feed,
@@ -832,26 +898,41 @@ def latest_release_light(item, refresh=False):
     """
     if item.get("direct"):
         return _direct_release(item)
+    beta = _want_beta(allow_beta)
     key = "%s|%s" % (item["repo"], item.get("asset", ""))
     cached = _cache_get(key)
     fresh = cached is not None and time.time() - cached["time"] < CACHE_MAX_AGE
     if fresh and not refresh:
-        return dict(cached["latest"], saved=True)
+        picked = pick_latest(cached, beta)
+        if picked is not None:
+            return dict(picked, saved=True)
     feed = None
     try:
         feed = feed_latest(item, refresh=refresh)
     except StoreError:
         feed = None
     if feed and feed.get("tag"):
-        if cached and (cached.get("latest") or {}).get("tag") == feed["tag"]:
-            return dict(cached["latest"], saved=True)
+        saved_rel = pick_latest(cached, beta) if cached is not None else None
+        if saved_rel and saved_rel.get("tag") == feed["tag"]:
+            return dict(saved_rel, saved=True)
+        if not beta and _feed_tag_is_prerelease(feed["tag"]):
+            # The Atom feed also shows pre-releases. Read the real list so the newest
+            # stable file is picked while the beta switch is off.
+            picked = pick_latest(_releases_for(item, refresh), beta)
+            if picked is not None:
+                return picked
         return {
             "tag": feed["tag"], "label": feed["tag"], "name": "", "url": "", "size": 0,
             "prerelease": False, "published": feed.get("published") or "", "feed": True,
         }
     if cached is not None:
-        return dict(cached["latest"], saved=True, stale=True)
-    return dict(_releases_for(item, refresh)["latest"])
+        picked = pick_latest(cached, beta)
+        if picked is not None:
+            return dict(picked, saved=True, stale=True)
+    picked = pick_latest(_releases_for(item, refresh), beta)
+    if picked is None:
+        raise StoreError("This project has no release file yet.")
+    return picked
 
 
 def list_releases(item, refresh=False):
@@ -1087,6 +1168,90 @@ def repo_releases(repo, refresh=False):
     with _repo_lock:
         _repo_cache[repo] = {"time": time.time(), "releases": releases}
     return _copy_releases(releases)
+
+
+# -- install history for rollback --------------------------------------------
+
+STORE_HISTORY_PATH = os.path.join(settings.DATA_DIR, "store_installs.json")
+_store_history_lock = threading.Lock()
+STORE_HISTORY_MAX = 200
+STORE_HISTORY_PER_ITEM = 4
+
+
+def _read_install_history():
+    try:
+        with open(STORE_HISTORY_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, list):
+        return []
+    return [entry for entry in data if isinstance(entry, dict) and entry.get("id")]
+
+
+def _write_install_history(items):
+    settings.ensure_dirs()
+    folder = os.path.dirname(STORE_HISTORY_PATH)
+    os.makedirs(folder, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=folder, suffix=".json")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(items[:STORE_HISTORY_MAX], f, indent=2)
+        os.replace(tmp, STORE_HISTORY_PATH)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+def record_install(item_id, entry):
+    """Keep the last PS5 installs of a Store item (tag, file and old copy) for rollback."""
+    item_id = str(item_id or "").strip()
+    if not item_id or not isinstance(entry, dict):
+        return None
+    record = dict(entry)
+    record["id"] = item_id
+    record.setdefault("time", time.strftime("%Y-%m-%d %H:%M:%S"))
+    with _store_history_lock:
+        items = _read_install_history()
+        items.insert(0, record)
+        kept = []
+        counts = {}
+        for row in items:
+            key = row.get("id")
+            counts[key] = counts.get(key, 0) + 1
+            if counts[key] <= STORE_HISTORY_PER_ITEM:
+                kept.append(row)
+            if len(kept) >= STORE_HISTORY_MAX:
+                break
+        try:
+            _write_install_history(kept)
+        except OSError:
+            pass
+    return record
+
+
+def list_installs(item_id=""):
+    """PS5 install records for one item (or all), newest first."""
+    wanted = str(item_id or "").strip()
+    with _store_history_lock:
+        items = _read_install_history()
+    if wanted:
+        items = [row for row in items if row.get("id") == wanted]
+    return items
+
+
+def get_install_record(item_id, backup_name):
+    """Install record that owns one old copy in data/backups, or None."""
+    name = str(backup_name or "").strip()
+    if not name:
+        return None
+    for row in list_installs(item_id):
+        if row.get("backup") == name:
+            return row
+    return None
 
 
 def find_repo_asset(repo, tag, asset_name):

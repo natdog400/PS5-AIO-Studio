@@ -74,6 +74,7 @@
       <button class="nav-item" data-page="processes"><svg class="icon"><use href="#i-cpu"/></svg><span>Processes</span></button>
       <button class="nav-item" data-page="monitor"><svg class="icon"><use href="#i-pulse"/></svg><span>Monitor</span></button>
       <button class="nav-item" data-page="hen"><svg class="icon"><use href="#i-shield"/></svg><span>HEN</span></button>
+      <button class="nav-item" data-page="services"><svg class="icon"><use href="#i-server"/></svg><span>Services</span></button>
       <button class="nav-item" data-page="logs"><svg class="icon"><use href="#i-pulse"/></svg><span>Logs</span></button>
       <button class="nav-item" data-page="files"><svg class="icon"><use href="#i-folder"/></svg><span>Files</span></button>
       <button class="nav-item" data-page="media"><svg class="icon"><use href="#i-archive"/></svg><span>Saves &amp; Media</span></button>
@@ -88,7 +89,7 @@
       <div id="side-host" class="side-host">Not set</div>
       <div id="side-dots" class="side-dots"></div>
     </div>
-    <div class="side-foot" id="side-foot">v1.3 &middot; PS5 only</div>
+    <div class="side-foot" id="side-foot">v1.4 &middot; PS5 only</div>
   </aside>
 
   <main class="main">
@@ -267,11 +268,12 @@
         <button id="store-latest" class="btn btn-soft" type="button" title="Check the newest release of every item with GitHub release feeds and saved results. It does not use the GitHub API limit. The answer is cached for 30 minutes."><svg class="icon"><use href="#i-refresh"/></svg><span>Check latest versions</span></button>
         <button id="store-check" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-shield"/></svg><span>Check installed</span></button>
         <button id="store-add" class="btn btn-primary" type="button" title="Add your own item from any GitHub repository. It gets the same card and version picker as the built-in items."><svg class="icon"><use href="#i-plus"/></svg><span>Add item</span></button>
+        <label class="check store-beta-check" title="When on, the newest pre-release file counts as the latest version."><input id="store-betas" type="checkbox"><span>Include beta releases</span></label>
         <div id="store-cats" class="chips"></div>
         <span id="store-check-info" class="muted small"></span>
         <span id="store-latest-info" class="muted small"></span>
       </div>
-      <p class="store-note muted small">Each card shows the newest release on GitHub. Version checks use the GitHub release feed and saved results, so they work without a token. <b>Versions</b> and installs read the release files from the GitHub API. Cards with a <b>Catalog</b> badge come from the <a href="https://prosperostore.net/" target="_blank" rel="noopener">PS5 Homebrew Catalog</a> (about 300 native PS5 apps) and install the release file listed there, checked with its SHA-256. Press <b>Versions</b> on a GitHub card to install an older release, for example when a newer one does not work on your PS5. Press <b>Add item</b> to add any GitHub project to the Store on this PC.</p>
+      <p class="store-note muted small">Each card shows the newest release on GitHub. Version checks use the GitHub release feed and saved results, so they work without a token. <b>Versions</b> and installs read the release files from the GitHub API. Cards with a <b>Catalog</b> badge come from the <a href="https://prosperostore.net/" target="_blank" rel="noopener">PS5 Homebrew Catalog</a> (about 300 native PS5 apps) and install the release file listed there, checked with its SHA-256. Press <b>Versions</b> on a GitHub card to install an older release, for example when a newer one does not work on your PS5. Press <b>Add item</b> to add any GitHub project to the Store on this PC. <b>Versions</b> shows the SHA-256 of each release file. When a newer ELF is installed on the PS5, the file it replaces is kept in <code>data/backups</code> and can be put back from <b>Versions</b> (<b>Put this copy back</b>).</p>
       <div id="store-grid" class="store-grid"></div>
       <div class="card pop" style="--d:40ms">
         <div class="card-head">
@@ -493,10 +495,12 @@
             <p class="muted small"><span id="pkg-live" class="live-dot"></span><span id="pkg-live-text">Live view of nexHEN's queue.</span></p>
           </div>
           <div class="queue-head-actions">
+            <button id="pkg-preflight" class="btn btn-soft btn-sm" type="button" title="Check nexHEN's queue: base game first, then patch and DLC, plus duplicate names."><svg class="icon"><use href="#i-shield"/></svg><span>Queue check</span></button>
             <button id="pkg-delafter" class="btn btn-soft btn-sm" type="button" disabled title="Ask nexHEN to delete each .pkg from the console after it installs."><svg class="icon"><use href="#i-trash"/></svg><span>Delete .pkg after install: Off</span></button>
             <button id="pkg-clear" class="btn btn-soft btn-sm" disabled><svg class="icon"><use href="#i-trash"/></svg><span>Clear finished</span></button>
           </div>
         </div>
+        <div id="pkg-preflight-box" class="notice soft" hidden></div>
         <div id="pkg-queue" class="queue"></div>
       </div>
 
@@ -651,6 +655,76 @@
         <div class="card-foot">
           <button id="hen-save-payloads" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-check"/></svg><span>Save startup list</span></button>
         </div>
+      </div>
+    </section>
+
+    <!-- Services -->
+    <section id="page-services" class="page">
+      <div class="card pop" style="--d:0ms">
+        <div class="card-head">
+          <div class="head-icon tint-blue"><svg class="icon"><use href="#i-server"/></svg></div>
+          <div class="head-text">
+            <h2>Payload services on the PS5</h2>
+            <p class="muted small">Looks for companion payloads on their ports: ShadowMountPlus (10101), Elf Arsenal (6969), Payload Manager (8084), ezRemote Server (6701), PS5-Suite (17382), Web file manager (8888), Y2JB payload API (47291), Garlic SaveMgr (8082) and ps5-exporter (9100). The buttons open their own pages in a new tab. These payload services have no login, so use them on a trusted network only.</p>
+          </div>
+          <button id="svc-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div id="svc-companions" class="svc-grid"></div>
+        <h3 class="subhead">Running HEN and payloads</h3>
+        <p class="muted small">Read from <code>ps</code> in shsrv (port 2323). Tells you which HEN, kstuff build and tools are running now.</p>
+        <div id="svc-detected" class="chips"></div>
+      </div>
+
+      <div class="card pop" style="--d:40ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-disc"/></svg></div>
+          <div class="head-text">
+            <h2>ShadowMountPlus library</h2>
+            <p class="muted small">Uses the ShadowMountPlus HTTP API on port 10101 (the payload listens on the network when <code>allow_lan_access</code> is on). Mount and unmount your managed games, run a scan, and read storage and the debug log. It does not uninstall or delete games.</p>
+          </div>
+          <span id="sm-pill" class="badge b-gray">Not checked</span>
+        </div>
+        <div id="sm-notice" class="notice" hidden></div>
+        <div id="sm-info" class="muted small"></div>
+        <div class="card-foot">
+          <button id="sm-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+          <button id="sm-scan" class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-search"/></svg><span>Scan games</span></button>
+          <button id="sm-log-btn" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-file"/></svg><span>Debug log</span></button>
+        </div>
+        <pre id="sm-log" class="term" hidden></pre>
+        <div id="sm-games" class="games-list"></div>
+        <div id="sm-storage" class="muted small"></div>
+      </div>
+
+      <div class="card pop" style="--d:80ms">
+        <div class="card-head">
+          <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-wifi"/></svg></div>
+          <div class="head-text">
+            <h2>nanoDNS settings</h2>
+            <p class="muted small">Reads and writes <code>/data/nanodns/nanodns.ini</code> and shows the tail of <code>/data/nanodns/nanodns.log</code> over FTP. The old file is copied to <code>data/backups/nanodns</code> on this PC before a save. Restart nanoDNS on the PS5 (or reload HEN) to apply the new file. <a href="https://github.com/drakmor/nanoDNS" target="_blank" rel="noopener">nanoDNS README</a></p>
+          </div>
+          <span id="nd-pill" class="badge b-gray">Not loaded</span>
+        </div>
+        <div id="nd-summary" class="muted small"></div>
+        <textarea id="nd-text" class="input mono nd-text" rows="14" spellcheck="false" placeholder="[general]"></textarea>
+        <div class="card-foot">
+          <button id="nd-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Read from PS5</span></button>
+          <button id="nd-save" class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-check"/></svg><span>Save nanoDNS.ini</span></button>
+          <button id="nd-log-btn" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-file"/></svg><span>Show log</span></button>
+        </div>
+        <pre id="nd-log" class="term" hidden></pre>
+      </div>
+
+      <div class="card pop" style="--d:120ms">
+        <div class="card-head">
+          <div class="head-icon tint-green"><svg class="icon"><use href="#i-bolt"/></svg></div>
+          <div class="head-text">
+            <h2>HEN plugins (etaHEN and OnionHEN)</h2>
+            <p class="muted small">Lists <code>/data/etaHEN/plugins</code> and <code>/data/etaHEN/game_plugins/&lt;TITLEID&gt;</code> over FTP. Remove a plugin here when it causes a problem. Other HEN builds keep their plugins in their own folders; use Files to browse them.</p>
+          </div>
+          <button id="plug-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div id="plug-list" class="games-list"></div>
       </div>
     </section>
 
@@ -968,6 +1042,8 @@
               <span class="muted small">Only for apps with a version check, like Padrino Store. Off by default, so apps that update themselves can do it. Automatic updates use the same safe update with staging and checks.</span>
               <label class="check"><input id="set-check-updates" type="checkbox"><span>Check for app, payload and HEN updates when the app opens</span></label>
               <span class="muted small">Checks GitHub for newer releases of installed PS5 apps, payloads on the PS5 and files in your payload library, and shows them on the Dashboard. Nothing installs until you press Update.</span>
+              <label class="check"><input id="set-store-betas" type="checkbox"><span>Include beta (pre-release) releases in the Store</span></label>
+              <span class="muted small">When on, the Store's latest version and <b>Check latest versions</b> pick pre-release files too. You can still pick any older release with <b>Versions</b>.</span>
             </div>
             <div class="form-actions">
               <button id="save-settings" class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-check"/></svg><span>Save and test</span></button>
@@ -982,6 +1058,22 @@
             <span>Shell server (shsrv): port 2323</span>
             <span>Kernel log (klogsrv): port 3232</span>
           </div>
+        </div>
+        <div class="card pop" style="--d:40ms">
+          <div class="card-head">
+            <div class="head-icon tint-violet"><svg class="icon"><use href="#i-console"/></svg></div>
+            <div class="head-text">
+              <h2>Console profiles</h2>
+              <p class="muted small">Keep more than one PS5 (for example living room, bedroom) and switch between them. <b>Use</b> changes the PS5 address in Settings.</p>
+            </div>
+          </div>
+          <div id="consoles-list" class="games-list"></div>
+          <div class="alt-row">
+            <input id="console-name" class="input repo-name" type="text" maxlength="40" placeholder="Name (for example Living room)" autocomplete="off">
+            <input id="console-host" class="input" type="text" maxlength="255" placeholder="192.168.1.50" autocomplete="off" spellcheck="false">
+            <button id="console-add" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-plus"/></svg><span>Add profile</span></button>
+          </div>
+          <span class="muted small">If the address field is empty, the PS5 address above is used.</span>
         </div>
         <div class="card pop" style="--d:80ms">
           <div class="card-head">

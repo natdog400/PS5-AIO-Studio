@@ -29,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ps5link import (
     __version__, autoloader, console, discover, dumpcheck, dumper, forge, ftpclient, history, klog, media, mediapreview,
-    monitor, nexhen, payloads, pkg, saves, selftest, settings, shell, store,
+    monitor, nexhen, payloads, pkg, saves, selftest, services, settings, shell, store,
 )
 
 ROOT = settings.ROOT
@@ -120,6 +120,7 @@ API_ERRORS = (
     ftpclient.FTPError, payloads.PayloadError, pkg.PkgError, store.StoreError,
     shell.ShellError, nexhen.NexhenError, autoloader.AutoloaderError, dumper.DumperError,
     saves.SavesError, media.MediaError, monitor.MonitorError, dumpcheck.DumpCheckError,
+    services.ServiceError,
 )
 
 
@@ -364,6 +365,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, nexhen.get_config(settings.load()))
             if route == "/api/hen/payloads":
                 return self.send_json(200, nexhen.list_payloads(settings.load()))
+            if route == "/api/hen/plugins":
+                return self.send_json(200, services.plugins_list(settings.load()))
+            if route == "/api/services":
+                return self.api_services()
+            if route == "/api/shadowmount/log":
+                kind = "kernel" if query.get("kind", ["debug"])[0] == "kernel" else "debug"
+                return self.send_json(200, {"ok": True, "kind": kind, "text": services.sm_log(settings.load(), kind)})
+            if route == "/api/nanodns":
+                return self.send_json(200, services.nanodns_read(settings.load()))
+            if route == "/api/store/installs":
+                return self.send_json(200, {"ok": True, "items": store.list_installs(query.get("id", [""])[0])})
+            if route == "/api/consoles":
+                current = settings.load()
+                return self.send_json(200, {
+                    "ok": True, "consoles": current.get("consoles") or [], "host": current.get("host") or "",
+                })
             if route == "/api/resources":
                 return self.send_json(200, {"items": store.load_resources()})
             if route == "/api/autoloader/info":
@@ -535,6 +552,20 @@ class Handler(BaseHTTPRequestHandler):
                 body = self.read_json()
                 result = nexhen.save_payloads(settings.load(), body.get("entries"))
                 return self.send_json(200, result)
+            if route == "/api/hen/plugins/delete":
+                body = self.read_json()
+                return self.send_json(200, services.plugin_delete(settings.load(), str(body.get("path") or "")))
+            if route == "/api/shadowmount/action":
+                return self.api_shadowmount_action()
+            if route == "/api/nanodns/save":
+                body = self.read_json()
+                return self.send_json(200, services.nanodns_save(settings.load(), body.get("text")))
+            if route == "/api/store/rollback":
+                return self.api_store_rollback()
+            if route == "/api/consoles":
+                return self.api_consoles()
+            if route == "/api/pkg/preflight":
+                return self.send_json(200, services.pkg_queue_check(settings.load()))
             if route == "/api/autoloader/install":
                 body = self.read_json()
                 mode = str(body.get("mode") or "install")
@@ -1167,6 +1198,8 @@ class Handler(BaseHTTPRequestHandler):
         cfg = None
         app_folder = None
         app_info = {}
+        backup_path = ""
+        backup_asset = ""
         if mode in ("ps5", "run"):
             cfg = settings.load()
             if not cfg["host"]:
@@ -1197,6 +1230,8 @@ class Handler(BaseHTTPRequestHandler):
                                     bump += 1
                                     backup = os.path.join(settings.BACKUP_DIR, "%s-%d-%s" % (stamp, bump, name))
                                 client.download(remote, backup)
+                                backup_path = backup
+                                backup_asset = name
                                 steps.append("kept the old PS5 copy in data/backups/%s" % os.path.basename(backup))
                             except ftpclient.FTPError:
                                 pass  # a failed backup does not stop the install
@@ -1218,10 +1253,26 @@ class Handler(BaseHTTPRequestHandler):
             "store", item["name"], tag=release.get("tag"), mode=mode, size=size,
             sha256=sha256, message=message,
         )
+        if not is_app and mode in ("ps5", "run"):
+            try:
+                store.record_install(item["id"], {
+                    "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "tag": release.get("tag") or "",
+                    "asset": name,
+                    "sha256": sha256,
+                    "size": size,
+                    "remote": posixpath.join(ftpclient.norm(item.get("install_dir") or "/data/nexHEN/payloads"), name),
+                    "backup": os.path.basename(backup_path) if backup_path else "",
+                    "backup_asset": backup_asset if backup_path else "",
+                    "mode": mode,
+                })
+            except OSError:
+                pass
         out = {
             "ok": True, "message": message, "tag": release["tag"], "asset": name,
             "size": size, "sha256": sha256, "verified": verified,
             "kind": "app" if is_app else "elf",
+            "backup": os.path.basename(backup_path) if backup_path else "",
         }
         if app_folder:
             out["app_folder"] = app_folder
@@ -2062,17 +2113,155 @@ class Handler(BaseHTTPRequestHandler):
         refresh = query.get("refresh", ["0"])[0] == "1"
         item = store.get_item(item_id)
         releases = store.list_releases(item, refresh=refresh)
-        latest_tag = next((entry["tag"] for entry in releases if not entry.get("prerelease")), "")
-        if not latest_tag and releases:
-            latest_tag = releases[0]["tag"]
+        want_beta = bool(settings.load().get("store_betas"))
+        latest_tag = store.pick_latest_tag(releases, want_beta)
         out = []
         for entry in releases:
             out.append({
                 "tag": entry["tag"], "name": entry["name"], "size": entry["size"],
                 "prerelease": bool(entry.get("prerelease")), "published": entry.get("published") or "",
-                "latest": entry["tag"] == latest_tag,
+                "sha256": entry.get("sha256") or "", "latest": entry["tag"] == latest_tag,
             })
-        return self.send_json(200, {"ok": True, "id": item["id"], "latest": latest_tag, "releases": out})
+        return self.send_json(200, {
+            "ok": True, "id": item["id"], "latest": latest_tag, "betas": want_beta, "releases": out,
+        })
+
+    # -- companion services, ShadowMountPlus, nanoDNS, profiles --------------
+
+    def api_services(self):
+        cfg = settings.load()
+        if not cfg.get("host"):
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        return self.send_json(200, {
+            "ok": True, "host": cfg["host"],
+            "companions": services.probe_companions(cfg),
+            "shadowmount": services.sm_overview(cfg),
+            "detected": services.detect_payloads(cfg),
+        })
+
+    def api_shadowmount_action(self):
+        body = self.read_json()
+        action = str(body.get("action") or "").strip().lower()
+        cfg = settings.load()
+        title_id = str(body.get("title_id") or "").strip().upper()
+        mode = str(body.get("mode") or "").strip().lower()
+        if action == "scan":
+            services.sm_scan(cfg)
+            message = "ShadowMountPlus started a full scan."
+        elif action == "mount":
+            services.sm_mount(cfg, title_id, mode)
+            message = "Mount request sent for %s." % title_id
+        elif action == "unmount":
+            services.sm_unmount(cfg, title_id)
+            message = "Unmount request sent for %s." % title_id
+        elif action == "refresh":
+            message = "ShadowMountPlus status refreshed."
+        else:
+            raise ApiError(400, "Unknown ShadowMountPlus action.")
+        return self.send_json(200, {
+            "ok": True, "message": message, "shadowmount": services.sm_overview(cfg),
+        })
+
+    def api_store_rollback(self):
+        body = self.read_json()
+        cfg = settings.load()
+        if not cfg.get("host"):
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        item = store.get_item(str(body.get("id") or ""))
+        if store.is_app(item):
+            raise ApiError(
+                400,
+                "For an app, put the old folder back from Settings (App backups on the PS5) or install "
+                "an older version with Versions. This rollback is for ELF payloads.",
+            )
+        backup_name = str(body.get("backup") or "").strip()
+        if (
+            not backup_name or backup_name in (".", "..") or "/" in backup_name
+            or "\\" in backup_name or "\x00" in backup_name
+        ):
+            raise ApiError(400, "Pick an old copy from the list.")
+        backup_path = os.path.join(settings.BACKUP_DIR, backup_name)
+        if not os.path.isfile(backup_path):
+            raise ApiError(404, "That old copy is not in data/backups on this PC anymore.")
+        record = store.get_install_record(item["id"], backup_name)
+        if record is None:
+            raise ApiError(404, "That old copy is not in the install history for this item. Open Versions from the item card to see the copies kept for it.")
+        asset = str(record.get("backup_asset") or record.get("asset") or "").strip()
+        if not asset or asset != os.path.basename(asset) or "\x00" in asset:
+            raise ApiError(400, "Cannot tell which file name to put back. Install the current version first, then try again.")
+        remote = posixpath.join(ftpclient.norm(item.get("install_dir") or "/data/nexHEN/payloads"), asset)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        current_backup = ""
+        with ftpclient.PS5FTP(cfg) as client:
+            try:
+                entries = client.listdir(posixpath.dirname(remote))
+                existing = next((e for e in entries if not e["dir"] and e["name"] == asset), None)
+            except ftpclient.FTPError:
+                existing = None
+            if existing is not None:
+                candidate = os.path.join(settings.BACKUP_DIR, "%s-%s" % (stamp, asset))
+                bump = 1
+                while os.path.exists(candidate):
+                    bump += 1
+                    candidate = os.path.join(settings.BACKUP_DIR, "%s-%d-%s" % (stamp, bump, asset))
+                try:
+                    client.download(remote, candidate)
+                    current_backup = candidate
+                except ftpclient.FTPError:
+                    current_backup = ""
+            client.upload(backup_path, remote, ensure_parent=True)
+        old_tag = str((record or {}).get("tag") or "old copy")
+        message = "%s: put the old copy %s back on the PS5 at %s." % (item["name"], old_tag, remote)
+        if current_backup:
+            message += " The file that was there before is kept in data/backups/%s." % os.path.basename(current_backup)
+        try:
+            store.record_install(item["id"], {
+                "time": time.strftime("%Y-%m-%d %H:%M:%S"), "tag": old_tag + " (put back)",
+                "asset": asset, "sha256": "", "size": os.path.getsize(backup_path), "remote": remote,
+                "backup": os.path.basename(current_backup) if current_backup else "",
+                "backup_asset": asset if current_backup else "", "mode": "rollback",
+            })
+        except OSError:
+            pass
+        history.add("store", item["name"], tag=old_tag, mode="ps5", message=message)
+        return self.send_json(200, {"ok": True, "message": message, "remote": remote})
+
+    def api_consoles(self):
+        body = self.read_json()
+        action = str(body.get("action") or "add").strip().lower()
+        cfg = settings.load()
+        consoles = list(cfg.get("consoles") or [])
+        if action == "add":
+            host = str(body.get("host") or "").strip() or cfg.get("host") or ""
+            if not host or len(host) > 255 or any(ch.isspace() for ch in host):
+                raise ApiError(400, "Enter a valid PS5 IP address for the console profile.")
+            if any(str(c.get("host") or "").lower() == host.lower() for c in consoles):
+                raise ApiError(400, "That console is already in the list.")
+            if len(consoles) >= settings.CONSOLE_MAX:
+                raise ApiError(400, "You can keep up to %d console profiles." % settings.CONSOLE_MAX)
+            name = str(body.get("name") or "").strip()[:40] or host
+            consoles.append({"name": name, "host": host})
+            cfg = settings.save(dict(cfg, consoles=consoles))
+            message = "Saved the console profile %s (%s)." % (name, host)
+        elif action == "remove":
+            host = str(body.get("host") or "").strip().lower()
+            kept = [c for c in consoles if str(c.get("host") or "").lower() != host]
+            if len(kept) == len(consoles):
+                raise ApiError(404, "That console profile was not found.")
+            cfg = settings.save(dict(cfg, consoles=kept))
+            message = "Console profile removed."
+        elif action == "switch":
+            host = str(body.get("host") or "").strip()
+            match = next((c for c in consoles if str(c.get("host") or "").lower() == host.lower()), None)
+            if match is None:
+                raise ApiError(404, "That console profile was not found.")
+            cfg = settings.save(dict(cfg, host=match["host"], consoles=consoles))
+            message = "Now using %s (%s)." % (match["name"], match["host"])
+        else:
+            raise ApiError(400, "Unknown console profile action.")
+        return self.send_json(200, {
+            "ok": True, "message": message, "config": cfg, "consoles": cfg.get("consoles") or [],
+        })
 
     # -- discovery, kernel log, processes, HEN settings ---------------------
 

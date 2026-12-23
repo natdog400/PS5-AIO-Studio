@@ -163,6 +163,20 @@ Thank you to all the developers and communities listed below.
 | r/ps5homebrew | Reddit community | Guide | https://www.reddit.com/r/ps5homebrew/ |
 | PS5 payloads mirror (itsPLK) | itsPLK | Guide | https://github.com/itsPLK/ps5-payloads-mirror |
 | PS5 Payloads Atlas | lucaszhongsj | Guide | https://github.com/lucaszhongsj/ps5-payloads-atlas |
+| Y2JB Autoloader guide | ps5-jb-guide | Jailbreak | https://ps5-jb-guide.vercel.app/en/guias/y2jb-autoloader |
+| Y2JB Installer (PC app) | jamesst20 | Jailbreak | https://github.com/jamesst20/ps5-y2jb-installer |
+| Elf Arsenal | soniciso | Tool | https://git.etawen.dev/soniciso/elf-arsenal |
+| Kraken Mount | quer3q | Tool | https://github.com/quer3q/kraken-mount |
+| PS5-Suite | manos555555 | App | https://github.com/manos555555/PS5-Suite |
+| PS5 Nexus Manager | Edigax | Jailbreak | https://github.com/Edigax/PS5-Nexus |
+| PS5-Tools | maxjivi05 | Jailbreak | https://github.com/maxjivi05/PS5-Tools |
+| ezRemote Server | Brewology listing | Server | https://store.brewology.com/ps5/ezremote-server |
+| ezRemote Client | Brewology listing | App | https://store.brewology.com/ps5/ezremote-client |
+| Web file manager | Brewology listing | Server | https://store.brewology.com/ps5/web-file-manager |
+| nanoDNS Encore (13.60) | niakw | Server | https://store.brewology.com/ps5/nanodns-13-60 |
+| AnchorPS5 | Kuroge | App | https://gbatemp.net/threads/anchorps5-browse-download-and-update-ps5-homebrew-from-your-pc.684934/ |
+| PlayBridge | ramalhoboss | App | https://github.com/ramalhoboss/PlayBridge |
+| Brewology: what is new (PS5) | Brewology | Guide | https://store.brewology.com/ps5/new/ |
 
 ## Tools and libraries
 

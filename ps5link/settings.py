@@ -52,9 +52,33 @@ DEFAULTS = {
     "auto_update_apps": False,
     "check_updates_startup": True,
     "github_token": "",
+    "store_betas": False,
+    "consoles": [],
 }
 
-BOOL_KEYS = ("keep_app_backup", "auto_update_apps", "check_updates_startup")
+BOOL_KEYS = ("keep_app_backup", "auto_update_apps", "check_updates_startup", "store_betas")
+CONSOLE_MAX = 12
+
+def clean_consoles(raw):
+    """Keep a short list of named console profiles: [{name, host}]."""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    seen = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        host = str(item.get("host") or "").strip()
+        if not host or len(host) > 255 or any(ch.isspace() for ch in host):
+            continue
+        if host.lower() in seen:
+            continue
+        name = str(item.get("name") or "").strip()[:40] or host
+        seen.add(host.lower())
+        out.append({"name": name, "host": host})
+        if len(out) >= CONSOLE_MAX:
+            break
+    return out
 
 PORT_KEYS = (
     ("ftp_port", "FTP port"),
@@ -106,6 +130,7 @@ def load():
     cfg["github_token"] = str(cfg.get("github_token") or "").strip()[:200]
     for key in BOOL_KEYS:
         cfg[key] = _as_bool(cfg.get(key), DEFAULTS[key])
+    cfg["consoles"] = clean_consoles(raw.get("consoles") if isinstance(raw, dict) else [])
     return cfg
 
 
@@ -133,6 +158,8 @@ def save(raw):
     for key in BOOL_KEYS:
         if key in raw:
             cfg[key] = _as_bool(raw[key], cfg[key])
+    if "consoles" in raw:
+        cfg["consoles"] = clean_consoles(raw["consoles"])
     ensure_dirs()
     fd, tmp = tempfile.mkstemp(dir=DATA_DIR, suffix=".json")
     try:

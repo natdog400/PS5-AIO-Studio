@@ -22,6 +22,7 @@ const PAGE_META = {
   processes: ["Processes", "See what runs on your PS5 and stop payloads."],
   monitor: ["Monitor", "Temperatures, fan, CPU, memory and storage from ps5-exporter."],
   hen: ["HEN", "nexHEN services and startup payloads, over FTP."],
+  services: ["Services", "Companion payloads, ShadowMountPlus, nanoDNS and HEN plugins."],
   logs: ["Logs", "Live kernel log from your PS5."],
   files: ["Files", "Browse and move files on your PS5 over FTP."],
   media: ["Saves & Media", "Back up saves, and browse screenshots and video clips."],
@@ -75,6 +76,9 @@ const state = {
     restore: null,
   },
   pkg: { installer: false, items: [], error: "", deleteAfter: false, loaded: false },
+  pkgPreflight: null,
+  pkgSig: "",
+  services: { data: null, nanodns: null, plugins: null, loaded: false, loading: false, error: "", ndLogOpen: false, smLogOpen: false },
   pkgFiles: [],
   pkgUploading: false,
   pkgUploadName: "",
@@ -330,6 +334,8 @@ function catIcon(cat) {
 }
 
 async function loadStore() {
+  const betaBox = $("#store-betas");
+  if (betaBox) betaBox.checked = !!(state.config && state.config.store_betas);
   renderStoreCats();
   const grid = $("#store-grid");
   grid.innerHTML = Array.from({ length: 6 }, () => '<div class="skeleton skeleton-card"></div>').join("");
@@ -396,17 +402,23 @@ async function loadStoreLatest(refresh) {
 
 async function toggleVersions(btn) {
   const id = btn.dataset.versions;
-  const vp = state.storeVersions[id] || (state.storeVersions[id] = { open: false, loading: false, error: "", releases: [], latest: "" });
+  const vp = state.storeVersions[id] || (state.storeVersions[id] = { open: false, loading: false, error: "", releases: [], latest: "", installs: [], installsLoaded: false });
   vp.open = !vp.open;
   renderStore();
-  if (!vp.open || vp.releases.length || vp.loading) return;
+  if (!vp.open || vp.loading) return;
+  if (vp.releases.length && vp.installsLoaded) return;
   vp.loading = true;
   vp.error = "";
   renderStore();
   try {
-    const data = await api("/api/store/releases?id=" + encodeURIComponent(id));
+    const [data, hist] = await Promise.all([
+      api("/api/store/releases?id=" + encodeURIComponent(id)),
+      api("/api/store/installs?id=" + encodeURIComponent(id)).catch(() => ({ items: [] })),
+    ]);
     vp.releases = data.releases || [];
     vp.latest = data.latest || "";
+    vp.installs = hist.items || [];
+    vp.installsLoaded = true;
   } catch (e) {
     vp.error = e.message;
   }
@@ -517,12 +529,24 @@ function renderStore() {
       } else {
         const rows = (vp.releases || []).map((r) => `
           <div class="store-ver-row">
-            <div class="store-ver-text"><b>${esc(r.tag)}</b>${r.latest ? ' <span class="badge b-green" title="The newest stable release.">Latest</span>' : ""}${r.prerelease ? ' <span class="badge b-amber">Pre-release</span>' : ""}<span class="muted small">${esc(r.name)}${r.size ? " &middot; " + fmtBytes(r.size) : ""}${r.published ? " &middot; " + esc(String(r.published).slice(0, 10)) : ""}</span></div>
+            <div class="store-ver-text"><b>${esc(r.tag)}</b>${r.latest ? ' <span class="badge b-green" title="The newest release the Store picks now.">Latest</span>' : ""}${r.prerelease ? ' <span class="badge b-amber">Pre-release</span>' : ""}<span class="muted small">${esc(r.name)}${r.size ? " &middot; " + fmtBytes(r.size) : ""}${r.published ? " &middot; " + esc(String(r.published).slice(0, 10)) : ""}</span>${r.sha256 ? `<span class="muted small">SHA-256 <code>${esc(r.sha256.slice(0, 16))}...</code> <button class="btn btn-ghost btn-sm" type="button" data-copy-hash="${esc(r.sha256)}">Copy</button></span>` : ""}</div>
             <div class="store-ver-actions">${versionButtons(i, r, isApp, hasHost, noHostTip)}</div>
           </div>`).join("");
+        let historyHtml = "";
+        if (!isApp) {
+          const old = (vp.installs || []).filter((x) => x && x.backup);
+          const pastRows = old.map((x) => `
+            <div class="store-ver-row">
+              <div class="store-ver-text"><b>${esc(x.tag || "old copy")}</b><span class="muted small">${esc(x.backup_asset || x.asset || "")}${x.size ? " &middot; " + fmtBytes(x.size) : ""}${x.time ? " &middot; " + esc(x.time) : ""}</span></div>
+              <div class="store-ver-actions"><button class="btn btn-soft btn-sm" type="button" data-rollback="${esc(x.backup)}" data-rollback-id="${esc(i.id)}" data-rollback-asset="${esc(x.backup_asset || x.asset || "")}">${icon("refresh")}<span>Put this copy back</span></button></div>
+            </div>`).join("");
+          historyHtml = `<div class="store-versions-head"><b>Old copies kept on this PC (data/backups)</b><span class="muted small">Put back sends the old file to the PS5 and keeps the current one first. ELF payloads only.</span></div>` +
+            (pastRows || '<span class="muted small">No old file is kept for this item yet. Install a newer version on the PS5 once; the replaced file is then kept in data/backups for rollback.</span>');
+        }
         versionsHtml = `<div class="store-versions">
           <div class="store-versions-head"><b>Versions of ${esc(i.name)}</b><span class="muted small">Newest first. Press a button to install that version on this PC or on the PS5.</span></div>
           ${rows || '<span class="muted small">No release with a matching file was found.</span>'}
+          ${historyHtml}
         </div>`;
       }
     }
@@ -1046,6 +1070,11 @@ async function refreshPkgStatus() {
     loaded: true,
   };
   const items = state.pkg.items;
+  const sig = items.map((i) => i.id + "|" + i.state).join(",");
+  if (sig !== state.pkgSig) {
+    state.pkgSig = sig;
+    state.pkgPreflight = null;
+  }
   const active = items.filter((i) => PKG_ACTIVE.has(i.state)).length;
   const badge = $("#nav-installer-badge");
   badge.hidden = active === 0;
@@ -1243,6 +1272,7 @@ function renderPkg() {
   }
 
   updatePkgQueue();
+  renderPkgPreflight();
   const hasFinished = (state.pkg.items || []).some((i) => i.state === "done" || i.state === "error");
   $("#pkg-clear").disabled = !hasFinished;
   $("#pkg-live").className = "live-dot" + (host && state.pkg.installer ? " on" : "");
@@ -2425,7 +2455,9 @@ async function loadSettings() {
   $("#set-keep-app-backup").checked = cfg.keep_app_backup !== false;
   $("#set-auto-update-apps").checked = !!cfg.auto_update_apps;
   $("#set-check-updates").checked = cfg.check_updates_startup !== false;
+  $("#set-store-betas").checked = !!cfg.store_betas;
   loadBackups();
+  loadConsoles();
   renderSideConsole();
   await refreshStatus();
   renderSettingsStatus();
@@ -2454,6 +2486,7 @@ async function saveSettings(ev) {
         keep_app_backup: $("#set-keep-app-backup").checked,
         auto_update_apps: $("#set-auto-update-apps").checked,
         check_updates_startup: $("#set-check-updates").checked,
+        store_betas: $("#set-store-betas").checked,
       }),
     });
     state.config = cfg;
@@ -2477,7 +2510,7 @@ async function resetSettings() {
       body: JSON.stringify({
         host: "", ftp_port: 2121, elf_port: 9021, pkg_port: 9090, sh_port: 2323, klog_port: 3232,
         ftp_user: "anonymous", ftp_pass: "anonymous", github_token: "",
-        keep_app_backup: true, auto_update_apps: false, check_updates_startup: true,
+        keep_app_backup: true, auto_update_apps: false, check_updates_startup: true, store_betas: false,
       }),
     });
     state.config = cfg;
@@ -5336,6 +5369,371 @@ async function startDlcDump(titleId, btn) {
   if (btn && document.body.contains(btn)) btn.disabled = false;
 }
 
+/* ---------- services page, ShadowMountPlus, nanoDNS, plugins ---------- */
+
+async function loadServices() {
+  const st = state.services;
+  if (st.loading) return;
+  st.loading = true;
+  const comp = $("#svc-companions");
+  if (comp && !st.data) comp.innerHTML = skeletonCards(4, "skeleton-svc");
+  try {
+    const [data, nd, pl] = await Promise.all([
+      api("/api/services"),
+      api("/api/nanodns").catch((e) => ({ ok: false, error: e.message })),
+      api("/api/hen/plugins").catch((e) => ({ ok: false, error: e.message })),
+    ]);
+    st.data = data;
+    st.nanodns = nd;
+    st.plugins = pl;
+    st.loaded = true;
+    st.error = "";
+  } catch (e) {
+    st.error = e.message;
+    st.data = null;
+  }
+  st.loading = false;
+  renderServices();
+}
+
+function renderServices() {
+  const st = state.services;
+  const comp = $("#svc-companions");
+  if (comp) {
+    if (st.error) {
+      comp.innerHTML = '<div class="notice warn" style="margin:0;grid-column:1/-1">' + icon("alert") + "<div><b>Cannot check the PS5 services.</b><span>" + esc(st.error) + "</span></div>" + '<button class="btn btn-soft btn-sm" data-goto="settings">Open Settings</button></div>';
+    } else if (!st.data) {
+      comp.innerHTML = skeletonCards(4, "skeleton-svc");
+    } else {
+      const host = st.data.host || "";
+      const items = st.data.companions || [];
+      comp.innerHTML = items.map((c) => `
+        <div class="svc ${c.up ? "up" : "down"}">
+          <span class="svc-dot ${c.up ? "up" : "down"}"></span>
+          <div class="svc-text">
+            <div class="svc-name">${esc(c.name)}${c.version ? " v" + esc(c.version) : ""}</div>
+            <div class="svc-port" title="${esc(c.note)}">${esc(host)}:${c.port}${c.up ? "" : " - off"}</div>
+          </div>
+          ${c.up && c.url ? `<a class="btn btn-ghost btn-sm btn-link-open" href="${esc(c.url)}" target="_blank" rel="noopener" title="${esc(c.note)}">${icon("link")}<span>Open</span></a>` : ""}
+        </div>`).join("");
+    }
+  }
+  renderDetected();
+  renderShadowMount();
+  renderNanoDns();
+  renderPlugins();
+}
+
+function renderDetected() {
+  const box = $("#svc-detected");
+  if (!box) return;
+  const d = state.services.data && state.services.data.detected;
+  if (!d) { box.innerHTML = ""; return; }
+  if (!d.ok) {
+    box.innerHTML = '<span class="muted small">' + esc(d.error || "The shell server is off. Turn on shsrv to see the running payloads.") + "</span>";
+    return;
+  }
+  const rows = d.payloads || [];
+  if (!rows.length) { box.innerHTML = '<span class="muted small">No known payload names in the process list.</span>'; return; }
+  box.innerHTML = rows.map((p) => {
+    const cls = p.role === "hen" ? "b-green" : p.role === "kernel" ? "b-amber" : p.role === "service" ? "b-gray" : "b-blue";
+    const pids = (p.pids || []).filter((n) => n > 0).map((n) => "PID " + n).join(", ");
+    return `<span class="badge ${cls}" title="${esc((p.cmds || []).join(", "))}${pids ? " - " + pids : ""}">${esc(p.label)}</span>`;
+  }).join("");
+}
+
+function renderShadowMount() {
+  const pill = $("#sm-pill");
+  const notice = $("#sm-notice");
+  const info = $("#sm-info");
+  const gamesBox = $("#sm-games");
+  const storageBox = $("#sm-storage");
+  if (!pill) return;
+  const sm = state.services.data && state.services.data.shadowmount;
+  if (!sm) {
+    pill.className = "badge b-gray"; pill.textContent = "Not checked";
+    notice.hidden = true; info.textContent = ""; gamesBox.innerHTML = ""; storageBox.innerHTML = "";
+    return;
+  }
+  if (!sm.up) {
+    pill.className = "badge b-gray"; pill.textContent = "Offline";
+    notice.hidden = false; notice.className = "notice warn";
+    notice.innerHTML = icon("alert") + "<div><b>ShadowMountPlus API is not answering.</b><span>" + esc(sm.error || "") + "</span></div>";
+    info.textContent = ""; gamesBox.innerHTML = ""; storageBox.innerHTML = "";
+    return;
+  }
+  notice.hidden = true;
+  pill.className = "badge b-green";
+  pill.textContent = "API v" + (sm.api_version || 1) + (sm.version ? " - " + sm.version : "");
+  const bits = [];
+  bits.push((sm.game_count || 0) + " games (" + (sm.mounted_count || 0) + " mounted)");
+  bits.push((sm.image_count || 0) + " images (" + (sm.images_mounted || 0) + " mounted)");
+  if (sm.scan_paths && sm.scan_paths.length) bits.push("scan paths: " + sm.scan_paths.join(", "));
+  const st = sm.settings || {};
+  if (st.fakelib_default_mode) bits.push("fakelib: " + st.fakelib_default_mode);
+  if (typeof st.allow_lan_access === "boolean") bits.push("LAN access " + (st.allow_lan_access ? "on" : "off"));
+  info.textContent = bits.join(" \u00b7 ") + ((sm.errors && sm.errors.length) ? " \u00b7 Some data could not be read: " + sm.errors.join(" ") : "");
+  const games = sm.games || [];
+  if (!games.length) {
+    gamesBox.innerHTML = '<div class="empty-state">' + icon("disc") + "<b>No managed games</b><span>ShadowMountPlus found no game folder or image. Put dumps in a scan path, then press Scan games.</span></div>";
+  } else {
+    gamesBox.innerHTML = games.map((g) => {
+      const badges = [];
+      if (g.mounted) badges.push('<span class="badge b-green">Mounted</span>');
+      if (g.source_type) badges.push('<span class="badge b-gray">' + esc(g.source_type) + (g.image_type ? " \u00b7 " + esc(g.image_type) : "") + "</span>");
+      if (g.version) badges.push('<span class="badge b-blue">' + esc(g.version) + "</span>");
+      if (g.platform) badges.push('<span class="badge b-cyan">' + esc(String(g.platform).toUpperCase()) + "</span>");
+      let action = "";
+      if (g.source_type === "pkg") action = '<span class="muted small">Installed PKG</span>';
+      else if (g.mounted && g.can_unmount !== false) action = `<button class="btn btn-soft btn-sm" type="button" data-sm-unmount="${esc(g.title_id)}">${icon("stop")}<span>Unmount</span></button>`;
+      else if (g.can_mount) action = `<button class="btn btn-primary btn-sm" type="button" data-sm-mount="${esc(g.title_id)}">${icon("play")}<span>Mount</span></button>`;
+      return `<div class="games-row">
+        <div class="games-row-text">
+          <div class="games-row-title"><b>${esc(g.name)}</b> ${badges.join("")}</div>
+          <div class="games-row-sub muted small">${esc(g.title_id)}${g.path ? " \u00b7 " + esc(g.path) : ""}</div>
+        </div>
+        <div class="games-row-side">${action}</div>
+      </div>`;
+    }).join("");
+  }
+  const mounts = sm.storage || [];
+  if (mounts.length) {
+    storageBox.innerHTML = '<div class="store-versions-head" style="margin-top:12px"><b>Storage</b><span class="muted small">From the ShadowMountPlus storage API.</span></div>' +
+      mounts.map((m) => `<div class="sm-storage-row"><b>${esc(m.mount_point || m.source || "?")}</b><span>${esc(m.filesystem || "")}${m.remote ? " \u00b7 remote" : ""}${m.read_only ? " \u00b7 read-only" : ""}</span><span>${fmtBytes(m.available_bytes || m.free_bytes || 0)} free of ${fmtBytes(m.total_bytes || 0)}</span></div>`).join("");
+  } else {
+    storageBox.innerHTML = "";
+  }
+}
+
+function renderNanoDns() {
+  const pill = $("#nd-pill");
+  const summary = $("#nd-summary");
+  const text = $("#nd-text");
+  const log = $("#nd-log");
+  if (!pill) return;
+  const nd = state.services.nanodns;
+  if (!nd) { pill.className = "badge b-gray"; pill.textContent = "Not loaded"; summary.textContent = ""; if (log) log.hidden = true; return; }
+  if (nd.ok === false) {
+    pill.className = "badge b-red"; pill.textContent = "Error";
+    summary.textContent = nd.error || "Cannot read nanoDNS from the PS5.";
+    if (log) log.hidden = true;
+    return;
+  }
+  pill.className = nd.exists ? "badge b-green" : "badge b-amber";
+  pill.textContent = nd.exists ? "Found on PS5" : "Defaults (no ini yet)";
+  const sum = nd.summary || {};
+  const g = sum.general || {};
+  const bits = [];
+  bits.push((sum.overrides || 0) + " override rule" + ((sum.overrides || 0) === 1 ? "" : "s"));
+  bits.push((sum.exceptions || 0) + " exception" + ((sum.exceptions || 0) === 1 ? "" : "s"));
+  if (sum.upstreams && sum.upstreams.length) bits.push("upstream: " + sum.upstreams.join(", "));
+  if (g.bind) bits.push("bind " + g.bind);
+  if (g.bind6) bits.push("bind6 " + g.bind6);
+  if (g.quiet !== undefined) bits.push("quiet=" + g.quiet);
+  summary.textContent = bits.join(" \u00b7 ") + (nd.exists ? "" : " \u00b7 The file is not on the PS5 yet; Save writes a new one.");
+  if (text && document.activeElement !== text) text.value = nd.text || "";
+  if (log) {
+    if (state.services.ndLogOpen) {
+      log.hidden = false;
+      log.textContent = nd.log ? nd.log : (nd.log_lines ? "(the log is empty)" : "No /data/nanodns/nanodns.log on the PS5 now.");
+    } else {
+      log.hidden = true;
+    }
+  }
+}
+
+function renderPlugins() {
+  const box = $("#plug-list");
+  if (!box) return;
+  const pl = state.services.plugins;
+  if (!pl) { box.innerHTML = ""; return; }
+  if (pl.ok === false) {
+    box.innerHTML = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>Cannot read the plugin folders.</b><span>" + esc(pl.error || "") + "</span></div></div>";
+    return;
+  }
+  const row = (item) => `<div class="games-row">
+      <div class="games-row-text">
+        <div class="games-row-title"><b>${esc(item.name)}</b>${item.dir ? ' <span class="badge b-gray">Folder</span>' : ""}</div>
+        <div class="games-row-sub muted small">${esc(item.path)}${item.dir ? "" : " \u00b7 " + fmtBytes(item.size || 0)}</div>
+      </div>
+      <div class="games-row-side"><button class="btn btn-soft btn-sm danger" type="button" data-plugin-del="${esc(item.path)}">${icon("trash")}<span>Remove</span></button></div>
+    </div>`;
+  const parts = [];
+  parts.push(`<div class="store-versions-head"><b>${esc(pl.plugins_path || "/data/etaHEN/plugins")}</b><span class="muted small">${pl.plugins_exists ? "Global plugins" : "Folder not found on the PS5"}</span></div>`);
+  if (pl.plugins && pl.plugins.length) parts.push(pl.plugins.map(row).join(""));
+  else if (pl.plugins_exists) parts.push('<span class="muted small">No plugin files in this folder.</span>');
+  const folders = pl.game_plugins || [];
+  parts.push(`<div class="store-versions-head" style="margin-top:12px"><b>${esc(pl.game_path || "/data/etaHEN/game_plugins")}</b><span class="muted small">${pl.game_exists ? folders.length + " game plugin folder" + (folders.length === 1 ? "" : "s") : "Folder not found on the PS5"}</span></div>`);
+  for (const folder of folders) {
+    const files = folder.files || [];
+    parts.push(`<div class="games-row"><div class="games-row-text"><div class="games-row-title"><b>${esc(folder.name)}</b> <span class="badge b-blue">${files.length} file${files.length === 1 ? "" : "s"}</span></div><div class="games-row-sub muted small">${esc(folder.path)}</div></div></div>`);
+    if (files.length) parts.push(files.map(row).join(""));
+  }
+  box.innerHTML = parts.join("");
+}
+
+async function smAction(action, titleId, btn) {
+  if (btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.dataset.old = btn.innerHTML;
+    btn.innerHTML = '<span class="spinner"></span><span>Working...</span>';
+  }
+  try {
+    const body = { action };
+    if (titleId) body.title_id = titleId;
+    const res = await postJSON("/api/shadowmount/action", body);
+    toast(res.message || "Done.", "ok");
+    if (state.services.data && res.shadowmount) state.services.data.shadowmount = res.shadowmount;
+    renderServices();
+  } catch (e) {
+    toast(e.message, "err");
+    if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.old || "Retry"; }
+  }
+}
+
+async function toggleSmLog() {
+  const pre = $("#sm-log");
+  if (!pre) return;
+  state.services.smLogOpen = !state.services.smLogOpen;
+  if (!state.services.smLogOpen) { pre.hidden = true; return; }
+  pre.hidden = false;
+  pre.textContent = "Loading the ShadowMountPlus debug log...";
+  try {
+    const data = await api("/api/shadowmount/log?kind=debug");
+    pre.textContent = data.text || "(the log is empty)";
+  } catch (e) {
+    pre.textContent = e.message;
+  }
+}
+
+async function saveNanoDns(btn) {
+  const text = $("#nd-text");
+  if (!text) return;
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Saving...</span>';
+  try {
+    const res = await postJSON("/api/nanodns/save", { text: text.value });
+    toast(res.message || "Saved.", "ok");
+    if (state.services.nanodns) {
+      state.services.nanodns.text = res.text || text.value;
+      state.services.nanodns.summary = res.summary || state.services.nanodns.summary;
+      state.services.nanodns.exists = true;
+    }
+    renderNanoDns();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = old; }
+}
+
+async function deletePlugin(path, btn) {
+  if (!confirm("Remove " + path.split("/").pop() + " from the PS5?")) return;
+  btn.disabled = true;
+  try {
+    const res = await postJSON("/api/hen/plugins/delete", { path });
+    toast(res.message || "Removed.", "ok");
+    state.services.plugins = await api("/api/hen/plugins").catch(() => state.services.plugins);
+    renderServices();
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+  }
+}
+
+async function loadConsoles() {
+  const box = $("#consoles-list");
+  if (!box) return;
+  let data;
+  try {
+    data = await api("/api/consoles");
+  } catch (e) {
+    box.innerHTML = "";
+    return;
+  }
+  const list = data.consoles || [];
+  const current = String(data.host || "").toLowerCase();
+  if (!list.length) {
+    box.innerHTML = '<div class="muted small">No saved console profiles yet. Add the address above as a profile to switch to it quickly later.</div>';
+    return;
+  }
+  box.innerHTML = list.map((c) => {
+    const inUse = String(c.host || "").toLowerCase() === current;
+    return `<div class="games-row">
+      <div class="games-row-text">
+        <div class="games-row-title"><b>${esc(c.name)}</b>${inUse ? ' <span class="badge b-green">In use</span>' : ""}</div>
+        <div class="games-row-sub muted small">${esc(c.host)}</div>
+      </div>
+      <div class="games-row-side">
+        ${inUse ? "" : `<button class="btn btn-primary btn-sm" type="button" data-console-switch="${esc(c.host)}">${icon("check")}<span>Use</span></button>`}
+        <button class="btn btn-soft btn-sm danger" type="button" data-console-del="${esc(c.host)}">${icon("trash")}<span>Remove</span></button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+async function consoleAction(action, extra) {
+  const body = Object.assign({ action }, extra || {});
+  if (action === "add") {
+    const nameEl = $("#console-name");
+    const hostEl = $("#console-host");
+    body.name = nameEl ? nameEl.value.trim() : "";
+    body.host = (hostEl && hostEl.value.trim()) || (state.config && state.config.host) || "";
+    if (!body.host) { toast("Enter the console address first, or set it in PS5 connection above.", "err"); return; }
+  }
+  try {
+    const res = await postJSON("/api/consoles", body);
+    toast(res.message || "Done.", "ok");
+    if (res.config) state.config = res.config;
+    if (action === "add") {
+      if ($("#console-host")) $("#console-host").value = "";
+      if ($("#console-name")) $("#console-name").value = "";
+    }
+    if (action === "switch") {
+      await loadSettings();
+      refreshStatus();
+      refreshPkgStatus();
+    } else {
+      await loadConsoles();
+    }
+  } catch (e) {
+    toast(e.message, "err");
+  }
+}
+
+async function checkPkgQueue(btn) {
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Checking...</span>';
+  try {
+    state.pkgPreflight = await postJSON("/api/pkg/preflight", {});
+    renderPkgPreflight();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  btn.disabled = false;
+  btn.innerHTML = old;
+}
+
+function renderPkgPreflight() {
+  const box = $("#pkg-preflight-box");
+  if (!box) return;
+  const d = state.pkgPreflight;
+  if (!d) { box.hidden = true; return; }
+  const warn = d.warnings || [];
+  box.hidden = false;
+  box.className = "notice " + (warn.length ? "warn" : "soft");
+  const items = (d.items || []).map((i) => i.name + (i.kind ? " (" + i.kind + ")" : ""));
+  const lines = [];
+  lines.push("<b>" + esc(warn.length ? "Queue check found a problem." : "Queue check passed.") + "</b>");
+  const notes = (d.notes || []).join(" ");
+  lines.push("<span>" + esc(notes + (items.length ? " Order: " + items.join(", ") + "." : "")) + "</span>");
+  if (d.order_note) lines.push("<span>" + esc(d.order_note) + "</span>");
+  if (warn.length) lines.push("<ul>" + warn.map((w) => "<li>" + esc(w) + "</li>").join("") + "</ul>");
+  box.innerHTML = icon(warn.length ? "alert" : "shield") + "<div>" + lines.join(" ") + "</div>";
+}
+
 /* ---------- routing and events ---------- */
 
 function showPage(name) {
@@ -5370,6 +5768,7 @@ async function loadPage(name) {
     else if (name === "payloads") { await loadPayloads(); loadRepos(); }
     else if (name === "processes") { await loadProcesses(); loadLaunch(); }
     else if (name === "hen") await loadHen();
+    else if (name === "services") await loadServices();
     else if (name === "logs") { renderLogsStatus(); await refreshLogs(); }
     else if (name === "files") await loadFiles(state.files.path || "/");
     else if (name === "monitor") await loadMonitor();
@@ -5410,6 +5809,52 @@ document.addEventListener("click", async (ev) => {
     toggleVersions(versBtn);
     return;
   }
+
+  const rbBtn = ev.target.closest("[data-rollback]");
+  if (rbBtn) {
+    const id = rbBtn.dataset.rollbackId;
+    const backup = rbBtn.dataset.rollback;
+    if (!confirm("Put the old copy back on the PS5? The file that is on the PS5 now is kept in data/backups first.")) return;
+    const old = rbBtn.innerHTML;
+    rbBtn.disabled = true;
+    rbBtn.innerHTML = '<span class="spinner"></span><span>Working...</span>';
+    try {
+      const res = await postJSON("/api/store/rollback", { id, backup, asset: rbBtn.dataset.rollbackAsset || "" });
+      toast(res.message || "Old copy put back on the PS5.", "ok");
+      delete state.storeVersions[id];
+      checkInstalled(true);
+      await loadStore();
+    } catch (e) {
+      toast(e.message, "err");
+      if (document.body.contains(rbBtn)) { rbBtn.disabled = false; rbBtn.innerHTML = old; }
+    }
+    return;
+  }
+
+  if (ev.target.closest("#svc-refresh") || ev.target.closest("#sm-refresh")) { loadServices(); return; }
+  if (ev.target.closest("#sm-scan")) { smAction("scan", "", ev.target.closest("#sm-scan")); return; }
+  const smMountBtn = ev.target.closest("[data-sm-mount]");
+  if (smMountBtn) { smAction("mount", smMountBtn.dataset.smMount, smMountBtn); return; }
+  const smUnmountBtn = ev.target.closest("[data-sm-unmount]");
+  if (smUnmountBtn) { smAction("unmount", smUnmountBtn.dataset.smUnmount, smUnmountBtn); return; }
+  if (ev.target.closest("#sm-log-btn")) { toggleSmLog(); return; }
+  if (ev.target.closest("#nd-refresh")) { loadServices(); return; }
+  if (ev.target.closest("#nd-save")) { saveNanoDns(ev.target.closest("#nd-save")); return; }
+  if (ev.target.closest("#nd-log-btn")) { state.services.ndLogOpen = !state.services.ndLogOpen; renderNanoDns(); return; }
+  if (ev.target.closest("#plug-refresh")) { loadServices(); return; }
+  const plugDel = ev.target.closest("[data-plugin-del]");
+  if (plugDel) { deletePlugin(plugDel.dataset.pluginDel, plugDel); return; }
+  if (ev.target.closest("#console-add")) { consoleAction("add"); return; }
+  const conSwitch = ev.target.closest("[data-console-switch]");
+  if (conSwitch) { consoleAction("switch", { host: conSwitch.dataset.consoleSwitch }); return; }
+  const conDel = ev.target.closest("[data-console-del]");
+  if (conDel) {
+    if (confirm("Remove the console profile " + conDel.dataset.consoleDel + "? The PS5 address stays as it is.")) {
+      consoleAction("remove", { host: conDel.dataset.consoleDel });
+    }
+    return;
+  }
+  if (ev.target.closest("#pkg-preflight")) { checkPkgQueue(ev.target.closest("#pkg-preflight")); return; }
 
   if (ev.target.closest("#store-add")) {
     openStoreEditor(null);
@@ -5995,6 +6440,20 @@ function bindInputs() {
   $("#pkg-target-go").addEventListener("click", addPkgTarget);
   $("#store-check").addEventListener("click", checkInstalled);
   $("#store-latest").addEventListener("click", () => loadStoreLatest(true));
+  const betaBox = $("#store-betas");
+  if (betaBox) betaBox.addEventListener("change", async () => {
+    try {
+      const saved = await postJSON("/api/config", { store_betas: betaBox.checked });
+      state.config = Object.assign({}, state.config || {}, saved);
+      state.storeLatest = { items: {}, time: 0, loaded: false, loading: false, error: "" };
+      state.storeVersions = {};
+      toast(betaBox.checked ? "Beta releases are on. The Store checks pre-releases too." : "Beta releases are off. The Store uses stable releases.", "ok");
+      loadStoreLatest(true);
+    } catch (e) {
+      betaBox.checked = !betaBox.checked;
+      toast(e.message, "err");
+    }
+  });
   $("#store-item-form").addEventListener("submit", saveStoreItem);
   $("#si-kind").addEventListener("change", () => syncStoreKind(true));
   $("#si-repo").addEventListener("keydown", (ev) => {

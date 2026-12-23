@@ -6,9 +6,54 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.3)
+## What it does today (v1.4)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+New in v1.4:
+
+- **Services page**: one place for the other payloads on the PS5. It probes the known ports
+  (ShadowMountPlus 10101, Elf Arsenal 6969, Payload Manager 8084, ezRemote Server 6701,
+  PS5-Suite 17382, Web file manager 8888, Y2JB payload API 47291, Garlic SaveMgr 8082 and
+  ps5-exporter 9100), opens their pages in a new tab, and reads the shell process list to
+  show the running HEN (nexHEN, etaHEN, OnionHEN), kstuff build and tools.
+- **ShadowMountPlus library panel**: uses the ShadowMountPlus HTTP/JSON API v1 (port 10101)
+  to show the API version, managed games, mounted state, storage and settings, to mount,
+  unmount and start a scan, and to show the debug log. It never calls the uninstall or
+  delete routes. The API has no login.
+- **nanoDNS settings**: the Services page reads and writes `/data/nanodns/nanodns.ini` over
+  FTP (old file copied to `data/backups/nanodns` first), counts the override and exception
+  rules, and shows the tail of `/data/nanodns/nanodns.log`.
+- **HEN plugin manager**: lists `/data/etaHEN/plugins` and
+  `/data/etaHEN/game_plugins/<TITLEID>` over FTP and can remove one plugin file or folder.
+- **Store beta switch and rollback**: a Settings switch (also on the Store toolbar) lets the
+  Store pick pre-release files as the latest version. **Versions** now shows the SHA-256 of
+  each release file, and lists old copies kept in `data/backups` with **Put this copy back**
+  (ELF payloads; the current PS5 file is copied to `data/backups` first).
+- **PKG queue check**: a **Queue check** button on the PKG Installer reads nexHEN's queue and
+  warns on duplicate names and when a patch/update or DLC is queued before its base game
+  (package kinds come from the ShadowMountPlus package listing when its API is on).
+- **Console profiles**: save several PS5 addresses with names in Settings and switch between
+  them with **Use**.
+- **New Guides entries**: Y2JB Autoloader guide, Y2JB Installer, Elf Arsenal, Kraken Mount,
+  PS5-Suite, PS5 Nexus Manager, PS5-Tools, ezRemote Server/Client, Web file manager, nanoDNS
+  Encore, AnchorPS5, PlayBridge and Brewology "what is new".
+- Local checks for v1.4: Python compile, `node --check web/app.js`, JSON parse, 29 local unit
+  tests (including `tests/test_services.py` with a fake ShadowMountPlus API and a fake FTP
+  client), and offline app API checks. On 2026-12-23 the new pages were viewed in a browser
+  and checked on a real PS5 at 10.0.0.18. Read-only: Services (ShadowMountPlus API 1.7beta12,
+  17 games, Payload Manager 8084 on, running payload badges), debug log, nanoDNS read and
+  log, HEN plugins list, Guides (76 entries), Store beta switch (WebKit Autoloader card
+  changed from v0.9.0 to v0.9.1-pre-8736bec and back), Versions SHA-256, Settings beta switch
+  and console profiles. State-changing checks that passed: mount and unmount the Ghost
+  Launcher folder (PPSA99490), a full scan, nanoDNS save of the same file (SHA-256 unchanged,
+  backup matched on this PC), remove a test plugin file (then the test folders were removed),
+  and PKG Queue check with a test package in the queue (the package failed to start as
+  expected; the queue item was removed and the file deleted). The PS5 was put back as it was
+  (17 games, none mounted, queue empty). Not run: Store old-copy rollback after an ELF update
+  and a live Store beta install. Fixes from the review: rollback needs a matching install
+  record, a Queue check result clears when the queue changes, a service shows On only after
+  its HTTP check passes, and a pre-release tag no longer shows as Store Latest with beta off.
 
 New in v1.3:
 
@@ -385,7 +430,7 @@ result to this PC.
 
 ## Requirements
 
-- **Windows (no Python needed)**: download `Prospero-Studio-v1.3.exe` from the Releases page
+- **Windows (no Python needed)**: download `Prospero-Studio-v1.4.exe` from the Releases page
   on GitHub and double-click it. Windows may show a SmartScreen warning because the file has
   no paid publisher signature: press **More info**, then **Run anyway**. The app keeps its
   `data` folder next to the `.exe` (or in `%LOCALAPPDATA%\Prospero Studio\data` when that
@@ -411,7 +456,7 @@ The server listens on localhost only. All paths are relative to the folder that 
 
 ### Launcher
 
-With the Windows `.exe`, double-click `Prospero-Studio-v1.3.exe`. From source,
+With the Windows `.exe`, double-click `Prospero-Studio-v1.4.exe`. From source,
 double-click `launcher.cmd` on Windows, run `./launcher.sh` on macOS or Linux, or run
 `python launcher.py` to open the launcher window. It
 has one place to start and stop Prospero Studio on this PC, open the app in the browser, and
@@ -492,6 +537,8 @@ copy `data/dumps` or `data/payloads` over too if you need them.
   `payloads.py` (ELF loader), `pkg.py` (nexHEN package installer), `store.py` (catalog,
   resources and GitHub releases), `discover.py` (network scan), `shell.py` (shsrv shell and
   processes), `klog.py` (live kernel log), `nexhen.py` (config.ini and payloads.ini over FTP),
+  `services.py` (companion service probes, ShadowMountPlus API v1, nanoDNS, HEN plugins and
+  the PKG queue check),
   `autoloader.py` (WebKit Autoloader, host tool, autoload.txt),   `dumper.py` (PS5 App Dumper
   client, dump listing, copy to PC and back), `selftest.py` (read-only full PS5 test and the
   safe write test that cleans up its own test folder), `history.py` (recent
@@ -500,7 +547,12 @@ copy `data/dumps` or `data/payloads` over too if you need them.
   `tests/test_savedb.py` runs the save list (`savedata.db`) repair on copies of a real console
   database with the personal IDs replaced (`tests/fixtures/savedata.sql`): a good row, a wrong
   size, a failed integrity check (the database must not be written), a file that is not a
-  database, a database with no owner row, and a PS4 save (skipped). Run it before a release.
+  database, a database with no owner row, and a PS4 save (skipped). `tests/test_services.py`
+  runs the companion service helpers against a local fake ShadowMountPlus server and a fake
+  FTP client: API version/games/storage/settings, mount/unmount/scan/log, probes, payload
+  names, nanoDNS read/save with backup, plugin list/delete and path checks, PKG queue
+  preflight, Store beta picking and install history, and console profile cleanup. Run the
+  tests before a release.
 - `CHECKLIST.md` - the master feature checklist (done and to do).
 - `web/` - the user interface (HTML, CSS, JavaScript).
 - `catalog.json` - the homebrew list for the Store.
