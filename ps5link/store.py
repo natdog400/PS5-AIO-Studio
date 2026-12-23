@@ -483,6 +483,61 @@ def delete_custom_item(item_id):
     return {"ok": True, "id": wanted}
 
 
+def export_custom_items():
+    """Custom Store items as a JSON file other Prospero Studio users can import."""
+    return {"version": 1, "items": _read_custom_items_raw(strict=True)}
+
+
+def import_custom_items(raw, replace=False):
+    """Validate and add custom items from an export file or one shared item."""
+    if isinstance(raw, dict) and isinstance(raw.get("items"), list):
+        incoming = raw["items"]
+    elif isinstance(raw, dict) and raw.get("repo"):
+        incoming = [raw]
+    else:
+        raise StoreError(
+            "The import file has no items list. Export custom items from the Store to get the right format."
+        )
+    if len(incoming) > 500:
+        raise StoreError("Too many items in one import (500 at most).")
+    custom = _read_custom_items_raw(strict=True)
+    by_id = {item["id"]: item for item in custom}
+    builtin_ids = {item["id"] for item in _read_builtin_items()}
+    imported = updated = skipped = 0
+    errors = []
+    changed = False
+    for index, entry in enumerate(incoming):
+        label = "Item %d" % (index + 1)
+        if not isinstance(entry, dict):
+            errors.append(label + ": not an item object.")
+            continue
+        label = str(entry.get("name") or entry.get("id") or label).strip()[:60] or label
+        try:
+            item = _validate_custom_item(entry)
+        except StoreError as exc:
+            errors.append(label + ": " + str(exc))
+            continue
+        if item["id"] in builtin_ids:
+            errors.append(label + ": the id %s is used by a built-in item." % item["id"])
+            continue
+        if item["id"] in by_id:
+            if not replace or by_id[item["id"]] == item:
+                skipped += 1
+                continue
+            by_id[item["id"]] = item
+            updated += 1
+        else:
+            by_id[item["id"]] = item
+            imported += 1
+        changed = True
+    if changed:
+        _write_custom_items(list(by_id.values()))
+    return {
+        "ok": True, "imported": imported, "updated": updated,
+        "skipped": skipped, "errors": errors,
+    }
+
+
 def probe_repo(repo):
     """List the newest GitHub releases and their files so a custom item is easy to set up."""
     repo = normalize_repo(repo)
@@ -599,11 +654,13 @@ def _parse_release(item, data):
         if pattern.search(str(candidate.get("name", ""))):
             asset = candidate
             break
+    notes = str(data.get("body") or "").strip()[:4000]
     entry = {
         "tag": str(data.get("tag_name") or ""),
         "label": str(data.get("name") or data.get("tag_name") or ""),
         "published": str(data.get("published_at") or data.get("created_at") or ""),
         "prerelease": bool(data.get("prerelease")),
+        "notes": notes,
         "asset": None,
     }
     url = str((asset or {}).get("browser_download_url") or "")
@@ -615,6 +672,7 @@ def _parse_release(item, data):
             "size": int(asset.get("size") or 0),
             "prerelease": entry["prerelease"],
             "published": entry["published"],
+            "notes": notes,
         }
         digest = str(asset.get("digest") or "")
         if digest.lower().startswith("sha256:"):
@@ -862,6 +920,7 @@ def _direct_release(item):
         "tag": version, "label": version, "name": name, "url": url, "size": 0,
         "prerelease": False, "published": str(direct.get("published") or ""),
         "sha256": str(direct.get("sha256") or "").strip().lower(),
+        "notes": str(direct.get("notes") or "").strip()[:4000],
     }
 
 

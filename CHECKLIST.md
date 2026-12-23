@@ -4,7 +4,15 @@ The full feature list for the best PC-side PS5 toolkit. `[x]` means the feature 
 app now. `[ ]` means it is still to do. Items marked **(v0.3)** or **(v0.4)** were added in
 that round. Every section ends with what still needs a run on a real console.
 
-Status: **v1.4**. v1.4 adds the **Services** page (probe of the companion payload ports,
+Status: **v1.5**. v1.5 adds payload tags, favorites and last sent time, **Send after adding**,
+saved payloads on the PS5, HEN auto-detect, the nexHEN overlay/fan/general settings form and
+plugin manager, Files hex view, Store custom item export/import and Share, release notes in
+**Versions**, an install progress bar, the pinned SHA-256 on Catalog cards, the Store download
+SHA-256 and busy-button safety fixes, and Guides pins with **Check links**. Local checks:
+Python compile, `node --check web/app.js`, `node tests/store_ui_test.mjs`, 56 unit tests; a live
+nexHEN test pass (49 checks, files restored byte for byte); a full **Check links** run in the
+browser (76 links: 74 OK, 1 blocked, 1 broken); browser preview pages with no console errors.
+Earlier status: **v1.4**. v1.4 adds the **Services** page (probe of the companion payload ports,
 ShadowMountPlus API v1 library panel with mount/unmount/scan/debug log, nanoDNS ini editor
 and log tail, HEN plugin list and remove), the Store **Include beta releases** switch,
 SHA-256 per release file in **Versions**, old-copy rollback (**Put this copy back**),
@@ -133,17 +141,17 @@ tested against local fake services and the read-only checks above.
 - [x] **Console command** box - run any shsrv command (`ps`, `ls /data`, `df`) **(v0.3)**
 - [x] **Search the payload library** **(v0.4)**
 - [x] **Stop all payloads you started, in one press** (nexHEN services and system processes stay) **(v0.4)**
-- [ ] Start a saved payload from `/data/nexHEN/payloads` on the Processes page
-- [ ] Tags, favorites and "last sent" time in the payload library
-- [ ] Send a payload right after it is added (one step)
+- [x] Start a saved payload from `/data/nexHEN/payloads` on the Processes page
+- [x] Tags, favorites and "last sent" time in the payload library
+- [x] Send a payload right after it is added (one step)
 
 ## 4. HEN settings and plugins
 
 - [x] **nexHEN services** - read and switch services in `/data/nexHEN/config.ini` over FTP **(v0.3)**
 - [x] **Payloads at startup** - read `/data/nexHEN/payloads.ini` (`.elf`, `.self`, `.bin`), tick "Start at boot", reorder; same autoload option rules as nexHEN **(v0.3)**
 - [ ] Apply a service change at once (restart nexHEN or reload HEN from the PC)
-- [ ] Overlay, fan and general nexHEN settings in a form
-- [ ] Plugins manager (`plugins.ini` and `/data/nexHEN/plugins`)
+- [x] Overlay, fan and general nexHEN settings in a form
+- [x] Plugins manager (`plugins.ini` and `/data/nexHEN/plugins`)
 - [ ] Show and edit the same settings for other HENs (etaHEN, OnionHEN) from the HEN page
 
 ## 5. PKG Installer
@@ -167,7 +175,7 @@ tested against local fake services and the read-only checks above.
 - [x] **Zip a folder before download** **(v0.4)**
 - [x] **Bookmarks for favorite folders** **(v0.4)**
 - [ ] Multi-select and bulk delete or upload
-- [ ] Hex view for small binary files
+- [x] Hex view for small binary files
 
 ## 7. Saves, screenshots and media
 
@@ -259,9 +267,9 @@ Everything a jailbroken PS5 user can do, and where the toolkit covers it today.
 - [x] **Guides page** - 55 checked links in 8 categories (Jailbreak, Store, HEN, Tool, Server, Manager, Guide, App) with search, chips, Copy link and Open in Store **(v0.4)** + PS5 App Dumper (with Open in Store), Alembic, PS5 Backup Center and the PS5Upload port 9120 steps _(added after v0.4)_
 - [ ] Remote catalog on GitHub so new items arrive without an app update (Store and Guides)
 - [ ] 30-50 checked Store items, with a way for users to submit new ones
-- [ ] Release notes and a download progress bar on each card
-- [ ] Import or share custom Store items as a file between PCs
-- [ ] Known checksum pinned in the catalog for files that have no GitHub digest
+- [x] Release notes and a download progress bar on each card
+- [x] Import or share custom Store items as a file between PCs
+- [x] Known checksum pinned in the catalog for files that have no GitHub digest
 - [x] **Show which release version is on the PS5** for apps with `"param_version": true` in the catalog (Padrino Store); ELF files are still checked by size **(v0.6)**
 
 ## 11. Safety and trust
@@ -388,3 +396,37 @@ Built in v1.4 (real PS5 run and browser view on 2026-12-23; what is still to run
 - [ ] Trophy read/backup (live unlock is high risk)
 - [ ] Network sources beyond FTP (SMB/NFS/WebDAV in the Files page), ezRemote detect only
 - [ ] Live telemetry extras (Prometheus scrape, playtime/trophy history)
+
+## Payload, HEN and Files additions (v1.5, live-tested on nexHEN)
+
+Live test passed on a real nexHEN console (49 checks). The test saved startup payloads, options and plugins through the app, then restored `config.ini`, `payloads.ini` and `plugins.ini` byte for byte from backups. It also uploaded and sent `ps5-exporter.elf` (port 9100 opened, process stopped by PID), started the saved `/data/nexHEN/payloads/ps5-exporter.elf` copy, and refused a path-traversal name. The payload folder stayed unchanged (3 original files), port 9100 closed, and nexHEN stayed running. The Payloads, Processes, HEN and Files pages were checked in the browser preview with no console errors.
+
+Writes are blocked while etaHEN or OnionHEN runs. The startup payload save was guarded after the first live pass and checked with a unit test.
+
+- [x] Payload library notes: tags, favorite and last sent, saved on the PC in `data/payload_meta.json`; search also matches tags
+- [x] **Send after adding** checkbox in the Payloads page: upload a payload and send it to the ELF loader (port 9021) in one step
+- [x] **Saved payloads on the PS5** card on the Processes page: lists `/data/nexHEN/payloads` over FTP and starts one file by sending it to the ELF loader. It does not edit `payloads.ini`
+- [x] **HEN auto-detect** on the HEN page: reads shsrv `ps` and the nexHEN, etaHEN and OnionHEN config paths; shows which HEN runs now. Saving nexHEN settings is blocked while etaHEN or OnionHEN runs. Tabs for etaHEN and OnionHEN are placeholders until their settings forms are built
+- [x] **nexHEN overlay, fan and general settings form**: reads and writes `config.ini` sections `[overlay]`, `[overlay.temperatures]`, `[overlay.position]`, `[overlay.layout]`, `[general]` and `[general.home_screen]`, based on nexHEN's configuration docs; keeps comments and unknown keys
+- [x] **nexHEN plugin manager**: reads and writes `/data/nexHEN/plugins.ini` (`[DEFAULT]` and title ID sections with `?autoload`) and lists plugin files in `/data/nexHEN/plugins`
+- [x] **Files hex view**: shows offset, hex bytes and ASCII for the first 4 KB of a file up to 2 MB
+- [x] Live test on nexHEN with backup and restore: 49 checks passed; `config.ini`, `payloads.ini` and `plugins.ini` restored byte for byte; test payload processes stopped; port 9100 closed; payload folder unchanged; new pages viewed in the browser preview with no console errors
+
+## Store custom items, release notes and checksum checks (v1.5, PC-side only)
+
+- [x] **Export custom** and **Import custom** on the Store page: JSON file with validation on import; replace or skip items with the same id; built-in ids stay protected
+- [x] **Share** on a custom Store card copies that item as JSON
+- [x] Release notes shown in **Versions** (first 4,000 characters of the GitHub release body)
+- [x] Store install shows a progress bar while a download or install runs
+- [x] Catalog cards show the pinned SHA-256, or that none is listed. If a release lists a SHA-256 and the download does not match, the file is deleted and nothing is installed
+- [x] Checked in the browser preview with no console errors: Export/Import buttons, Share on a custom card copies the JSON, release notes open under Versions, Catalog card shows the pinned SHA-256, and the install progress bar renders with its animation. Import and export endpoints were also checked with API calls; the file picker itself was not driven
+- [x] Safety fix: the downloaded temp file's SHA-256 is checked before the local copy is replaced; a mismatch keeps the old copy and removes the temp file
+- [x] Safety fix: Store card buttons stay disabled while an install is busy, and a second click cannot start a second install; unit tests cover both fixes
+
+## Guides pins and link check (v1.5, PC-side only)
+
+- [x] **Pinned** chip and star button on guide cards, saved on this PC in `data/guide_meta.json`; pinned guides sort first
+- [x] **Check links** button on the Guides page: asks each guide link for a response from this PC with a small range request; shows Link OK, Link blocked or Link broken on each card
+- [x] Tests for guide pins and link checks
+- [x] Checked in the browser preview with no console errors: Guides page shows the Pinned chip and Check links button; pinning a guide wrote `guide_meta.json` in the temp data folder, the Pinned filter showed 1 of 76 entries, and the pinned card stayed first with the star on
+- [x] Full **Check links** run in the browser on temp data (2026-12-23, no console): all 76 links were checked in about 2 to 3 s; the API returned 76 results with counts 74 OK, 1 blocked, 1 broken; the page showed 74 Link OK badges, 1 Link blocked badge (onejailbreak.com, HTTP 403, the site refused the check) and 1 Link broken badge (the Y2JB Autoloader guide on ps5-jb-guide.vercel.app, HTTP 402, Vercel says DEPLOYMENT_DISABLED); the info line and toast showed the same counts, the Check links button stayed disabled with a second click ignored while the check ran, and the browser console had no errors. Timeout check: a link that never answers is marked Link broken with "timed out" after the time limit (tested with a local silent socket: 2.1 s with a 2 s limit, and 4 silent links finished together in 2.0 s). Fixed in this run: a site that sent a malformed HTTP status line made the whole check fail with an error; that link is now shown as Link broken and the other links still finish. Unit tests now 56 pass

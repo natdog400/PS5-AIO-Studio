@@ -21,7 +21,7 @@ const PAGE_META = {
   payloads: ["Payloads", "Your local ELF library. Send one to the ELF loader."],
   processes: ["Processes", "See what runs on your PS5 and stop payloads."],
   monitor: ["Monitor", "Temperatures, fan, CPU, memory and storage from ps5-exporter."],
-  hen: ["HEN", "nexHEN services and startup payloads, over FTP."],
+  hen: ["HEN", "HEN detection, nexHEN services, startup payloads, options and plugins."],
   services: ["Services", "Companion payloads, ShadowMountPlus, nanoDNS and HEN plugins."],
   logs: ["Logs", "Live kernel log from your PS5."],
   files: ["Files", "Browse and move files on your PS5 over FTP."],
@@ -49,7 +49,7 @@ const state = {
   selftest: { running: false, result: null },
   history: [],
   jail: { info: null, infoError: "", host: null, autoload: null, autoError: "", entries: [], loaded: false, timer: null },
-  guides: { items: [], loaded: false, error: "", q: "", cat: "All" },
+  guides: { items: [], loaded: false, error: "", q: "", cat: "All", pinned: false, check: { loading: false, results: {}, error: "" } },
   files: { path: "/", entries: [], bookmarks: [], selected: new Set(), sizes: {}, uploads: [] },
   monitor: { data: null, fan: null, timer: null, busy: false, time: 0 },
   saves: { data: null, job: null, timer: null, loaded: false, error: "", busy: "", notified: 0 },
@@ -66,6 +66,7 @@ const state = {
   storeLast: {},
   storeLatest: { items: {}, time: 0, loaded: false, loading: false, error: "" },
   storeVersions: {},
+  storeBusy: {},
   backups: { items: [], total: 0, path: "", error: "" },
   backupsBusy: null,
   autoUpdating: false,
@@ -85,7 +86,11 @@ const state = {
   pkgUploadIndex: 0,
   pkgUploadTotal: 0,
   procs: { list: [], loaded: false, error: "" },
-  hen: { loaded: false, error: "", services: [], entries: [] },
+  ps5Payloads: { list: [], loaded: false, error: "" },
+  hen: {
+    loaded: false, error: "", services: [], entries: [], options: null, optionsError: "",
+    plugins: null, pluginsError: "", detected: null, detectError: "",
+  },
   logs: { lines: [], last: 0, connected: false, error: "", host: "", port: 3232, paused: false, loaded: false, timer: null, debug: false },
 };
 
@@ -426,17 +431,18 @@ async function toggleVersions(btn) {
   renderStore();
 }
 
-function versionButtons(i, rel, isApp, hasHost, noHostTip) {
+function versionButtons(i, rel, isApp, hasHost, noHostTip, busy) {
   const id = esc(i.id);
   const tag = esc(rel.tag);
-  const lock = hasHost ? ` title="Install ${esc(rel.tag)} from GitHub."` : noHostTip;
+  const busyLock = busy ? ' title="An install is already running for this item." disabled' : "";
+  const lock = busy ? busyLock : (hasHost ? ` title="Install ${esc(rel.tag)} from GitHub."` : noHostTip);
   if (isApp) {
     return `<button class="btn btn-soft btn-sm" type="button" data-install="${id}" data-mode="ps5" data-tag="${tag}"${lock}>${icon("download")}<span>Install app</span></button>
-      <button class="btn btn-ghost btn-sm" type="button" data-install="${id}" data-mode="library" data-tag="${tag}" title="Download the .zip of this version only.">${icon("download")}<span>Zip</span></button>`;
+      <button class="btn btn-ghost btn-sm" type="button" data-install="${id}" data-mode="library" data-tag="${tag}" title="Download the .zip of this version only."${busy ? " disabled" : ""}>${icon("download")}<span>Zip</span></button>`;
   }
   return `<button class="btn btn-soft btn-sm" type="button" data-install="${id}" data-mode="run" data-tag="${tag}"${lock}>${icon("play")}<span>Install + Run</span></button>
     <button class="btn btn-ghost btn-sm" type="button" data-install="${id}" data-mode="ps5" data-tag="${tag}"${lock}>${icon("download")}<span>Install</span></button>
-    <button class="btn btn-ghost btn-sm" type="button" data-install="${id}" data-mode="library" data-tag="${tag}" title="Download this version to the payload library on this PC.">${icon("download")}<span>Library</span></button>`;
+    <button class="btn btn-ghost btn-sm" type="button" data-install="${id}" data-mode="library" data-tag="${tag}" title="Download this version to the payload library on this PC."${busy ? " disabled" : ""}>${icon("download")}<span>Library</span></button>`;
 }
 
 function renderStore() {
@@ -460,6 +466,10 @@ function renderStore() {
     ? `<div class="store-more-wrap"><button id="store-more" class="btn btn-soft" type="button">Show more apps (${items.length - shown.length} left)</button></div>`
     : "";
   grid.innerHTML = shown.map((i, idx) => {
+    const busy = state.storeBusy[i.id];
+    const busyOnly = busy ? " disabled" : "";
+    const busyLock = busy ? ' title="An install is already running for this item." disabled' : "";
+    const hostLock = busy ? busyLock : (hasHost ? "" : noHostTip);
     const chk = state.storeChecked && state.storeChecked[i.id];
     let stateBadge = "";
     if (chk && !chk.error && chk.installed) {
@@ -481,7 +491,7 @@ function renderStore() {
     const latestOk = latest && !latest.error;
     const last = state.storeLast[i.id];
     const hashHtml = last
-      ? `<div class="store-hash"><span class="badge b-green" title="SHA-256 of the file from the last download in this session.">SHA-256</span><code>${esc(last.sha256)}</code><button class="btn btn-soft btn-sm" type="button" data-copy-hash="${esc(last.sha256)}">Copy</button></div>`
+      ? `<div class="store-hash"><span class="badge b-green" title="SHA-256 of the file from the last download in this session.">SHA-256</span><code>${esc(last.sha256)}</code><button class="btn btn-soft btn-sm" type="button" data-copy-hash="${esc(last.sha256)}"${busyOnly}>Copy</button></div>`
       : "";
     const isApp = String(i.kind || "").toLowerCase() === "app";
     const updateReady = isApp && chk && !chk.error && chk.update === true;
@@ -494,21 +504,22 @@ function renderStore() {
       }
     }
     const actions = isApp
-      ? `<button class="btn btn-primary btn-grow" data-install="${esc(i.id)}" data-mode="ps5" ${hasHost ? "" : noHostTip}${updateReady ? ' title="Download the latest release, back up the old version on the PS5, then swap the new one in."' : ""}>${icon("download")}<span>${updateReady ? "Update app" : "Install app"}</span></button>
-        <button class="btn btn-soft" data-install="${esc(i.id)}" data-mode="library" title="Download the .zip only. It is saved in data/apps on this PC.">${icon("download")}<span>Zip only</span></button>`
-      : `<button class="btn btn-primary btn-grow" data-install="${esc(i.id)}" data-mode="run" ${hasHost ? "" : noHostTip}>${icon("play")}<span>Install + Run</span></button>
-        <button class="btn btn-soft" data-install="${esc(i.id)}" data-mode="ps5" ${hasHost ? "" : noHostTip}>${icon("download")}<span>Install</span></button>
-        <button class="btn btn-ghost btn-icon" data-install="${esc(i.id)}" data-mode="library" title="Download to payload library">${icon("download")}</button>`;
-    const versionsBtn = `<button class="btn btn-ghost btn-sm" type="button" data-versions="${esc(i.id)}" aria-expanded="${state.storeVersions[i.id] && state.storeVersions[i.id].open ? "true" : "false"}">${icon("archive")}<span>${state.storeVersions[i.id] && state.storeVersions[i.id].open ? "Hide versions" : "Versions"}</span></button>`;
+      ? `<button class="btn btn-primary btn-grow" type="button" data-install="${esc(i.id)}" data-mode="ps5"${hostLock}${!busy && updateReady ? ' title="Download the latest release, back up the old version on the PS5, then swap the new one in."' : ""}>${icon("download")}<span>${updateReady ? "Update app" : "Install app"}</span></button>
+        <button class="btn btn-soft" type="button" data-install="${esc(i.id)}" data-mode="library" title="Download the .zip only. It is saved in data/apps on this PC."${busyOnly}>${icon("download")}<span>Zip only</span></button>`
+      : `<button class="btn btn-primary btn-grow" type="button" data-install="${esc(i.id)}" data-mode="run"${hostLock}>${icon("play")}<span>Install + Run</span></button>
+        <button class="btn btn-soft" type="button" data-install="${esc(i.id)}" data-mode="ps5"${hostLock}>${icon("download")}<span>Install</span></button>
+        <button class="btn btn-ghost btn-icon" type="button" data-install="${esc(i.id)}" data-mode="library" title="Download to payload library"${busyOnly}>${icon("download")}</button>`;
+    const versionsBtn = `<button class="btn btn-ghost btn-sm" type="button" data-versions="${esc(i.id)}" aria-expanded="${state.storeVersions[i.id] && state.storeVersions[i.id].open ? "true" : "false"}"${busyOnly}>${icon("archive")}<span>${state.storeVersions[i.id] && state.storeVersions[i.id].open ? "Hide versions" : "Versions"}</span></button>`;
     const customBtns = i.custom
-      ? `<button class="btn btn-ghost btn-sm" type="button" data-edit-custom="${esc(i.id)}" title="Edit this custom item">${icon("edit")}<span>Edit</span></button>
-        <button class="btn btn-ghost btn-sm" type="button" data-delete-custom="${esc(i.id)}" title="Remove this custom item">${icon("trash")}<span>Remove</span></button>`
+      ? `<button class="btn btn-ghost btn-sm" type="button" data-edit-custom="${esc(i.id)}" title="Edit this custom item"${busyOnly}>${icon("edit")}<span>Edit</span></button>
+        <button class="btn btn-ghost btn-sm" type="button" data-share-custom="${esc(i.id)}" title="Copy this item as JSON to share"${busyOnly}>${icon("link")}<span>Share</span></button>
+        <button class="btn btn-ghost btn-sm" type="button" data-delete-custom="${esc(i.id)}" title="Remove this custom item"${busyOnly}>${icon("trash")}<span>Remove</span></button>`
       : "";
     const customBadge = i.custom
       ? '<span class="badge b-cyan" title="Added on this PC in data/custom_catalog.json.">Custom</span>'
       : "";
     const remoteBadge = i.remote
-      ? '<span class="badge b-cyan" title="From the PS5 Homebrew Catalog (prosperostore.net). Installs the release file listed there.">Catalog</span>'
+      ? `<span class="badge b-cyan" title="${i.direct && i.direct.sha256 ? "From the PS5 Homebrew Catalog (prosperostore.net). Installs the release file listed there with its pinned SHA-256." : "From the PS5 Homebrew Catalog (prosperostore.net). Installs the release file listed there. No SHA-256 is listed, so the download is not hash-checked."}">Catalog</span>`
       : "";
     const latestBadge = latestOk
       ? `<span class="badge b-blue" title="${latest.name ? "Newest release file on GitHub: " + esc(latest.name) : "Newest release from the GitHub release feed."}">Latest ${esc(latest.tag)}</span>`
@@ -516,8 +527,13 @@ function renderStore() {
     const latestSource = latestOk
       ? (latest.feed ? " from the release feed" : ((latest.stale || latest.saved) ? " from a saved result" : ""))
       : "";
+    const latestPin = latestOk && i.direct
+      ? (latest.sha256
+        ? " &middot; SHA-256 pinned <code>" + esc(String(latest.sha256).slice(0, 16)) + "...</code>"
+        : " &middot; no SHA-256 listed")
+      : "";
     const latestHtml = latestOk
-      ? `<div class="store-latest"><span class="muted small">${latest.name ? "Newest file: <b>" + esc(latest.name) + "</b>" + (latest.size ? " &middot; " + fmtBytes(latest.size) : "") : "Newest release: <b>" + esc(latest.tag) + "</b>"}${latest.published ? " &middot; " + esc(String(latest.published).slice(0, 10)) : ""}${latestSource}</span>${latest.prerelease ? '<span class="badge b-amber" title="The project has no stable release with a file yet.">Pre-release</span>' : ""}</div>`
+      ? `<div class="store-latest"><span class="muted small">${latest.name ? "Newest file: <b>" + esc(latest.name) + "</b>" + (latest.size ? " &middot; " + fmtBytes(latest.size) : "") : "Newest release: <b>" + esc(latest.tag) + "</b>"}${latest.published ? " &middot; " + esc(String(latest.published).slice(0, 10)) : ""}${latestSource}${latestPin}</span>${latest.prerelease ? '<span class="badge b-amber" title="The project has no stable release with a file yet.">Pre-release</span>' : ""}</div>`
       : (latest && latest.error ? `<div class="store-latest"><span class="muted small">Version check: ${esc(latest.error)}</span></div>` : "");
     const vp = state.storeVersions[i.id];
     let versionsHtml = "";
@@ -529,8 +545,9 @@ function renderStore() {
       } else {
         const rows = (vp.releases || []).map((r) => `
           <div class="store-ver-row">
-            <div class="store-ver-text"><b>${esc(r.tag)}</b>${r.latest ? ' <span class="badge b-green" title="The newest release the Store picks now.">Latest</span>' : ""}${r.prerelease ? ' <span class="badge b-amber">Pre-release</span>' : ""}<span class="muted small">${esc(r.name)}${r.size ? " &middot; " + fmtBytes(r.size) : ""}${r.published ? " &middot; " + esc(String(r.published).slice(0, 10)) : ""}</span>${r.sha256 ? `<span class="muted small">SHA-256 <code>${esc(r.sha256.slice(0, 16))}...</code> <button class="btn btn-ghost btn-sm" type="button" data-copy-hash="${esc(r.sha256)}">Copy</button></span>` : ""}</div>
-            <div class="store-ver-actions">${versionButtons(i, r, isApp, hasHost, noHostTip)}</div>
+            <div class="store-ver-text"><b>${esc(r.tag)}</b>${r.latest ? ' <span class="badge b-green" title="The newest release the Store picks now.">Latest</span>' : ""}${r.prerelease ? ' <span class="badge b-amber">Pre-release</span>' : ""}<span class="muted small">${esc(r.name)}${r.size ? " &middot; " + fmtBytes(r.size) : ""}${r.published ? " &middot; " + esc(String(r.published).slice(0, 10)) : ""}</span>${r.sha256 ? `<span class="muted small">SHA-256 <code>${esc(r.sha256.slice(0, 16))}...</code> <button class="btn btn-ghost btn-sm" type="button" data-copy-hash="${esc(r.sha256)}"${busyOnly}>Copy</button></span>` : ""}</div>
+            ${r.notes ? `<details class="store-notes"><summary>Release notes</summary><div class="store-notes-body">${esc(r.notes)}</div></details>` : ""}
+            <div class="store-ver-actions">${versionButtons(i, r, isApp, hasHost, noHostTip, busy)}</div>
           </div>`).join("");
         let historyHtml = "";
         if (!isApp) {
@@ -538,7 +555,7 @@ function renderStore() {
           const pastRows = old.map((x) => `
             <div class="store-ver-row">
               <div class="store-ver-text"><b>${esc(x.backup_tag || "Old copy")}</b><span class="muted small">${esc(x.backup_asset || x.asset || "")}${x.size ? " &middot; " + fmtBytes(x.size) : ""}${x.time ? " &middot; " + esc(x.time) : ""}</span></div>
-              <div class="store-ver-actions"><button class="btn btn-soft btn-sm" type="button" data-rollback="${esc(x.backup)}" data-rollback-id="${esc(i.id)}" data-rollback-asset="${esc(x.backup_asset || x.asset || "")}">${icon("refresh")}<span>Put this copy back</span></button></div>
+              <div class="store-ver-actions"><button class="btn btn-soft btn-sm" type="button" data-rollback="${esc(x.backup)}" data-rollback-id="${esc(i.id)}" data-rollback-asset="${esc(x.backup_asset || x.asset || "")}"${busyOnly}>${icon("refresh")}<span>Put this copy back</span></button></div>
             </div>`).join("");
           historyHtml = `<div class="store-versions-head"><b>Old copies kept on this PC (data/backups)</b><span class="muted small">Put back sends the old file to the PS5 and keeps the current one first. ELF payloads only.</span></div>` +
             (pastRows || '<span class="muted small">No old file is kept for this item yet. Install a newer version on the PS5 once; the replaced file is then kept in data/backups for rollback.</span>');
@@ -550,8 +567,11 @@ function renderStore() {
         </div>`;
       }
     }
+    const busyHtml = busy
+      ? `<div class="store-progress" role="progressbar" aria-label="Store install in progress"><div class="progress-line"><span>${busy.mode === "library" ? "Downloading" : "Downloading and installing"}${busy.tag ? " " + esc(busy.tag) : " latest"}...</span></div><div class="bar"><div class="bar-fill indeterminate"></div></div></div>`
+      : "";
     return `
-    <article class="card store-card pop" style="--d:${Math.min(idx, 10) * 55}ms">
+    <article class="card store-card pop" data-store-id="${esc(i.id)}" style="--d:${Math.min(idx, 10) * 55}ms">
       <div class="store-top">
         <div class="store-icon ${catClass(i.category)}">${icon(catIcon(i.category))}</div>
         <div class="store-title">
@@ -572,6 +592,7 @@ function renderStore() {
       ${installedLine}
       ${chk && !chk.error && chk.warning ? `<div class="store-warning"><span class="badge b-red">Two copies</span><span>${esc(chk.warning)}</span></div>` : ""}
       <div class="store-actions">${actions}</div>
+      ${busyHtml}
       <div class="store-more">${customBtns}${versionsBtn}</div>
       ${versionsHtml}
       ${hashHtml}
@@ -580,13 +601,33 @@ function renderStore() {
 }
 
 async function installItem(btn) {
-  if (btn.disabled) return;
   const id = btn.dataset.install;
+  if (btn.disabled || state.storeBusy[id]) return;
   const mode = btn.dataset.mode;
   const tag = btn.dataset.tag || "";
   const card = btn.closest(".store-card");
   $$("button", card).forEach((b) => { b.disabled = true; });
   btn.innerHTML = '<span class="spinner"></span><span>Working...</span>';
+  state.storeBusy[id] = { mode, tag };
+  if (card) {
+    const prog = document.createElement("div");
+    prog.className = "store-progress";
+    prog.setAttribute("role", "progressbar");
+    prog.setAttribute("aria-label", "Store install in progress");
+    const line = document.createElement("div");
+    line.className = "progress-line";
+    const label = document.createElement("span");
+    label.textContent = (mode === "library" ? "Downloading" : "Downloading and installing") + (tag ? " " + tag : " latest") + "...";
+    line.appendChild(label);
+    const bar = document.createElement("div");
+    bar.className = "bar";
+    const fill = document.createElement("div");
+    fill.className = "bar-fill indeterminate";
+    bar.appendChild(fill);
+    prog.appendChild(line);
+    prog.appendChild(bar);
+    card.appendChild(prog);
+  }
   let refreshAppCheck = false;
   try {
     const res = await api("/api/store/install", {
@@ -619,6 +660,7 @@ async function installItem(btn) {
   } catch (e) {
     toast(e.message, "err");
   }
+  delete state.storeBusy[id];
   renderStore();
   if (refreshAppCheck) checkInstalled(true);
   try {
@@ -953,6 +995,98 @@ async function deleteCustomItem(id) {
   }
 }
 
+async function exportCustomItems() {
+  try {
+    const data = await api("/api/store/custom/export");
+    const items = data.items || [];
+    if (!items.length) {
+      toast("No custom items to export yet.", "err");
+      return;
+    }
+    const blob = new Blob([JSON.stringify({ version: 1, items }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "prospero-custom-items.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast("Exported " + items.length + " custom item" + (items.length === 1 ? "" : "s") + ".", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+}
+
+function triggerStoreImport() {
+  const input = $("#store-import-file");
+  if (!input) return;
+  input.value = "";
+  input.click();
+}
+
+async function importStoreItems(file) {
+  if (!file) return;
+  if (file.size > 1024 * 1024) {
+    toast("The import file is too large (1 MB at most).", "err");
+    return;
+  }
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+  } catch (e) {
+    toast("That file is not valid JSON.", "err");
+    return;
+  }
+  const items = data && Array.isArray(data.items) ? data.items : (data && data.repo ? [data] : []);
+  if (!items.length) {
+    toast("The file has no custom Store items.", "err");
+    return;
+  }
+  const replace = confirm(
+    "Import " + items.length + " custom item" + (items.length === 1 ? "" : "s") + "?\n\n"
+    + "Press OK to replace custom items with the same id.\nPress Cancel to keep them and skip duplicates."
+  );
+  try {
+    const res = await api("/api/store/custom/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: 1, items, replace }),
+    });
+    const summary = "Imported " + res.imported + ", updated " + res.updated + ", skipped " + res.skipped + ".";
+    state.storeLatest = { items: {}, time: 0, loaded: false, loading: false, error: "" };
+    await loadStore();
+    renderDashboardNumbers();
+    if (res.errors && res.errors.length) {
+      toast(summary + " " + res.errors.length + " problem" + (res.errors.length === 1 ? "" : "s") + ": " + res.errors[0], "err");
+    } else {
+      toast(summary, "ok");
+    }
+  } catch (e) {
+    toast(e.message, "err");
+  }
+}
+
+function shareCustomItem(id) {
+  const item = state.catalog.find((c) => c.id === id && c.custom);
+  if (!item) return;
+  const clean = {
+    id: item.id, name: item.name, author: item.author || "", category: item.category || "Tool",
+    kind: String(item.kind || "").toLowerCase() === "app" ? "app" : "elf",
+    repo: item.repo, asset: item.asset || "", install_dir: item.install_dir || "",
+    app_id: item.app_id || "", description: item.description || "",
+  };
+  const text = JSON.stringify({ version: 1, items: [clean] }, null, 2);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(
+      () => toast("Share JSON for " + item.name + " copied. Paste it in a message or save it as a .json file.", "ok"),
+      () => toast("Could not copy. Use Export custom to get a JSON file.", "err")
+    );
+  } else {
+    toast("Copy is not available in this browser. Use Export custom instead.", "err");
+  }
+}
+
 /* ---------- payloads ---------- */
 
 async function loadPayloadsData() {
@@ -972,7 +1106,9 @@ function renderPayloads() {
   const body = $("#payload-list");
   const q = (state.payloadQuery || "").trim().toLowerCase();
   const all = state.lib;
-  const files = q ? all.filter((f) => f.name.toLowerCase().includes(q)) : all;
+  const files = q
+    ? all.filter((f) => (f.name + " " + (f.tags || []).join(" ")).toLowerCase().includes(q))
+    : all;
   const count = $("#payload-count");
   if (count) count.textContent = all.length ? files.length + " of " + all.length + " payloads" : "";
   if (!all.length) {
@@ -985,17 +1121,26 @@ function renderPayloads() {
       "<b>No payloads match</b><span>Clear the search to see all payloads.</span></div></td></tr>";
     return;
   }
-  body.innerHTML = files.map((f, idx) => `
+  body.innerHTML = files.map((f, idx) => {
+    const tags = f.tags || [];
+    const tagHtml = tags.length
+      ? '<div class="payload-tags">' + tags.map((t) => '<span class="badge b-gray">' + esc(t) + "</span>").join("") + "</div>"
+      : "";
+    const sentHtml = f.last_sent ? '<small class="muted payload-sent">Last sent ' + esc(f.last_sent) + "</small>" : "";
+    return `
     <tr style="--d:${Math.min(idx, 20) * 35}ms">
-      <td><span class="fname">${icon("bolt")}<span class="fname-text">${esc(f.name)}</span></span></td>
+      <td><span class="fname">${icon("bolt")}<span class="fname-text">${esc(f.name)}</span></span>${tagHtml}${sentHtml}</td>
       <td><span class="pill">${fmtBytes(f.size)}</span></td>
       <td class="muted">${esc(f.modified || "")}</td>
       <td><div class="row-actions">
         <button class="btn btn-primary btn-sm" data-send="${esc(f.name)}">${icon("play")}<span>Send to PS5</span></button>
+        <button class="btn btn-ghost btn-icon btn-sm ${f.favorite ? "toggle-on" : ""}" type="button" data-fav-payload="${esc(f.name)}" data-fav="${f.favorite ? "1" : "0"}" title="${f.favorite ? "Remove favorite" : "Favorite"}">${icon("star")}</button>
+        <button class="btn btn-ghost btn-icon btn-sm" type="button" data-tag-payload="${esc(f.name)}" title="Edit tags">${icon("tag")}</button>
         <a class="btn btn-ghost btn-icon btn-sm" href="/api/payloads/download?name=${encodeURIComponent(f.name)}" title="Download">${icon("download")}</a>
         <button class="btn btn-ghost btn-icon btn-sm danger" data-del-payload="${esc(f.name)}" title="Delete">${icon("trash")}</button>
       </div></td>
-    </tr>`).join("");
+    </tr>`;
+  }).join("");
 }
 
 async function sendPayload(btn) {
@@ -1011,28 +1156,77 @@ async function sendPayload(btn) {
       body: JSON.stringify({ name }),
     });
     toast(res.message, "ok");
+    await loadPayloadsData();
+    renderPayloads();
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
+}
+
+async function togglePayloadFavorite(btn) {
+  if (btn.disabled) return;
+  const name = btn.dataset.favPayload;
+  const next = btn.dataset.fav !== "1";
+  btn.disabled = true;
+  try {
+    const res = await postJSON("/api/payloads/meta", { name, favorite: next });
+    const item = state.lib.find((f) => f.name === name);
+    if (item) item.favorite = !!res.favorite;
+    renderPayloads();
+    toast(res.favorite ? name + " is a favorite." : name + " is no longer a favorite.", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+  }
+}
+
+async function editPayloadTags(name) {
+  const item = state.lib.find((f) => f.name === name);
+  if (!item) return;
+  const raw = prompt("Tags for " + name + " (comma separated, up to 8):", (item.tags || []).join(", "));
+  if (raw === null) return;
+  try {
+    const res = await postJSON("/api/payloads/meta", { name, tags: raw });
+    item.tags = res.tags || [];
+    renderPayloads();
+    toast(item.tags.length ? "Tags saved." : "Tags cleared.", "ok");
   } catch (e) {
     toast(e.message, "err");
   }
-  btn.disabled = false;
-  btn.innerHTML = old;
 }
 
 async function uploadPayloads(files) {
   let added = 0;
+  let sent = 0;
+  const sendErrors = [];
+  const autoSend = !!($("#payload-autosend") && $("#payload-autosend").checked);
   for (const file of files) {
     if (!/\.(elf|bin)$/i.test(file.name)) {
       toast(file.name + ": pick an .elf or .bin file.", "err");
       continue;
     }
     try {
-      await api("/api/payloads/upload?name=" + encodeURIComponent(file.name), { method: "POST", body: file });
+      const res = await api(
+        "/api/payloads/upload?name=" + encodeURIComponent(file.name) + (autoSend ? "&send=1" : ""),
+        { method: "POST", body: file }
+      );
       added++;
+      if (autoSend) {
+        if (res.sent) sent++;
+        else if (res.send_error) sendErrors.push(file.name + ": " + res.send_error);
+      }
     } catch (e) {
       toast(file.name + ": " + e.message, "err");
     }
   }
-  if (added) toast(added === 1 ? "Payload added to your library." : added + " payloads added to your library.", "ok");
+  if (sendErrors.length) {
+    toast(added + " payload(s) saved to the library. Not sent: " + sendErrors[0], "err");
+  } else if (added) {
+    const verb = added === 1 ? "Payload" : added + " payloads";
+    toast(autoSend ? verb + " added and sent to the PS5." : verb + " added to your library.", "ok");
+  }
   await loadPayloads();
   renderDashboardNumbers();
 }
@@ -1428,7 +1622,65 @@ function isSystemProc(p) {
   return /^(sce|kernel)/i.test(cmd) || /^idle$/i.test(cmd) || /^\d+$/.test(cmd);
 }
 
+async function loadPs5Payloads() {
+  const body = $("#ps5-payload-list");
+  if (!body) return;
+  body.innerHTML = Array.from({ length: 2 }, () =>
+    '<tr><td colspan="3" class="empty-cell"><div class="skeleton skeleton-row"></div></td></tr>').join("");
+  try {
+    const data = await api("/api/hen/payloads");
+    state.ps5Payloads = {
+      list: (data.entries || []).filter((e) => e.present),
+      loaded: true, error: "",
+    };
+  } catch (e) {
+    state.ps5Payloads = { list: [], loaded: true, error: e.message };
+  }
+  renderPs5Payloads();
+}
+
+function renderPs5Payloads() {
+  const body = $("#ps5-payload-list");
+  if (!body) return;
+  const d = state.ps5Payloads;
+  if (d.error) {
+    body.innerHTML = '<tr><td colspan="3" class="empty-cell"><div class="notice soft" style="margin:0">' + icon("alert") +
+      "<div><b>Cannot read saved payloads.</b><span>" + esc(d.error) + "</span></div></div></td></tr>";
+    return;
+  }
+  if (!d.list.length) {
+    body.innerHTML = '<tr><td colspan="3" class="empty-cell"><div class="empty-state">' + icon("bolt") +
+      "<b>No saved payloads yet</b><span>Put payload files in <code>/data/nexHEN/payloads</code> with the Files page, or install one from the Store.</span></div></td></tr>";
+    return;
+  }
+  body.innerHTML = d.list.map((e, idx) => `
+    <tr style="--d:${Math.min(idx, 20) * 30}ms">
+      <td><span class="fname">${icon("bolt")}<span class="fname-text">${esc(e.name)}</span></span>${e.autoload ? ' <span class="badge b-gray">start at boot</span>' : ""}</td>
+      <td><span class="pill">${fmtBytes(e.size || 0)}</span></td>
+      <td><button class="btn btn-primary btn-sm" type="button" data-start-saved="${esc(e.name)}">${icon("play")}<span>Start</span></button></td>
+    </tr>`).join("");
+}
+
+async function startSavedPayload(btn) {
+  if (btn.disabled) return;
+  const name = btn.dataset.startSaved;
+  if (!confirm("Start " + name + " from /data/nexHEN/payloads on the PS5?\nIt is sent to the ELF loader (port 9021).")) return;
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Starting...</span>';
+  try {
+    const res = await postJSON("/api/payloads/start", { name });
+    toast(res.message || ("Started " + name + "."), "ok");
+    setTimeout(loadProcesses, 1200);
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
+}
+
 async function loadProcesses() {
+  loadPs5Payloads();
   const body = $("#proc-list");
   $("#proc-notice").innerHTML = "";
   body.innerHTML = Array.from({ length: 5 }, () =>
@@ -1584,26 +1836,283 @@ async function loadHen() {
   notice.innerHTML = "";
   const svcBox = $("#hen-services");
   const plBox = $("#hen-payloads");
+  const optBox = $("#hen-options");
+  const plugBox = $("#hen-plugins-list");
   svcBox.innerHTML = skeletonCards(4, "skeleton-svc");
   plBox.innerHTML = '<div class="skeleton skeleton-row"></div>';
+  if (optBox) optBox.innerHTML = '<div class="skeleton skeleton-row"></div>';
+  if (plugBox) plugBox.innerHTML = '<div class="skeleton skeleton-row"></div>';
   state.hen.loaded = false;
-  let cfgData;
-  let plData;
-  try {
-    [cfgData, plData] = await Promise.all([api("/api/hen/config"), api("/api/hen/payloads")]);
-  } catch (e) {
-    state.hen = { loaded: false, error: e.message, services: [], entries: [] };
+  const [cfgR, plR, optR, plugR, detR] = await Promise.allSettled([
+    api("/api/hen/config"), api("/api/hen/payloads"), api("/api/hen/options"),
+    api("/api/hen/plugins/nex"), api("/api/hen/detect"),
+  ]);
+  if (cfgR.status !== "fulfilled" || plR.status !== "fulfilled") {
+    const e = (cfgR.status !== "fulfilled" ? cfgR.reason : plR.reason) || new Error("Cannot read nexHEN settings.");
+    state.hen = {
+      loaded: false, error: e.message, services: [], entries: [], options: null, optionsError: e.message,
+      plugins: null, pluginsError: e.message, detected: null, detectError: e.message,
+    };
     notice.innerHTML =
       '<div class="notice err">' + icon("alert") +
       "<div><b>Cannot read nexHEN's settings from the PS5.</b><span>" + esc(e.message) + "</span></div>" +
       '<button class="btn btn-soft btn-sm" type="button" data-hen-retry>' + icon("refresh") + "<span>Retry</span></button></div>";
     svcBox.innerHTML = "";
     plBox.innerHTML = "";
+    if (optBox) optBox.innerHTML = "";
+    if (plugBox) plugBox.innerHTML = "";
+    renderHenDetect();
     return;
   }
-  state.hen = { loaded: true, error: "", services: cfgData.services || [], entries: plData.entries || [] };
+  state.hen = {
+    loaded: true, error: "",
+    services: cfgR.value.services || [], entries: plR.value.entries || [],
+    options: optR.status === "fulfilled" ? optR.value.options : null,
+    optionsError: optR.status === "fulfilled" ? "" : optR.reason.message,
+    plugins: plugR.status === "fulfilled" ? plugR.value : null,
+    pluginsError: plugR.status === "fulfilled" ? "" : plugR.reason.message,
+    detected: detR.status === "fulfilled" ? detR.value : null,
+    detectError: detR.status === "fulfilled" ? "" : detR.reason.message,
+  };
+  renderHenDetect();
   renderHenServices();
   renderHenPayloads();
+  renderHenOptions();
+  renderHenPlugins();
+}
+
+function renderHenDetect() {
+  const box = $("#hen-detect");
+  const tabs = $("#hen-tabs");
+  const note = $("#hen-detect-note");
+  if (!box || !tabs || !note) return;
+  const d = state.hen.detected;
+  if (!d) {
+    box.innerHTML = "";
+    tabs.innerHTML = "";
+    note.textContent = state.hen.detectError || "";
+    return;
+  }
+  const items = d.detected || [];
+  box.innerHTML = items.map((h) => {
+    const cls = h.running ? "b-green" : (h.config ? "b-amber" : "b-gray");
+    const text = h.running ? "running now" : (h.config ? "config found" : "not seen");
+    return `<span class="badge ${cls}">${esc(h.label)}: ${esc(text)}</span>`;
+  }).join("");
+  tabs.innerHTML = items.map((h) => {
+    const active = h.id === "nexhen";
+    const text = active ? "nexHEN settings" : (h.label + (h.supported ? " (coming soon)" : " (wait for switch)"));
+    return `<button class="chip${active ? " toggle-on" : ""}" type="button" data-hen-tab="${esc(h.id)}" title="${h.running ? "Running now" : "Not running now"}">${icon("shield")}<span>${esc(text)}</span></button>`;
+  }).join("");
+  const lines = [];
+  if (!d.shell_ok) lines.push("Shell server is off, so the running HEN was not read from processes. " + (d.shell_error || ""));
+  const other = items.find((h) => h.running && !h.supported);
+  if (other) lines.push(other.label + " is running now. nexHEN settings are disabled until you switch to nexHEN.");
+  if (d.ftp_error) lines.push("FTP check failed: " + d.ftp_error);
+  note.textContent = lines.join(" ");
+  const guard = !!other;
+  ["#hen-save-services", "#hen-save-options", "#hen-save-plugins"].forEach((id) => {
+    const btn = $(id);
+    if (btn) {
+      btn.disabled = guard || !state.hen.loaded;
+      btn.title = guard ? other.label + " is running now. Switch to nexHEN first." : "";
+    }
+  });
+}
+
+function renderHenOptions() {
+  const box = $("#hen-options");
+  if (!box) return;
+  if (!state.hen.options) {
+    box.innerHTML = '<div class="notice warn" style="margin:0">' + icon("alert") +
+      "<div><b>Cannot read nexHEN options.</b><span>" + esc(state.hen.optionsError || "nexHEN config.ini was not found.") + "</span></div></div>";
+    return;
+  }
+  const o = state.hen.options;
+  const chk = (group, key, label) => `<label class="check"><input type="checkbox" data-opt-group="${group}" data-opt-key="${esc(key)}" ${o[group] && o[group][key] ? "checked" : ""}><span>${esc(label)}</span></label>`;
+  const overlayLabels = [
+    ["enable", "Show overlay"], ["fps", "FPS"], ["frame_time", "Frame time"],
+    ["fps_min", "Lowest FPS"], ["fps_average", "Average FPS"], ["uptime", "Console uptime"],
+    ["runtime", "Play time"], ["cpu_freq", "CPU frequency"], ["cpu_average", "CPU usage"],
+    ["threads", "Thread count"], ["ram", "RAM usage"], ["vram", "VRAM usage"],
+    ["ram_size", "RAM used / total"], ["vram_size", "VRAM used / total"],
+    ["ram_percent", "RAM and VRAM percent"], ["ip", "IP address"], ["fan", "Fan speed"], ["background", "Background"],
+  ];
+  const pos = o.position || {};
+  const posValue = (pos.bottom ? "bottom" : "top") + "-" + (pos.right ? "right" : (pos.center ? "center" : "left"));
+  box.innerHTML = `
+    <h3 class="subhead">Overlay (on-screen display)</h3>
+    <div class="toggle-grid">${overlayLabels.map((x) => chk("overlay", x[0], x[1])).join("")}</div>
+    <h3 class="subhead">Overlay extras</h3>
+    <div class="toggle-grid">
+      ${chk("temperatures", "cpu", "CPU temperature")}
+      ${chk("temperatures", "soc", "SoC temperature")}
+      ${chk("temperatures", "fahrenheit", "Use Fahrenheit")}
+      <label class="field"><span>Position</span>
+        <select class="input" data-opt-value="position">
+          <option value="top-left">Top left</option><option value="top-center">Top center</option><option value="top-right">Top right</option>
+          <option value="bottom-left">Bottom left</option><option value="bottom-center">Bottom center</option><option value="bottom-right">Bottom right</option>
+        </select>
+      </label>
+      <label class="field"><span>Text size</span>
+        <select class="input" data-opt-value="text_size">
+          <option value="0">Small</option><option value="1">Medium</option><option value="2">Large</option>
+        </select>
+      </label>
+    </div>
+    <h3 class="subhead">Fan and general</h3>
+    <div class="toggle-grid">
+      <label class="field"><span>Fan target temperature (0 = console own, up to 100 C)</span><input class="input" type="number" min="0" max="100" step="1" data-opt-value="fan_target" value="${Number(o.fan_target) || 0}"></label>
+      ${chk("general", "mounts.external", "Mount USB and external drives")}
+      ${chk("general", "disc.close_player", "Close Disc Player on load")}
+      ${chk("general", "disc.eject", "Eject disc on load")}
+      ${chk("general", "pkg.delete_after", "Delete packages after install")}
+      ${chk("home_screen", "show_title_ids", "Show title IDs on home screen")}
+      ${chk("home_screen", "dev_panel", "Console info overlay")}
+      <label class="field"><span>Cheat source</span>
+        <select class="input" data-opt-value="cheats_source"><option value="0">etaHEN</option><option value="1">GoldHEN</option><option value="2">OnionHEN</option></select>
+      </label>
+      <label class="field"><span>Date and time source</span>
+        <select class="input" data-opt-value="datetime_source"><option value="0">Network</option><option value="1">Fake date</option></select>
+      </label>
+      <label class="field"><span>Update date at startup</span>
+        <select class="input" data-opt-value="datetime_auto"><option value="0">Off</option><option value="1">On</option></select>
+      </label>
+    </div>`;
+  const setSelect = (name, value) => {
+    const el = box.querySelector('[data-opt-value="' + name + '"]');
+    if (el) el.value = String(value);
+  };
+  setSelect("position", posValue);
+  setSelect("text_size", o.text_size);
+  setSelect("cheats_source", o.cheats_source);
+  setSelect("datetime_source", o.datetime && o.datetime.source);
+  setSelect("datetime_auto", o.datetime && o.datetime.auto);
+}
+
+function collectHenOptions() {
+  const out = { overlay: {}, temperatures: {}, position: {}, general: {}, home_screen: {}, datetime: {} };
+  $$("#hen-options input[data-opt-group]").forEach((el) => {
+    if (out[el.dataset.optGroup]) out[el.dataset.optGroup][el.dataset.optKey] = !!el.checked;
+  });
+  const posEl = $("#hen-options [data-opt-value='position']");
+  if (posEl) {
+    const parts = posEl.value.split("-");
+    out.position = { bottom: parts[0] === "bottom", center: parts[1] === "center", right: parts[1] === "right" };
+  }
+  const val = (name) => {
+    const el = $("#hen-options [data-opt-value='" + name + "']");
+    return el ? el.value : null;
+  };
+  out.text_size = Number(val("text_size"));
+  out.fan_target = Number(val("fan_target"));
+  out.cheats_source = Number(val("cheats_source"));
+  out.datetime = { source: Number(val("datetime_source")), auto: Number(val("datetime_auto")) };
+  return out;
+}
+
+async function saveHenOptions() {
+  if (!state.hen.loaded || !state.hen.options) return;
+  const btn = $("#hen-save-options");
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Saving...</span>';
+  try {
+    const res = await postJSON("/api/hen/options", collectHenOptions());
+    state.hen.options = res.options || state.hen.options;
+    renderHenOptions();
+    toast(res.message || "nexHEN settings saved to config.ini.", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  btn.disabled = false;
+  btn.innerHTML = old;
+}
+
+function renderHenPlugins() {
+  const filesBox = $("#hen-plugins-files");
+  const listBox = $("#hen-plugins-list");
+  const sel = $("#hen-plugin-file");
+  if (!filesBox || !listBox || !sel) return;
+  if (!state.hen.plugins) {
+    filesBox.innerHTML = "";
+    sel.innerHTML = '<option value="">No plugin folder</option>';
+    listBox.innerHTML = '<div class="notice warn" style="margin:0">' + icon("alert") +
+      "<div><b>Cannot read nexHEN plugins.</b><span>" + esc(state.hen.pluginsError || "plugins.ini was not found.") + "</span></div></div>";
+    return;
+  }
+  const p = state.hen.plugins;
+  const files = p.files || [];
+  filesBox.innerHTML = files.length
+    ? files.map((f) => `<span class="chip" title="${esc(f.path)}">${icon("file")}<span>${esc(f.name)}</span></span>`).join("")
+    : '<span class="muted small">No plugin files in ' + esc(p.dir || "/data/nexHEN/plugins") + '. Put .prx, .sprx, .elf or .self files there with the Files page.</span>';
+  sel.innerHTML = files.length
+    ? files.map((f) => `<option value="${esc(f.path)}">${esc(f.name)}</option>`).join("")
+    : '<option value="">No plugin files</option>';
+  const entries = p.entries || [];
+  listBox.innerHTML = entries.length ? entries.map((e, i) => `
+    <div class="pl-row ${e.autoload ? "on" : ""}">
+      <div class="pl-name">
+        <span class="badge b-gray">${esc(e.section)}</span>
+        <span class="fname">${icon("bolt")}<span class="fname-text">${esc(e.name || e.path)}</span></span>
+        <small class="muted">${esc(e.path)}${e.present === false ? " - not in /data/nexHEN/plugins" : ""}</small>
+      </div>
+      <label class="pl-auto"><input type="checkbox" data-nexplug-auto="${i}" ${e.autoload ? "checked" : ""}><span>Autoload</span></label>
+      <button class="btn btn-ghost btn-icon btn-sm danger" type="button" data-nexplug-remove="${i}" title="Remove rule">${icon("trash")}</button>
+    </div>`).join("") : '<div class="empty-state">' + icon("bolt") + "<b>No plugin rules yet</b><span>Pick a plugin file above, enter DEFAULT or a title ID, then press Add rule.</span></div>";
+  const addBtn = $("#hen-plugin-add");
+  if (addBtn) addBtn.disabled = !files.length;
+}
+
+async function saveHenPlugins() {
+  if (!state.hen.loaded || !state.hen.plugins) return;
+  const btn = $("#hen-save-plugins");
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Saving...</span>';
+  try {
+    const entries = (state.hen.plugins.entries || []).map((e) => ({ section: e.section, path: e.path, autoload: !!e.autoload }));
+    const res = await postJSON("/api/hen/plugins/nex", { entries });
+    state.hen.plugins.entries = res.entries || [];
+    const fresh = await api("/api/hen/plugins/nex").catch(() => state.hen.plugins);
+    state.hen.plugins = fresh;
+    renderHenPlugins();
+    toast("Plugin rules saved to /data/nexHEN/plugins.ini.", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  btn.disabled = false;
+  btn.innerHTML = old;
+}
+
+function addHenPluginRule() {
+  if (!state.hen.plugins) return;
+  const sel = $("#hen-plugin-file");
+  const path = sel ? sel.value : "";
+  if (!path) {
+    toast("Put a plugin file in /data/nexHEN/plugins first.", "err");
+    return;
+  }
+  const sectionInput = $("#hen-plugin-section");
+  const section = ((sectionInput && sectionInput.value) || "DEFAULT").trim().replace(/^\[|\]$/g, "") || "DEFAULT";
+  if (!/^[A-Za-z0-9_]{1,40}$/.test(section)) {
+    toast("Use DEFAULT or a title ID like CUSA00001.", "err");
+    return;
+  }
+  const norm = section.toUpperCase();
+  const entries = state.hen.plugins.entries || [];
+  if (entries.some((e) => e.section.toUpperCase() === norm && e.path === path)) {
+    toast("That rule is already in the list.", "err");
+    return;
+  }
+  entries.push({
+    section: norm, path, name: path.split("/").pop() || path,
+    autoload: !!($("#hen-plugin-autoload") && $("#hen-plugin-autoload").checked), present: true,
+  });
+  state.hen.plugins.entries = entries;
+  if (sectionInput) sectionInput.value = "";
+  renderHenPlugins();
+  toast("Rule added to the list. Press Save plugin rules to write plugins.ini.", "ok");
 }
 
 function renderHenServices() {
@@ -1960,6 +2469,25 @@ async function previewFile(path) {
   }
 }
 
+async function previewHex(path) {
+  const modal = $("#preview-modal");
+  const title = $("#preview-title");
+  const body = $("#preview-body");
+  title.textContent = (path.split("/").pop() || "File") + " - hex";
+  body.innerHTML = '<div class="empty-state"><span class="spinner"></span><b>Loading hex view...</b></div>';
+  modal.hidden = false;
+  try {
+    const data = await api("/api/files/hex?path=" + encodeURIComponent(path));
+    const head = '<div class="muted small" style="margin-bottom:8px">' + esc(data.name) + " - " + fmtBytes(data.size) +
+      " - showing " + fmtBytes(data.length) + " from offset 0" + (data.truncated ? " (first 4 KB)" : "") + "</div>";
+    body.innerHTML = head + '<pre class="term preview-text"></pre>';
+    body.querySelector("pre").textContent = data.text || "(empty file)";
+  } catch (e) {
+    body.innerHTML = '<div class="notice err" style="margin:0">' + icon("alert") +
+      "<div><b>Cannot show hex view.</b><span>" + esc(e.message) + "</span></div></div>";
+  }
+}
+
 async function downloadFolderZip() {
   const path = state.files.path || "/";
   if (path === "/") {
@@ -2068,6 +2596,7 @@ function renderFiles() {
           <td class="muted">${esc(entry.modified || "")}</td>
           <td><div class="row-actions">
             ${isArchive ? `<button class="btn btn-ghost btn-icon btn-sm" type="button" data-extract="${esc(entry.path)}" title="Unpack this archive on the PS5">${icon("archive")}</button>` : ""}
+            <button class="btn btn-ghost btn-icon btn-sm" type="button" data-hex="${esc(entry.path)}" title="Hex view (files up to 2 MB)">${icon("hex")}</button>
             <button class="btn btn-ghost btn-icon btn-sm" type="button" data-preview="${esc(entry.path)}" title="Preview">${icon("eye")}</button>
             <a class="btn btn-ghost btn-icon btn-sm" href="${href}" title="Download">${icon("download")}</a>
             <button class="btn btn-ghost btn-icon btn-sm" data-rename="${esc(entry.path)}" data-name="${esc(entry.name)}" title="Rename">${icon("edit")}</button>
@@ -3035,42 +3564,114 @@ async function loadGuides() {
 }
 
 function renderGuideCats() {
-  const cats = ["All", ...Array.from(new Set((state.guides.items || []).map((i) => i.category || "Other")))];
-  $("#guides-cats").innerHTML = cats.map((c) =>
-    `<button class="chip ${state.guides.cat === c ? "active" : ""}" data-guide-cat="${esc(c)}">${esc(c)}</button>`).join("");
+  const all = state.guides.items || [];
+  const pinnedCount = all.filter((i) => i.favorite).length;
+  const cats = ["All", ...Array.from(new Set(all.map((i) => i.category || "Other")))];
+  const catButtons = cats.map((c) =>
+    `<button class="chip ${!state.guides.pinned && state.guides.cat === c ? "active" : ""}" data-guide-cat="${esc(c)}">${esc(c)}</button>`).join("");
+  $("#guides-cats").innerHTML = `<button class="chip ${state.guides.pinned ? "active" : ""}" data-guide-pinned="1" title="Guides pinned on this PC">Pinned${pinnedCount ? " (" + pinnedCount + ")" : ""}</button>` + catButtons;
 }
 
 function renderGuides() {
   const grid = $("#guides-grid");
   const q = (state.guides.q || "").trim().toLowerCase();
   const cat = state.guides.cat || "All";
-  const items = (state.guides.items || []).filter((i) => {
-    if (cat !== "All" && (i.category || "Other") !== cat) return false;
+  const pinnedOnly = !!state.guides.pinned;
+  const all = state.guides.items || [];
+  const pinnedCount = all.filter((i) => i.favorite).length;
+  const items = all.filter((i) => {
+    if (pinnedOnly && !i.favorite) return false;
+    if (!pinnedOnly && cat !== "All" && (i.category || "Other") !== cat) return false;
     if (!q) return true;
-    return (i.name + " " + (i.author || "") + " " + (i.description || "") + " " + (i.how || "")).toLowerCase().includes(q);
-  });
-  $("#guides-count").textContent = items.length + " of " + (state.guides.items || []).length + " entries";
+    return (i.name + " " + (i.author || "") + " " + (i.category || "") + " " + (i.description || "") + " " + (i.how || "")).toLowerCase().includes(q);
+  }).sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite));
+  $("#guides-count").textContent = items.length + " of " + all.length + " entries" + (pinnedCount ? " \u00b7 " + pinnedCount + " pinned" : "");
   if (!items.length) {
-    grid.innerHTML = '<div class="empty-state">' + icon("search") + "<b>Nothing matches</b><span>Try another search or category.</span></div>";
+    const pinHint = pinnedOnly
+      ? '<div class="empty-state">' + icon("star") + "<b>No pinned guides yet</b><span>Press the star on a guide card to pin it on this PC.</span></div>"
+      : '<div class="empty-state">' + icon("search") + "<b>Nothing matches</b><span>Try another search or category.</span></div>";
+    grid.innerHTML = pinHint;
     return;
   }
-  grid.innerHTML = items.map((i, idx) => `
-    <article class="card guide-card pop" style="--d:${Math.min(idx, 10) * 40}ms">
+  const checkResults = (state.guides.check && state.guides.check.results) || {};
+  grid.innerHTML = items.map((i, idx) => {
+    const chk = checkResults[i.url];
+    const linkBadge = chk
+      ? `<span class="badge ${chk.state === "ok" ? "b-green" : (chk.state === "blocked" ? "b-amber" : "b-red")}" title="${esc(chk.error || ("HTTP " + chk.status))}">${chk.state === "ok" ? "Link OK" : (chk.state === "blocked" ? "Link blocked" : "Link broken")}</span>`
+      : "";
+    return `
+    <article class="card guide-card pop${i.favorite ? " pinned" : ""}" style="--d:${Math.min(idx, 10) * 40}ms">
       <div class="guide-top">
         <div class="guide-title">
           <h3>${esc(i.name)}</h3>
           <span class="muted small">${esc(i.author || "")}</span>
         </div>
-        <span class="badge ${guideClass(i.category)}">${esc(i.category || "Other")}</span>
+        <div class="guide-badges">
+          <span class="badge ${guideClass(i.category)}">${esc(i.category || "Other")}</span>
+          ${linkBadge}
+        </div>
       </div>
       <p class="guide-desc">${esc(i.description || "")}</p>
       <div class="guide-how"><b>How to get it</b><span>${esc(i.how || "")}</span></div>
       <div class="guide-actions">
         <a class="btn btn-soft btn-sm" href="${esc(i.url)}" target="_blank" rel="noopener">${icon("link")}<span>Open page</span></a>
         ${i.store ? `<button class="btn btn-soft btn-sm" type="button" data-goto-store="${esc(i.store)}">${icon("store")}<span>Open in Store</span></button>` : ""}
+        <button class="btn btn-ghost btn-icon btn-sm ${i.favorite ? "toggle-on" : ""}" type="button" data-guide-pin="${esc(i.id)}" data-pin="${i.favorite ? "1" : "0"}" title="${i.favorite ? "Unpin this guide" : "Pin this guide"}">${icon("star")}</button>
         <button class="btn btn-ghost btn-icon btn-sm" type="button" data-copy-link="${esc(i.url)}" title="Copy link">${icon("file")}</button>
       </div>
-    </article>`).join("");
+    </article>`;
+  }).join("");
+}
+
+async function toggleGuidePin(btn) {
+  const id = btn.dataset.guidePin;
+  const item = (state.guides.items || []).find((i) => i.id === id);
+  if (!item || btn.disabled) return;
+  const next = !item.favorite;
+  btn.disabled = true;
+  try {
+    const res = await postJSON("/api/resources/favorite", { id, favorite: next });
+    item.favorite = !!res.favorite;
+    toast(res.favorite ? item.name + " is pinned." : item.name + " is no longer pinned.", "ok");
+    renderGuideCats();
+    renderGuides();
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+  }
+}
+
+async function checkGuideLinks() {
+  const btn = $("#guides-check");
+  const info = $("#guides-check-info");
+  const check = state.guides.check;
+  if (check.loading) return;
+  check.loading = true;
+  check.error = "";
+  if (btn) {
+    btn.disabled = true;
+    btn.dataset.old = btn.innerHTML;
+    btn.innerHTML = '<span class="spinner"></span><span>Checking links...</span>';
+  }
+  if (info) info.textContent = "Checking guide links from this PC...";
+  try {
+    const data = await api("/api/resources/check");
+    check.results = data.results || {};
+    const c = data.counts || {};
+    const summary = (c.ok || 0) + " OK, " + (c.blocked || 0) + " blocked, " + (c.broken || 0) + " broken";
+    if (info) info.textContent = summary + (data.time ? " \u00b7 " + data.time : "");
+    toast("Checked " + data.checked + " guide links: " + summary + ".", c.broken ? "err" : "ok");
+  } catch (e) {
+    check.error = e.message;
+    if (info) info.textContent = "Link check failed: " + e.message;
+    toast(e.message, "err");
+  }
+  check.loading = false;
+  if (btn) {
+    btn.disabled = false;
+    if (btn.dataset.old) btn.innerHTML = btn.dataset.old;
+  }
+  renderGuides();
 }
 
 /* ---------- PKG picker and free space ---------- */
@@ -5861,6 +6462,22 @@ document.addEventListener("click", async (ev) => {
     return;
   }
 
+  if (ev.target.closest("#store-export")) {
+    exportCustomItems();
+    return;
+  }
+
+  if (ev.target.closest("#store-import")) {
+    triggerStoreImport();
+    return;
+  }
+
+  const shareCustom = ev.target.closest("[data-share-custom]");
+  if (shareCustom) {
+    shareCustomItem(shareCustom.dataset.shareCustom);
+    return;
+  }
+
   const editCustom = ev.target.closest("[data-edit-custom]");
   if (editCustom) {
     const item = state.catalog.find((c) => c.id === editCustom.dataset.editCustom);
@@ -5999,8 +6616,23 @@ document.addEventListener("click", async (ev) => {
   const guideCat = ev.target.closest("[data-guide-cat]");
   if (guideCat) {
     state.guides.cat = guideCat.dataset.guideCat;
+    state.guides.pinned = false;
     renderGuideCats();
     renderGuides();
+    return;
+  }
+
+  if (ev.target.closest("[data-guide-pinned]")) {
+    state.guides.pinned = true;
+    state.guides.cat = "All";
+    renderGuideCats();
+    renderGuides();
+    return;
+  }
+
+  const guidePin = ev.target.closest("[data-guide-pin]");
+  if (guidePin) {
+    toggleGuidePin(guidePin);
     return;
   }
 
@@ -6060,6 +6692,12 @@ document.addEventListener("click", async (ev) => {
     return;
   }
 
+  const hexBtn = ev.target.closest("[data-hex]");
+  if (hexBtn) {
+    previewHex(hexBtn.dataset.hex);
+    return;
+  }
+
   if (ev.target.closest("#jail-retry")) {
     loadJailbreak();
     return;
@@ -6108,6 +6746,18 @@ document.addEventListener("click", async (ev) => {
   const sendBtn = ev.target.closest("[data-send]");
   if (sendBtn) {
     sendPayload(sendBtn);
+    return;
+  }
+
+  const favBtn = ev.target.closest("[data-fav-payload]");
+  if (favBtn) {
+    togglePayloadFavorite(favBtn);
+    return;
+  }
+
+  const tagBtn = ev.target.closest("[data-tag-payload]");
+  if (tagBtn) {
+    editPayloadTags(tagBtn.dataset.tagPayload);
     return;
   }
 
@@ -6250,6 +6900,42 @@ document.addEventListener("click", async (ev) => {
     return;
   }
 
+  const startSaved = ev.target.closest("[data-start-saved]");
+  if (startSaved) {
+    startSavedPayload(startSaved);
+    return;
+  }
+
+  const henTab = ev.target.closest("[data-hen-tab]");
+  if (henTab) {
+    if (henTab.dataset.henTab !== "nexhen") {
+      const label = henTab.dataset.henTab === "etahen" ? "etaHEN" : (henTab.dataset.henTab === "onionhen" ? "OnionHEN" : henTab.dataset.henTab);
+      toast(label + " settings are not built yet. Only nexHEN editing works now. I will tell you when to switch HEN.", "ok");
+    }
+    return;
+  }
+
+  if (ev.target.closest("#hen-refresh") || ev.target.closest("#hen-plugins-refresh")) {
+    loadHen();
+    return;
+  }
+
+  if (ev.target.closest("#hen-plugin-add")) {
+    addHenPluginRule();
+    return;
+  }
+
+  const plugRemove = ev.target.closest("[data-nexplug-remove]");
+  if (plugRemove) {
+    const idx = Number(plugRemove.dataset.nexplugRemove);
+    if (state.hen.plugins && state.hen.plugins.entries) {
+      state.hen.plugins.entries.splice(idx, 1);
+      renderHenPlugins();
+      toast("Rule removed from the list. Press Save plugin rules to write plugins.ini.", "ok");
+    }
+    return;
+  }
+
   const plMove = ev.target.closest("[data-pl-move]");
   if (plMove) {
     const idx = Number(plMove.dataset.idx);
@@ -6377,6 +7063,17 @@ document.addEventListener("change", (ev) => {
     if (row) row.classList.toggle("on", auto.checked);
     return;
   }
+  const nexPlugAuto = ev.target.closest("[data-nexplug-auto]");
+  if (nexPlugAuto) {
+    const idx = Number(nexPlugAuto.dataset.nexplugAuto);
+    const entry = state.hen.plugins && state.hen.plugins.entries && state.hen.plugins.entries[idx];
+    if (entry) {
+      entry.autoload = nexPlugAuto.checked;
+      const row = nexPlugAuto.closest(".pl-row");
+      if (row) row.classList.toggle("on", nexPlugAuto.checked);
+    }
+    return;
+  }
   const svc = ev.target.closest("[data-svc-key]");
   if (svc) {
     const card = svc.closest(".svc-toggle");
@@ -6455,6 +7152,8 @@ function bindInputs() {
     }
   });
   $("#store-item-form").addEventListener("submit", saveStoreItem);
+  const storeImportFile = $("#store-import-file");
+  if (storeImportFile) storeImportFile.addEventListener("change", () => importStoreItems(storeImportFile.files[0]));
   $("#si-kind").addEventListener("change", () => syncStoreKind(true));
   $("#si-repo").addEventListener("keydown", (ev) => {
     if (ev.key === "Enter") {
@@ -6464,11 +7163,17 @@ function bindInputs() {
   });
   $("#find-ps5").addEventListener("click", findPs5);
   $("#proc-refresh").addEventListener("click", loadProcesses);
+  const ps5PayloadRefresh = $("#ps5-payload-refresh");
+  if (ps5PayloadRefresh) ps5PayloadRefresh.addEventListener("click", loadPs5Payloads);
   $("#proc-search").addEventListener("input", () => { if (state.procs.loaded) renderProcesses(); });
   $("#proc-hide-system").addEventListener("change", () => { if (state.procs.loaded) renderProcesses(); });
   $("#shell-form").addEventListener("submit", runShell);
   $("#hen-save-services").addEventListener("click", saveHenServices);
   $("#hen-save-payloads").addEventListener("click", saveHenPayloads);
+  const henSaveOptions = $("#hen-save-options");
+  if (henSaveOptions) henSaveOptions.addEventListener("click", saveHenOptions);
+  const henSavePlugins = $("#hen-save-plugins");
+  if (henSavePlugins) henSavePlugins.addEventListener("click", saveHenPlugins);
   $("#log-pause").addEventListener("click", toggleLogPause);
   $("#log-clear").addEventListener("click", clearLogs);
   $("#log-save").addEventListener("click", () => saveLogs($("#log-save")));
@@ -6518,6 +7223,8 @@ function bindInputs() {
     state.guides.q = ev.target.value.trim();
     renderGuides();
   });
+  const guidesCheck = $("#guides-check");
+  if (guidesCheck) guidesCheck.addEventListener("click", checkGuideLinks);
   $("#pkg-pick").addEventListener("click", pickPkg);
   $("#pkg-space-btn").addEventListener("click", checkSpace);
   $("#history-clear").addEventListener("click", clearHistory);

@@ -6,9 +6,34 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.4)
+## What it does today (v1.5)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+New in v1.5:
+
+- **Payload library extras**: tags, favorite and last sent time saved on the PC in
+  `data/payload_meta.json`; search also matches tags; one step **Send after adding**.
+- **Saved payloads on the PS5**: the Processes page lists `/data/nexHEN/payloads` over FTP and
+  starts one file by sending it to the ELF loader.
+- **HEN page**: auto-detect of the running HEN (nexHEN, etaHEN, OnionHEN) from the shell process
+  list; nexHEN overlay, fan and general settings form; nexHEN plugin manager (`plugins.ini`
+  and `/data/nexHEN/plugins`). nexHEN saves are blocked while etaHEN or OnionHEN runs; the
+  etaHEN and OnionHEN tabs are placeholders for now.
+- **Files hex view**: offset, hex bytes and ASCII for the first 4 KB of a file up to 2 MB.
+- **Store**: export and import custom items as JSON (replace or skip; built-in items stay
+  protected), **Share** copies a custom item as JSON, release notes in **Versions**, an install
+  progress bar, and the pinned SHA-256 shown on Catalog cards. A downloaded file must match the
+  pinned SHA-256 before the local copy is replaced; a mismatch keeps the old copy. Card
+  buttons stay disabled while an install runs.
+- **Guides**: **Pinned** chip and star button saved on this PC in `data/guide_meta.json`, and
+  **Check links** to check every guide link from this PC (Link OK, Link blocked or Link broken).
+- Tested on 2026-12-23: live nexHEN test pass (49 checks; `config.ini`, `payloads.ini` and
+  `plugins.ini` restored byte for byte; test processes stopped); full **Check links** run in
+  the browser (76 links: 74 OK, 1 blocked, 1 broken; 2 to 3 s); browser preview of the Store,
+  Payloads, Processes, HEN, Files and Guides pages with no console errors. Local checks:
+  Python compile, `node --check web/app.js`, `node tests/store_ui_test.mjs` and 56 unit tests.
+  A link that never answers is marked broken with "timed out" after the time limit.
 
 New in v1.4:
 
@@ -459,7 +484,7 @@ result to this PC.
 
 ## Requirements
 
-- **Windows (no Python needed)**: download `Prospero-Studio-v1.4.exe` from the Releases page
+- **Windows (no Python needed)**: download `Prospero-Studio-v1.5.exe` from the Releases page
   on GitHub and double-click it. Windows may show a SmartScreen warning because the file has
   no paid publisher signature: press **More info**, then **Run anyway**. The app keeps its
   `data` folder next to the `.exe` (or in `%LOCALAPPDATA%\Prospero Studio\data` when that
@@ -485,7 +510,7 @@ The server listens on localhost only. All paths are relative to the folder that 
 
 ### Launcher
 
-With the Windows `.exe`, double-click `Prospero-Studio-v1.4.exe`. From source,
+With the Windows `.exe`, double-click `Prospero-Studio-v1.5.exe`. From source,
 double-click `launcher.cmd` on Windows, run `./launcher.sh` on macOS or Linux, or run
 `python launcher.py` to open the launcher window. It
 has one place to start and stop Prospero Studio on this PC, open the app in the browser, and

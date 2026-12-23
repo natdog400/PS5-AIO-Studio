@@ -260,7 +260,7 @@ class NanoDnsTest(unittest.TestCase):
     def test_read_returns_defaults_when_file_is_missing(self):
         ftp = FakeFTP()
         with mock.patch.object(services.ftpclient, "PS5FTP", lambda cfg, timeout=6: ftp):
-            data = services.nanodns_read({"host": "10.0.0.18"})
+            data = services.nanodns_read({"host": "192.0.2.18"})
         self.assertFalse(data["exists"])
         self.assertIn("[general]", data["text"])
         self.assertEqual(data["path"], "/data/nanodns/nanodns.ini")
@@ -273,10 +273,10 @@ class NanoDnsTest(unittest.TestCase):
         settings.BACKUP_DIR = work
         try:
             with mock.patch.object(services.ftpclient, "PS5FTP", lambda cfg, timeout=8: ftp):
-                data = services.nanodns_read({"host": "10.0.0.18"})
+                data = services.nanodns_read({"host": "192.0.2.18"})
                 self.assertTrue(data["exists"])
                 self.assertIn("query a", data["log"])
-                saved = services.nanodns_save({"host": "10.0.0.18"}, "[general]\nquiet=1\n")
+                saved = services.nanodns_save({"host": "192.0.2.18"}, "[general]\nquiet=1\n")
             self.assertTrue(saved["ok"])
             new_text = ftp.files[services.NANODNS_INI]
             self.assertIn("quiet=1", new_text)
@@ -293,9 +293,9 @@ class NanoDnsTest(unittest.TestCase):
         ftp = FakeFTP()
         with mock.patch.object(services.ftpclient, "PS5FTP", lambda cfg, timeout=8: ftp):
             with self.assertRaises(services.ServiceError):
-                services.nanodns_save({"host": "10.0.0.18"}, "no section header")
+                services.nanodns_save({"host": "192.0.2.18"}, "no section header")
             with self.assertRaises(services.ServiceError):
-                services.nanodns_save({"host": "10.0.0.18"}, "[general]\nquiet=1\n\x00")
+                services.nanodns_save({"host": "192.0.2.18"}, "[general]\nquiet=1\n\x00")
         self.assertEqual(ftp.writes, [])
 
 
@@ -321,7 +321,7 @@ class PluginsTest(unittest.TestCase):
     def test_lists_plugins_and_game_plugins(self):
         ftp = self.make_ftp()
         with mock.patch.object(services.ftpclient, "PS5FTP", lambda cfg, timeout=6: ftp):
-            data = services.plugins_list({"host": "10.0.0.18"})
+            data = services.plugins_list({"host": "192.0.2.18"})
         self.assertTrue(data["plugins_exists"])
         self.assertEqual(data["plugins"][0]["name"], "a.plugin")
         self.assertEqual(data["game_plugins"][0]["name"], "PPSA12345")
@@ -330,8 +330,8 @@ class PluginsTest(unittest.TestCase):
     def test_delete_file_and_folder(self):
         ftp = self.make_ftp()
         with mock.patch.object(services.ftpclient, "PS5FTP", lambda cfg, timeout=8: ftp):
-            services.plugin_delete({"host": "10.0.0.18"}, "/data/etaHEN/plugins/a.plugin")
-            services.plugin_delete({"host": "10.0.0.18"}, "/data/etaHEN/game_plugins/PPSA12345")
+            services.plugin_delete({"host": "192.0.2.18"}, "/data/etaHEN/plugins/a.plugin")
+            services.plugin_delete({"host": "192.0.2.18"}, "/data/etaHEN/game_plugins/PPSA12345")
         self.assertNotIn("/data/etaHEN/plugins/a.plugin", ftp.files)
         self.assertNotIn("/data/etaHEN/game_plugins/PPSA12345/g.plugin", ftp.files)
         self.assertNotIn("/data/etaHEN/game_plugins/PPSA12345", ftp.folders)
@@ -340,7 +340,7 @@ class PluginsTest(unittest.TestCase):
         for path in ("/data/etaHEN/plugins", "/data/nexHEN/config.ini", "/data/etaHEN/plugins/../x",
                      "/data/etaHEN/plugins/a/../../../etc/passwd", ""):
             with self.assertRaises(services.ServiceError):
-                services.plugin_delete({"host": "10.0.0.18"}, path)
+                services.plugin_delete({"host": "192.0.2.18"}, path)
 
 
 class PkgQueueTest(unittest.TestCase):
@@ -466,16 +466,16 @@ class StoreHelpersTest(unittest.TestCase):
 class SettingsHelpersTest(unittest.TestCase):
     def test_clean_consoles_drops_bad_entries_and_duplicates(self):
         rows = settings.clean_consoles([
-            {"name": "Living room", "host": "10.0.0.18"},
-            {"name": "Same again", "host": "10.0.0.18"},
-            {"name": "", "host": "10.0.0.20"},
-            {"name": "Bad", "host": "10.0.0.1 2"},
+            {"name": "Living room", "host": "192.0.2.18"},
+            {"name": "Same again", "host": "192.0.2.18"},
+            {"name": "", "host": "192.0.2.20"},
+            {"name": "Bad", "host": "192.0.2.1 2"},
             "not a dict",
-            {"name": "x" * 80, "host": "10.0.0.30"},
+            {"name": "x" * 80, "host": "192.0.2.30"},
         ])
         self.assertEqual(len(rows), 3)
-        self.assertEqual(rows[0], {"name": "Living room", "host": "10.0.0.18"})
-        self.assertEqual(rows[1]["name"], "10.0.0.20")
+        self.assertEqual(rows[0], {"name": "Living room", "host": "192.0.2.18"})
+        self.assertEqual(rows[1]["name"], "192.0.2.20")
         self.assertEqual(len(rows[2]["name"]), 40)
         self.assertEqual(settings.clean_consoles("nope"), [])
 

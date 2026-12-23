@@ -53,6 +53,9 @@
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M4.5 5.5A2.5 2.5 0 0 1 7 3h12.5v15H7a2.5 2.5 0 0 0-2.5 2.5v-15Z"/><path d="M4.5 20.5A2.5 2.5 0 0 1 7 18h12.5v3H7a2.5 2.5 0 0 1-2.5-2.5Z"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></symbol>
   <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9"/><path d="M10 13h4"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.2 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.2 5.9-.8L12 3.5Z"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 4h7l9 9-7 7-9-9V4Z"/><circle cx="8.5" cy="8.5" r="1.2"/></symbol>
+  <symbol id="i-hex" viewBox="0 0 24 24"><path d="M5 5h4v4H5zM10 9h4v4h-4zM15 5h4v4h-4zM5 15h4v4H5zM15 15h4v4h-4z"/></symbol>
 </svg>
 
 <div class="app">
@@ -89,7 +92,7 @@
       <div id="side-host" class="side-host">Not set</div>
       <div id="side-dots" class="side-dots"></div>
     </div>
-    <div class="side-foot" id="side-foot">v1.4 &middot; PS5 only</div>
+    <div class="side-foot" id="side-foot">v1.5 &middot; PS5 only</div>
   </aside>
 
   <main class="main">
@@ -268,12 +271,15 @@
         <button id="store-latest" class="btn btn-soft" type="button" title="Check the newest release of every item with GitHub release feeds and saved results. It does not use the GitHub API limit. The answer is cached for 30 minutes."><svg class="icon"><use href="#i-refresh"/></svg><span>Check latest versions</span></button>
         <button id="store-check" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-shield"/></svg><span>Check installed</span></button>
         <button id="store-add" class="btn btn-primary" type="button" title="Add your own item from any GitHub repository. It gets the same card and version picker as the built-in items."><svg class="icon"><use href="#i-plus"/></svg><span>Add item</span></button>
+        <button id="store-export" class="btn btn-soft" type="button" title="Download your custom Store items as a JSON file to share."><svg class="icon"><use href="#i-download"/></svg><span>Export custom</span></button>
+        <button id="store-import" class="btn btn-soft" type="button" title="Import custom Store items from a JSON file."><svg class="icon"><use href="#i-upload"/></svg><span>Import custom</span></button>
+        <input id="store-import-file" type="file" accept=".json,application/json" hidden>
         <label class="check store-beta-check" title="When on, the newest pre-release file counts as the latest version."><input id="store-betas" type="checkbox"><span>Include beta releases</span></label>
         <div id="store-cats" class="chips"></div>
         <span id="store-check-info" class="muted small"></span>
         <span id="store-latest-info" class="muted small"></span>
       </div>
-      <p class="store-note muted small">Each card shows the newest release on GitHub. Version checks use the GitHub release feed and saved results, so they work without a token. <b>Versions</b> and installs read the release files from the GitHub API. Cards with a <b>Catalog</b> badge come from the <a href="https://prosperostore.net/" target="_blank" rel="noopener">PS5 Homebrew Catalog</a> (about 300 native PS5 apps) and install the release file listed there, checked with its SHA-256. Press <b>Versions</b> on a GitHub card to install an older release, for example when a newer one does not work on your PS5. Press <b>Add item</b> to add any GitHub project to the Store on this PC. <b>Versions</b> shows the SHA-256 of each release file. When a newer ELF is installed on the PS5, the file it replaces is kept in <code>data/backups</code> and can be put back from <b>Versions</b> (<b>Put this copy back</b>).</p>
+      <p class="store-note muted small">Each card shows the newest release on GitHub. Version checks use the GitHub release feed and saved results, so they work without a token. <b>Versions</b> and installs read the release files from the GitHub API, and <b>Versions</b> shows each release note and SHA-256. Cards with a <b>Catalog</b> badge come from the <a href="https://prosperostore.net/" target="_blank" rel="noopener">PS5 Homebrew Catalog</a> (about 300 native PS5 apps) and install the release file listed there. When a release lists a SHA-256 (<b>pinned checksum</b>), the download stops if the file does not match. Press <b>Versions</b> on a GitHub card to install an older release, for example when a newer one does not work on your PS5. Press <b>Add item</b> to add any GitHub project to the Store on this PC. Use <b>Export custom</b>, <b>Import custom</b> or <b>Share</b> on a custom card to share custom items as JSON. When a newer ELF is installed on the PS5, the file it replaces is kept in <code>data/backups</code> and can be put back from <b>Versions</b> (<b>Put this copy back</b>).</p>
       <div id="store-grid" class="store-grid"></div>
       <div class="card pop" style="--d:40ms">
         <div class="card-head">
@@ -524,7 +530,7 @@
           <div class="head-icon tint-blue"><svg class="icon"><use href="#i-bolt"/></svg></div>
           <div class="head-text">
             <h2>Payload library</h2>
-            <p class="muted small">ELF files kept in <code>data/payloads</code> on this PC. <b>Send to PS5</b> pushes the file to the ELF loader (port 9021).</p>
+            <p class="muted small">ELF files kept in <code>data/payloads</code> on this PC. <b>Send to PS5</b> pushes the file to the ELF loader (port 9021). Tags, favorites and last sent stay on this PC.</p>
           </div>
           <label class="btn btn-primary"><svg class="icon"><use href="#i-plus"/></svg><span>Add payload</span><input id="payload-upload" type="file" multiple accept=".elf,.bin" hidden></label>
         </div>
@@ -534,8 +540,9 @@
         <div class="toolbar payload-toolbar">
           <div class="search-box">
             <svg class="icon"><use href="#i-search"/></svg>
-            <input id="payload-search" class="input input-search" type="search" placeholder="Search your payloads...">
+            <input id="payload-search" class="input input-search" type="search" placeholder="Search name or tag...">
           </div>
+          <label class="check" title="Send each added payload to the ELF loader (port 9021) in the same step."><input id="payload-autosend" type="checkbox"><span>Send after adding</span></label>
           <span id="payload-count" class="muted small"></span>
         </div>
         <div class="table-wrap">
@@ -592,6 +599,22 @@
       </div>
       <div class="card pop" style="--d:80ms">
         <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-bolt"/></svg></div>
+          <div class="head-text">
+            <h2>Saved payloads on the PS5</h2>
+            <p class="muted small">Lists files in <code>/data/nexHEN/payloads</code> over FTP. <b>Start</b> sends one to the ELF loader (port 9021). This does not change the startup list.</p>
+          </div>
+          <button id="ps5-payload-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Name</th><th>Size</th><th></th></tr></thead>
+            <tbody id="ps5-payload-list"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card pop" style="--d:120ms">
+        <div class="card-head">
           <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-console"/></svg></div>
           <div class="head-text">
             <h2>Console command</h2>
@@ -632,6 +655,19 @@
       <div id="hen-notice"></div>
       <div class="card pop" style="--d:0ms">
         <div class="card-head">
+          <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-search"/></svg></div>
+          <div class="head-text">
+            <h2>HEN on the PS5 now</h2>
+            <p class="muted small">Reads the running processes and known config files. Prospero Studio only saves settings for the HEN that runs now. etaHEN and OnionHEN are detected; their settings forms come later.</p>
+          </div>
+          <button id="hen-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div id="hen-detect" class="chips"></div>
+        <div id="hen-tabs" class="chips"></div>
+        <div id="hen-detect-note" class="muted small"></div>
+      </div>
+      <div class="card pop" style="--d:40ms">
+        <div class="card-head">
           <div class="head-icon tint-violet"><svg class="icon"><use href="#i-shield"/></svg></div>
           <div class="head-text">
             <h2>nexHEN services</h2>
@@ -654,6 +690,40 @@
         <div id="hen-payloads" class="hen-payloads"></div>
         <div class="card-foot">
           <button id="hen-save-payloads" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-check"/></svg><span>Save startup list</span></button>
+        </div>
+      </div>
+      <div class="card pop" style="--d:120ms">
+        <div class="card-head">
+          <div class="head-icon tint-green"><svg class="icon"><use href="#i-settings"/></svg></div>
+          <div class="head-text">
+            <h2>Overlay, fan and general settings</h2>
+            <p class="muted small">Reads and writes the nexHEN <code>config.ini</code> options from nexHEN's documentation. A saved change takes effect when nexHEN next reads that setting (for example at a game start or after a nexHEN restart).</p>
+          </div>
+        </div>
+        <div id="hen-options" class="form"></div>
+        <div class="card-foot">
+          <button id="hen-save-options" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-check"/></svg><span>Save nexHEN settings</span></button>
+        </div>
+      </div>
+      <div class="card pop" style="--d:160ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-bolt"/></svg></div>
+          <div class="head-text">
+            <h2>nexHEN plugins</h2>
+            <p class="muted small">Reads <code>/data/nexHEN/plugins.ini</code> and lists plugin files in <code>/data/nexHEN/plugins</code>. Rules use <code>[DEFAULT]</code> or a title ID like <code>CUSA00001</code>; <code>?autoload</code> starts the plugin when that title starts.</p>
+          </div>
+          <button id="hen-plugins-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div id="hen-plugins-files" class="chips"></div>
+        <div id="hen-plugins-list" class="hen-payloads"></div>
+        <div class="alt-row">
+          <select id="hen-plugin-file" class="input" title="Plugin file in /data/nexHEN/plugins"></select>
+          <input id="hen-plugin-section" class="input" type="text" placeholder="DEFAULT or CUSA00001" maxlength="40" autocomplete="off" spellcheck="false">
+          <label class="check"><input id="hen-plugin-autoload" type="checkbox"><span>Autoload</span></label>
+          <button id="hen-plugin-add" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-plus"/></svg><span>Add rule</span></button>
+        </div>
+        <div class="card-foot">
+          <button id="hen-save-plugins" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-check"/></svg><span>Save plugin rules</span></button>
         </div>
       </div>
     </section>
@@ -994,8 +1064,10 @@
           <svg class="icon"><use href="#i-search"/></svg>
           <input id="guides-search" class="input input-search" type="search" placeholder="Search homebrew, tools, guides...">
         </div>
+        <button id="guides-check" class="btn btn-soft" type="button" title="Ask each guide link for a response from this PC. Read-only."><svg class="icon"><use href="#i-refresh"/></svg><span>Check links</span></button>
         <div id="guides-cats" class="chips"></div>
         <span id="guides-count" class="muted small"></span>
+        <span id="guides-check-info" class="muted small"></span>
       </div>
       <div id="guides-grid" class="guides-grid"></div>
     </section>

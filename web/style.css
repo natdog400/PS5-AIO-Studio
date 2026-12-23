@@ -436,6 +436,13 @@ textarea.input { resize: vertical; min-height: 72px; }
 .store-ver-text { flex: 1; min-width: 150px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .store-ver-text b { font-size: 12.5px; word-break: break-all; }
 .store-ver-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.store-notes { flex: 1 0 100%; order: 3; margin-top: 2px; }
+.store-notes summary { cursor: pointer; color: #b9c6ff; font-size: 12px; width: fit-content; }
+.store-notes-body { margin-top: 6px; padding: 8px 10px; max-height: 190px; overflow-y: auto; border-radius: 9px; background: rgba(255, 255, 255, .035); border: 1px solid var(--border); color: #c3cce6; font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.store-progress { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+.store-progress .progress-line { font-size: 12px; }
+.store-progress .bar-fill.indeterminate { width: 36%; animation: storeIndeterminate 1.25s ease-in-out infinite; }
+@keyframes storeIndeterminate { 0% { transform: translateX(-110%); } 100% { transform: translateX(300%); } }
 
 /* ---------- PKG installer ---------- */
 
@@ -744,6 +751,8 @@ a.fname:hover .fname-text { text-decoration: underline; }
 .guide-card { display: flex; flex-direction: column; gap: 10px; }
 .guide-card + .guide-card { margin-top: 0; }
 .guide-card:hover { transform: translateY(-3px); border-color: rgba(129, 140, 248, .32); }
+.guide-card.pinned { border-color: rgba(129, 140, 248, .45); }
+.guide-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: 0 0 auto; }
 .guide-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .guide-title { min-width: 0; }
 .guide-title h3 { font-size: 15px; letter-spacing: -.01em; }
@@ -1039,3 +1048,15 @@ a.fname:hover .fname-text { text-decoration: underline; }
 .forge-result { margin-top: 12px; }
 .forge-result .bar { margin-top: 8px; }
 .forge-result .q-meta { margin-top: 6px; }
+
+/* ---------- payload notes, HEN options and plugin rules ---------- */
+.payload-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.payload-tags .badge { font-size: 10.5px; }
+#hen-detect, #hen-tabs { margin-top: 10px; }
+#hen-detect-note { margin-top: 8px; }
+#hen-options .toggle-grid { margin-top: 6px; }
+#hen-plugins-files { margin: 8px 0 12px; }
+#hen-plugins-list .pl-row { align-items: center; gap: 10px; }
+#hen-plugins-list .pl-name { flex-wrap: wrap; }
+#hen-plugins-list .pl-name .badge { margin-right: 4px; }
+.payload-sent { display: block; margin-top: 4px; }

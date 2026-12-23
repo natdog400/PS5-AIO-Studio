@@ -1,3 +1,3 @@
 """PS5 connection helpers for Prospero Studio."""
 
-__version__ = "1.4"
+__version__ = "1.5"

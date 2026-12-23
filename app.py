@@ -28,8 +28,9 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ps5link import (
-    __version__, autoloader, console, discover, dumpcheck, dumper, forge, ftpclient, history, klog, media, mediapreview,
-    monitor, nexhen, payloads, pkg, saves, selftest, services, settings, shell, store,
+    __version__, autoloader, console, discover, dumpcheck, dumper, forge, ftpclient, guidemeta, hens, hexview, history,
+    klog, linkcheck, media, mediapreview, monitor, nexhen, payloadmeta, payloads, pkg, saves, selftest, services, settings,
+    shell, store,
 )
 
 ROOT = settings.ROOT
@@ -113,6 +114,7 @@ def lib_files():
             "modified": time.strftime("%Y-%m-%d %H:%M", time.localtime(stat.st_mtime)),
         })
     files.sort(key=lambda item: item["name"].lower())
+    payloadmeta.annotate(files)
     return files
 
 
@@ -339,6 +341,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_file_list(query.get("path", ["/"])[0])
             if route == "/api/files/download":
                 return self.api_file_download(query.get("path", [""])[0])
+            if route == "/api/files/hex":
+                return self.api_file_hex(query)
             if route == "/api/store":
                 return self.send_json(200, {"items": store.load_catalog()})
             if route == "/api/store/installed":
@@ -349,6 +353,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_store_releases(query)
             if route == "/api/store/probe":
                 return self.send_json(200, store.probe_repo(query.get("repo", [""])[0]))
+            if route == "/api/store/custom/export":
+                return self.send_json(200, store.export_custom_items())
             if route == "/api/store/backups":
                 return self.api_store_backups()
             if route == "/api/games/restore/targets":
@@ -363,10 +369,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_processes()
             if route == "/api/hen/config":
                 return self.send_json(200, nexhen.get_config(settings.load()))
+            if route == "/api/hen/options":
+                return self.send_json(200, nexhen.get_options(settings.load()))
             if route == "/api/hen/payloads":
                 return self.send_json(200, nexhen.list_payloads(settings.load()))
             if route == "/api/hen/plugins":
                 return self.send_json(200, services.plugins_list(settings.load()))
+            if route == "/api/hen/plugins/nex":
+                return self.send_json(200, nexhen.list_plugins(settings.load()))
+            if route == "/api/hen/detect":
+                return self.send_json(200, hens.detect(settings.load()))
             if route == "/api/services":
                 return self.api_services()
             if route == "/api/shadowmount/log":
@@ -382,7 +394,11 @@ class Handler(BaseHTTPRequestHandler):
                     "ok": True, "consoles": current.get("consoles") or [], "host": current.get("host") or "",
                 })
             if route == "/api/resources":
-                return self.send_json(200, {"items": store.load_resources()})
+                items = guidemeta.annotate(store.load_resources())
+                return self.send_json(200, {"items": items})
+            if route == "/api/resources/check":
+                items = store.load_resources()
+                return self.send_json(200, linkcheck.check_urls([item.get("url") for item in items]))
             if route == "/api/autoloader/info":
                 return self.send_json(200, autoloader.latest())
             if route == "/api/autoloader/host":
@@ -466,9 +482,15 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError(400, str(exc))
                 return self.send_json(200, cfg)
             if route == "/api/payloads/upload":
-                return self.api_payload_upload(query.get("name", [""])[0])
+                return self.api_payload_upload(
+                    query.get("name", [""])[0], query.get("send", ["0"])[0] == "1"
+                )
             if route == "/api/payloads/send":
                 return self.api_payload_send()
+            if route == "/api/payloads/start":
+                return self.api_payload_start()
+            if route == "/api/payloads/meta":
+                return self.api_payload_meta()
             if route == "/api/payloads/delete":
                 return self.api_payload_delete()
             if route == "/api/files/upload":
@@ -506,6 +528,19 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/store/custom/delete":
                 body = self.read_json()
                 return self.send_json(200, store.delete_custom_item(str(body.get("id") or "")))
+            if route == "/api/store/custom/import":
+                body = self.read_json()
+                return self.send_json(200, store.import_custom_items(body, replace=bool(body.get("replace"))))
+            if route == "/api/resources/favorite":
+                body = self.read_json()
+                guide_id = str(body.get("id") or "").strip().lower()
+                if guide_id not in {item.get("id") for item in store.load_resources()}:
+                    raise ApiError(404, "Unknown guide entry.")
+                try:
+                    saved = guidemeta.set_favorite(guide_id, bool(body.get("favorite")))
+                except ValueError as exc:
+                    raise ApiError(400, str(exc))
+                return self.send_json(200, {"ok": True, **saved})
             if route == "/api/store/backups/delete":
                 return self.api_store_backups_delete()
             if route == "/api/app/shutdown":
@@ -546,12 +581,26 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"ok": True, "output": output})
             if route == "/api/hen/config":
                 body = self.read_json()
-                result = nexhen.save_services(settings.load(), body.get("services"))
+                cfg = settings.load()
+                self._nexhen_write_guard(cfg)
+                result = nexhen.save_services(cfg, body.get("services"))
                 return self.send_json(200, result)
+            if route == "/api/hen/options":
+                body = self.read_json()
+                cfg = settings.load()
+                self._nexhen_write_guard(cfg)
+                return self.send_json(200, nexhen.save_options(cfg, body))
             if route == "/api/hen/payloads":
                 body = self.read_json()
-                result = nexhen.save_payloads(settings.load(), body.get("entries"))
+                cfg = settings.load()
+                self._nexhen_write_guard(cfg)
+                result = nexhen.save_payloads(cfg, body.get("entries"))
                 return self.send_json(200, result)
+            if route == "/api/hen/plugins/nex":
+                body = self.read_json()
+                cfg = settings.load()
+                self._nexhen_write_guard(cfg)
+                return self.send_json(200, nexhen.save_plugins(cfg, body.get("entries")))
             if route == "/api/hen/plugins/delete":
                 body = self.read_json()
                 return self.send_json(200, services.plugin_delete(settings.load(), str(body.get("path") or "")))
@@ -1121,7 +1170,7 @@ class Handler(BaseHTTPRequestHandler):
             "message": "%s is unmounted. You can unplug the USB drive now." % mount,
         })
 
-    def api_payload_upload(self, name):
+    def api_payload_upload(self, name, send_after=False):
         name = safe_name(name)
         settings.ensure_dirs()
         path = os.path.join(settings.LIB_DIR, name)
@@ -1131,7 +1180,23 @@ class Handler(BaseHTTPRequestHandler):
             os.replace(tmp, path)
         finally:
             self.remove_quietly(tmp)
-        return self.send_json(200, {"ok": True, "name": name, "size": size})
+        out = {"ok": True, "name": name, "size": size, "sent": False}
+        if send_after:
+            try:
+                with open(path, "rb") as f:
+                    data = f.read()
+                cfg = settings.load()
+                payloads.send(cfg, data)
+                payloadmeta.mark_sent(name)
+                message = "Sent %s (%s) to the ELF loader at %s:%s." % (
+                    name, format_size(len(data)), cfg["host"], cfg["elf_port"]
+                )
+                history.add("payload", name, size=len(data), message=message)
+                out["sent"] = True
+                out["message"] = message
+            except payloads.PayloadError as exc:
+                out["send_error"] = str(exc)
+        return self.send_json(200, out)
 
     def api_payload_send(self):
         body = self.read_json()
@@ -1143,10 +1208,46 @@ class Handler(BaseHTTPRequestHandler):
             data = f.read()
         cfg = settings.load()
         payloads.send(cfg, data)
+        payloadmeta.mark_sent(name)
         message = "Sent %s (%s) to the ELF loader at %s:%s." % (
             name, format_size(len(data)), cfg["host"], cfg["elf_port"]
         )
+        history.add("payload", name, size=len(data), message=message)
         return self.send_json(200, {"ok": True, "message": message})
+
+    def api_payload_start(self):
+        body = self.read_json()
+        name = str(body.get("name") or "").strip()
+        cfg = settings.load()
+        result = payloads.start_saved(cfg, name)
+        message = "Started %s (%s) from /data/nexHEN/payloads on the PS5." % (
+            result["name"], format_size(result["size"])
+        )
+        history.add("payload", result["name"], size=result["size"], path=result["path"], message=message)
+        return self.send_json(200, {
+            "ok": True, "name": result["name"], "size": result["size"],
+            "path": result["path"], "message": message,
+        })
+
+    def api_payload_meta(self):
+        body = self.read_json()
+        name = safe_name(body.get("name") or "")
+        path = os.path.join(settings.LIB_DIR, name)
+        if not os.path.isfile(path):
+            raise ApiError(404, "Payload not found in your library.")
+        has_tags = "tags" in body
+        has_fav = "favorite" in body
+        if not has_tags and not has_fav:
+            raise ApiError(400, "Send tags or a favorite flag.")
+        try:
+            meta = payloadmeta.update(
+                name,
+                tags=body.get("tags") if has_tags else None,
+                favorite=bool(body.get("favorite")) if has_fav else None,
+            )
+        except ValueError as exc:
+            raise ApiError(400, str(exc))
+        return self.send_json(200, {"ok": True, "name": name, **meta})
 
     def api_payload_delete(self):
         body = self.read_json()
@@ -1155,7 +1256,40 @@ class Handler(BaseHTTPRequestHandler):
         if not os.path.isfile(path):
             raise ApiError(404, "Payload not found in your library.")
         os.remove(path)
+        payloadmeta.remove(name)
         return self.send_json(200, {"ok": True})
+
+    def _nexhen_write_guard(self, cfg):
+        offender = hens.active_offender(cfg)
+        if offender:
+            raise ApiError(
+                409,
+                "%s is running on the PS5 now. Switch to nexHEN before saving nexHEN settings." % offender,
+            )
+
+    def api_file_hex(self, query):
+        path = str(query.get("path", [""])[0] or "").strip()
+        if not path:
+            raise ApiError(400, "Path is missing.")
+        cfg = settings.load()
+        remote = ftpclient.norm(path)
+        base = posixpath.basename(remote)
+        with ftpclient.PS5FTP(cfg) as client:
+            try:
+                entries = client.listdir(posixpath.dirname(remote))
+            except ftpclient.FTPError as exc:
+                raise ApiError(404, "Cannot open that folder on the PS5. %s" % exc)
+            entry = next((e for e in entries if e["name"] == base and not e.get("dir")), None)
+            if entry is None:
+                raise ApiError(404, "File not found on the PS5.")
+            size = int(entry.get("size") or 0)
+            if size > 2 * 1024 * 1024:
+                raise ApiError(400, "Hex view works for files up to 2 MB. Download this file to open it on this PC.")
+            data = client.download_bytes(remote, limit=4096)
+        return self.send_json(200, {
+            "ok": True, "name": base, "size": size, "offset": 0, "length": len(data),
+            "truncated": size > len(data), "rows": hexview.rows(data), "text": hexview.text(data),
+        })
 
     def api_store_install(self):
         body = self.read_json()
@@ -1182,17 +1316,23 @@ class Handler(BaseHTTPRequestHandler):
         saved_path = os.path.join(dest_dir, name)
         try:
             store.download_asset(release, tmp)
+            size = os.path.getsize(tmp)
+            digest = hashlib.sha256()
+            with open(tmp, "rb") as f:
+                for chunk in iter(lambda: f.read(256 * 1024), b""):
+                    digest.update(chunk)
+            sha256 = digest.hexdigest()
+            pinned = str(release.get("sha256") or "").strip().lower()
+            verified = bool(pinned and pinned == sha256)
+            if pinned and not verified:
+                raise ApiError(
+                    502,
+                    "SHA-256 check failed for %s. The downloaded file does not match the pinned checksum, so nothing was installed or replaced."
+                    % name,
+                )
             shutil.move(tmp, saved_path)
         finally:
             self.remove_quietly(tmp)
-
-        size = os.path.getsize(saved_path)
-        digest = hashlib.sha256()
-        with open(saved_path, "rb") as f:
-            for chunk in iter(lambda: f.read(256 * 1024), b""):
-                digest.update(chunk)
-        sha256 = digest.hexdigest()
-        verified = bool(release.get("sha256") and release["sha256"].lower() == sha256)
 
         steps = []
         cfg = None
@@ -2098,7 +2238,7 @@ class Handler(BaseHTTPRequestHandler):
                 "tag": release["tag"], "name": release["name"], "size": release["size"],
                 "prerelease": bool(release.get("prerelease")), "published": release.get("published") or "",
                 "feed": bool(release.get("feed")), "saved": bool(release.get("saved")),
-                "stale": bool(release.get("stale")),
+                "stale": bool(release.get("stale")), "sha256": str(release.get("sha256") or ""),
             }
 
         workers = min(8, max(1, len(items))) if items else 1
@@ -2124,7 +2264,8 @@ class Handler(BaseHTTPRequestHandler):
             out.append({
                 "tag": entry["tag"], "name": entry["name"], "size": entry["size"],
                 "prerelease": bool(entry.get("prerelease")), "published": entry.get("published") or "",
-                "sha256": entry.get("sha256") or "", "latest": entry["tag"] == latest_tag,
+                "sha256": entry.get("sha256") or "", "notes": entry.get("notes") or "",
+                "latest": entry["tag"] == latest_tag,
             })
         return self.send_json(200, {
             "ok": True, "id": item["id"], "latest": latest_tag, "betas": want_beta, "releases": out,
