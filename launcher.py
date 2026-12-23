@@ -132,6 +132,10 @@ class AppProcess:
         env = os.environ.copy()
         env["PROSPERO_STUDIO_DATA"] = DATA_DIR
         if FROZEN:
+            # A new instance of the one-file .exe must unpack its own copy of the bundled
+            # files (web/, catalog.json, ...). Without this flag it shares the launcher's
+            # temp folder, and that folder is deleted when the launcher exits.
+            env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
             cmd = [sys.executable, "--run-app", "--no-browser", "--port", str(PORT)]
         else:
             cmd = [sys.executable, os.path.join(ROOT, "app.py"), "--no-browser", "--port", str(PORT)]

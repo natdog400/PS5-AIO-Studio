@@ -4,7 +4,20 @@ The full feature list for the best PC-side PS5 toolkit. `[x]` means the feature 
 app now. `[ ]` means it is still to do. Items marked **(v0.3)** or **(v0.4)** were added in
 that round. Every section ends with what still needs a run on a real console.
 
-Status: **v1.2**. v1.2 adds the console save list repair (`savedata.db`) to **Restore to
+Status: **v1.3**. v1.3 fixes the Windows `.exe` launcher start. When the app was started
+from the launcher (`--start` or the Start button), the server shared the launcher's temp
+folder, and that folder is deleted when the launcher exits: the web page gave 404 and the
+Store said "Cannot read catalog.json.". The server now unpacks its own copy of the bundled
+files (`PYINSTALLER_RESET_ENVIRONMENT=1`), and no temp folders stay behind. Live test of
+the v1.3 exe on a real PS5 (2026-12-23, nexHEN with shadow mount, kstuff and nano DNS on):
+web page and `web/app.js` served, Store catalog loaded (389 items), full test 15 pass /
+1 warn (autoload.txt, expected) / 0 fail, safe write test 9 pass and `/data` unchanged
+(21 items), save PPSA21783 backed up to the exe `data/saves` (6 files, 72,351,744 bytes,
+same as the console), restored to the PS5 (`savedata.db` copy in `data/backups/savedata`,
+0 rows added, 3 updated; save list still 6 files), PC backup deleted with the tool, and all
+temp folders removed. The launcher window was not viewed.
+
+v1.2 adds the console save list repair (`savedata.db`) to **Restore to
 PS5** (details in section 7), HDR screenshot (`.jxr`) preview on Windows, and video clip
 playback in the browser. Earlier v1.1 added **Restore to PS5** on PC save backups, the fan
 send check against `/data/fan_control.ini` on the PS5, safe Launch for PS4 titles (App

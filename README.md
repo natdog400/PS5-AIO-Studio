@@ -6,9 +6,23 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.2)
+## What it does today (v1.3)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+New in v1.3:
+
+- **Fixed the Windows `.exe` launcher start**: when the app was started from the launcher
+  (`--start` or the Start button), the server shared the launcher's temp folder. That
+  folder is deleted when the launcher exits, so the web page gave 404 and the Store failed
+  with "Cannot read catalog.json.". The server now unpacks its own copy of the bundled
+  files, and the temp folders are removed on shutdown. Live test on a real PS5
+  (2026-12-23, nexHEN): web page and `web/app.js` served, Store catalog loaded (389 items),
+  full test 15 pass, 1 warn (autoload.txt, expected), 0 fail, safe write test 9 pass with
+  `/data` unchanged, save PPSA21783 backed up into the exe `data/saves` (6 files,
+  72,351,744 bytes), restored to the PS5 (`savedata.db` updated, 0 rows added, 3 updated),
+  PC backup deleted with the tool, and all temp folders removed. The launcher window was
+  not viewed.
 
 New in v1.2:
 
@@ -371,7 +385,7 @@ result to this PC.
 
 ## Requirements
 
-- **Windows (no Python needed)**: download `Prospero-Studio-v1.2.exe` from the Releases page
+- **Windows (no Python needed)**: download `Prospero-Studio-v1.3.exe` from the Releases page
   on GitHub and double-click it. Windows may show a SmartScreen warning because the file has
   no paid publisher signature: press **More info**, then **Run anyway**. The app keeps its
   `data` folder next to the `.exe` (or in `%LOCALAPPDATA%\Prospero Studio\data` when that
@@ -397,7 +411,7 @@ The server listens on localhost only. All paths are relative to the folder that 
 
 ### Launcher
 
-With the Windows `.exe`, double-click `Prospero-Studio-v1.2.exe`. From source,
+With the Windows `.exe`, double-click `Prospero-Studio-v1.3.exe`. From source,
 double-click `launcher.cmd` on Windows, run `./launcher.sh` on macOS or Linux, or run
 `python launcher.py` to open the launcher window. It
 has one place to start and stop Prospero Studio on this PC, open the app in the browser, and
