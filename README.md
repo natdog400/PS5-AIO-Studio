@@ -482,6 +482,11 @@ copy `data/dumps` or `data/payloads` over too if you need them.
   client, dump listing, copy to PC and back), `selftest.py` (read-only full PS5 test and the
   safe write test that cleans up its own test folder), `history.py` (recent
   installs).
+- `tests/` - local tests that need no PS5 and no network: `python -m unittest discover -s tests -v`.
+  `tests/test_savedb.py` runs the save list (`savedata.db`) repair on copies of a real console
+  database with the personal IDs replaced (`tests/fixtures/savedata.sql`): a good row, a wrong
+  size, a failed integrity check (the database must not be written), a file that is not a
+  database, a database with no owner row, and a PS4 save (skipped). Run it before a release.
 - `CHECKLIST.md` - the master feature checklist (done and to do).
 - `web/` - the user interface (HTML, CSS, JavaScript).
 - `catalog.json` - the homebrew list for the Store.
