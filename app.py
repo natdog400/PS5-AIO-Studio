@@ -1200,6 +1200,7 @@ class Handler(BaseHTTPRequestHandler):
         app_info = {}
         backup_path = ""
         backup_asset = ""
+        backup_tag = ""
         if mode in ("ps5", "run"):
             cfg = settings.load()
             if not cfg["host"]:
@@ -1232,6 +1233,8 @@ class Handler(BaseHTTPRequestHandler):
                                 client.download(remote, backup)
                                 backup_path = backup
                                 backup_asset = name
+                                prev = next((row for row in store.list_installs(item["id"]) if row.get("asset") == name), None)
+                                backup_tag = str((prev or {}).get("tag") or "").replace(" (put back)", "").strip()
                                 steps.append("kept the old PS5 copy in data/backups/%s" % os.path.basename(backup))
                             except ftpclient.FTPError:
                                 pass  # a failed backup does not stop the install
@@ -1264,6 +1267,7 @@ class Handler(BaseHTTPRequestHandler):
                     "remote": posixpath.join(ftpclient.norm(item.get("install_dir") or "/data/nexHEN/payloads"), name),
                     "backup": os.path.basename(backup_path) if backup_path else "",
                     "backup_asset": backup_asset if backup_path else "",
+                    "backup_tag": backup_tag if backup_path else "",
                     "mode": mode,
                 })
             except OSError:
@@ -2210,20 +2214,23 @@ class Handler(BaseHTTPRequestHandler):
                 except ftpclient.FTPError:
                     current_backup = ""
             client.upload(backup_path, remote, ensure_parent=True)
-        old_tag = str((record or {}).get("tag") or "old copy")
-        message = "%s: put the old copy %s back on the PS5 at %s." % (item["name"], old_tag, remote)
+        old_tag = str(record.get("backup_tag") or "").strip().replace(" (put back)", "")
+        current_tag = str(record.get("tag") or "").strip().replace(" (put back)", "")
+        label = ("the old copy " + old_tag) if old_tag else "an old copy"
+        message = "%s: put %s back on the PS5 at %s." % (item["name"], label, remote)
         if current_backup:
             message += " The file that was there before is kept in data/backups/%s." % os.path.basename(current_backup)
         try:
             store.record_install(item["id"], {
-                "time": time.strftime("%Y-%m-%d %H:%M:%S"), "tag": old_tag + " (put back)",
+                "time": time.strftime("%Y-%m-%d %H:%M:%S"), "tag": (old_tag or "old copy") + " (put back)",
                 "asset": asset, "sha256": "", "size": os.path.getsize(backup_path), "remote": remote,
                 "backup": os.path.basename(current_backup) if current_backup else "",
-                "backup_asset": asset if current_backup else "", "mode": "rollback",
+                "backup_asset": asset if current_backup else "",
+                "backup_tag": current_tag if current_backup else "", "mode": "rollback",
             })
         except OSError:
             pass
-        history.add("store", item["name"], tag=old_tag, mode="ps5", message=message)
+        history.add("store", item["name"], tag=old_tag or "old copy", mode="ps5", message=message)
         return self.send_json(200, {"ok": True, "message": message, "remote": remote})
 
     def api_consoles(self):

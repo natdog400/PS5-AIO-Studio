@@ -537,7 +537,7 @@ function renderStore() {
           const old = (vp.installs || []).filter((x) => x && x.backup);
           const pastRows = old.map((x) => `
             <div class="store-ver-row">
-              <div class="store-ver-text"><b>${esc(x.tag || "old copy")}</b><span class="muted small">${esc(x.backup_asset || x.asset || "")}${x.size ? " &middot; " + fmtBytes(x.size) : ""}${x.time ? " &middot; " + esc(x.time) : ""}</span></div>
+              <div class="store-ver-text"><b>${esc(x.backup_tag || "Old copy")}</b><span class="muted small">${esc(x.backup_asset || x.asset || "")}${x.size ? " &middot; " + fmtBytes(x.size) : ""}${x.time ? " &middot; " + esc(x.time) : ""}</span></div>
               <div class="store-ver-actions"><button class="btn btn-soft btn-sm" type="button" data-rollback="${esc(x.backup)}" data-rollback-id="${esc(i.id)}" data-rollback-asset="${esc(x.backup_asset || x.asset || "")}">${icon("refresh")}<span>Put this copy back</span></button></div>
             </div>`).join("");
           historyHtml = `<div class="store-versions-head"><b>Old copies kept on this PC (data/backups)</b><span class="muted small">Put back sends the old file to the PS5 and keeps the current one first. ELF payloads only.</span></div>` +

@@ -17,6 +17,11 @@ New in v1.4:
   PS5-Suite 17382, Web file manager 8888, Y2JB payload API 47291, Garlic SaveMgr 8082 and
   ps5-exporter 9100), opens their pages in a new tab, and reads the shell process list to
   show the running HEN (nexHEN, etaHEN, OnionHEN), kstuff build and tools.
+- **Elf Arsenal warning**: Elf Arsenal is all-in-one: it bundles its own kstuff-lite,
+  ShadowMountPlus, nanoDNS, FTP, klog, Garlic SaveMgr and web server on 6969. **Do not load
+  anything with Elf Arsenal**: no nexHEN, kstuff, ShadowMountPlus, nanoDNS, FTP/klog or
+  other payloads, and do not put it in an autoload list with them. Use one stack at a time.
+  Two stacks can duplicate ports and kernel patches, and can crash the console.
 - **ShadowMountPlus library panel**: uses the ShadowMountPlus HTTP/JSON API v1 (port 10101)
   to show the API version, managed games, mounted state, storage and settings, to mount,
   unmount and start a scan, and to show the debug log. It never calls the uninstall or
@@ -40,20 +45,44 @@ New in v1.4:
   Encore, AnchorPS5, PlayBridge and Brewology "what is new".
 - Local checks for v1.4: Python compile, `node --check web/app.js`, JSON parse, 29 local unit
   tests (including `tests/test_services.py` with a fake ShadowMountPlus API and a fake FTP
-  client), and offline app API checks. On 2026-12-23 the new pages were viewed in a browser
-  and checked on a real PS5 at 10.0.0.18. Read-only: Services (ShadowMountPlus API 1.7beta12,
-  17 games, Payload Manager 8084 on, running payload badges), debug log, nanoDNS read and
-  log, HEN plugins list, Guides (76 entries), Store beta switch (WebKit Autoloader card
-  changed from v0.9.0 to v0.9.1-pre-8736bec and back), Versions SHA-256, Settings beta switch
-  and console profiles. State-changing checks that passed: mount and unmount the Ghost
-  Launcher folder (PPSA99490), a full scan, nanoDNS save of the same file (SHA-256 unchanged,
-  backup matched on this PC), remove a test plugin file (then the test folders were removed),
-  and PKG Queue check with a test package in the queue (the package failed to start as
-  expected; the queue item was removed and the file deleted). The PS5 was put back as it was
-  (17 games, none mounted, queue empty). Not run: Store old-copy rollback after an ELF update
-  and a live Store beta install. Fixes from the review: rollback needs a matching install
-  record, a Queue check result clears when the queue changes, a service shows On only after
-  its HTTP check passes, and a pre-release tag no longer shows as Store Latest with beta off.
+  client), and offline app API checks. On 2026-12-23 the new pages were tested in a browser
+  and on a test PS5 (temp data folder; the console was put back as it was).
+  First pass: Services (ShadowMountPlus API 1.7beta12, 17 games, running payload badges),
+  debug log, nanoDNS read and save of the same file, HEN plugins list and test plugin remove,
+  Guides (76 entries), Store beta switch, Versions SHA-256, Settings beta switch and console
+  profiles, mount/unmount Ghost Launcher PPSA99490, full scan, and PKG Queue check with a
+  test package. Full test pass: **Run full test** (15 pass, 0 fail, 1 warn for autoload.txt
+  as expected) and **safe write test** (9 pass, 0 fail); sent `ps5-exporter.elf` (port 9100
+  up, Monitor data ok) and `garlic-savemgr.elf` (port 8082 up, GarlicMgr v2.0.8); installed
+  and ran Web file manager from the Store (port 8888 up, SHA-256 verified, file deleted
+  after); the Services page showed 5 On with Open buttons and the GarlicMgr link opened its
+  page; PKG Queue check in the browser listed a paused test package and the result cleared
+  after the queue went empty; console profile **Use** switched the host to a second test
+  address and back, then both test profiles were removed; a live Store beta install picked WebKit
+  Autoloader v0.9.1-pre-8736bec (SHA-256 matched on the PS5, file deleted after); rollback
+  with BFpilot v0.5.0 -> v0.5.1 -> **Put this copy back** (API and browser button) put the
+  old files back byte for byte, kept the replaced copies in `data/backups`, and a second
+  rollback returned to v0.5.1; the test ELF was deleted after. Elf Arsenal v1.6.23 was
+  also tested on the test PS5 with Payload Manager autoload set to `local/elf-arsenal`
+  only (after WebKit Autoloader): the Services port check found 6969 on (page Elf-Arsenal+,
+  28 games and stats loaded), Garlic SaveMgr 8082 and FTP 2121 on, and shsrv 2323,
+  ShadowMountPlus 10101, Web file manager 8888 and ps5-exporter 9100 off (no nexHEN). The
+  Garlic Worker prompt was left off with Cancel. The original autoload list and Payload
+  Manager config were restored, the Elf Arsenal slot, `/data/elf-arsenal` and its lock/port
+  files were removed, and the console was ready for a reboot back to nexHEN. Final state of
+  the nexHEN stack test: 92 processes, 17 games with 0 mounted, queue empty, only the
+  original 3 payload ELFs and 1 package, test ports closed, `/data/etaHEN` absent. Fixed
+  during this pass:
+  rollback messages and history now name the old copy by its own version (new `backup_tag`
+  field in install history), and the **Versions** old-copy list shows that name. Earlier
+  review fixes: rollback needs a matching install record, a Queue check result clears when
+  the queue changes, a service shows On only after its HTTP check passes, and a pre-release
+  tag no longer shows as Store Latest with beta off. Coded and unit tested, not run on a
+  real console (assumed good for now): a real patch or DLC queued before its base (needs
+  real package files; ShadowMountPlus did report the existing base package kind correctly),
+  and the Y2JB payload API 47291 (the console does not run Y2JB). Not tested: ezRemote
+  Server 6701 and PS5-Suite 17382 (not in the built-in Store or payload lists; no side
+  binary was downloaded). See CHECKLIST.md.
 
 New in v1.3:
 

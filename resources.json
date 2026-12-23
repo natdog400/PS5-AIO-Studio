@@ -605,8 +605,8 @@
       "name": "Elf Arsenal",
       "category": "Tool",
       "author": "soniciso",
-      "description": "All-in-one payload stack and web UI on port 6969: bundles kstuff-lite, ShadowMountPlus, cheats and XML patches, saves page (8082), FTP (2121), kernel log (3232), trophy unlock, fan control, nanoDNS, fake PSN sign-in, Linux loader and app database tools.",
-      "how": "Get elf-arsenal.elf from the project releases and send it to the ELF loader (port 9021). Open http://PS5-IP:6969/ for its web page. The Services page of this app finds it when it is on.",
+      "description": "All-in-one payload stack and web UI on port 6969: bundles kstuff-lite, ShadowMountPlus, cheats and XML patches, saves page (8082), FTP (2121), kernel log (3232), trophy unlock, fan control, nanoDNS, fake PSN sign-in, Linux loader and app database tools. WARNING: do not load anything with Elf Arsenal - no nexHEN, kstuff, ShadowMountPlus, nanoDNS, FTP/klog or other payloads. It includes its own copies; two stacks can crash the console.",
+      "how": "Get elf-arsenal.elf from the project releases and send it to the ELF loader (port 9021) only on a clean boot with one stack: do not put nexHEN, kstuff, ShadowMountPlus or other payloads in the autoload list with it. Open http://PS5-IP:6969/ for its web page. The Services page of this app finds it when it is on.",
       "url": "https://git.etawen.dev/soniciso/elf-arsenal"
     },
     {
