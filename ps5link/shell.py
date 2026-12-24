@@ -2,7 +2,7 @@
 
 shsrv (ps5-payload-dev; nexHEN includes it as the shsrv service) offers
 UNIX-like commands. `ps` lists running processes and `kill -s <signal> <pid>`
-stops one. Prospero Studio uses it to list and stop payloads from the PC.
+stops one. PS5-AIO-Studio uses it to list and stop payloads from the PC.
 
 Protocol, from shsrv's source (sh.c):
   - The server greets, then prints a prompt: "<cwd>$ " (for example "/$ ").

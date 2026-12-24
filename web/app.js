@@ -27,6 +27,7 @@ const PAGE_META = {
   files: ["Files", "Browse and move files on your PS5 over FTP."],
   media: ["Saves & Media", "Back up saves, and browse screenshots and video clips."],
   guides: ["Guides", "Homebrew, tools and how to get them."],
+  help: ["Help", "Quick start, safety rules, page map and links."],
   settings: ["Settings", "Console address, ports and services."],
 };
 
@@ -90,6 +91,7 @@ const state = {
   hen: {
     loaded: false, error: "", services: [], entries: [], options: null, optionsError: "",
     plugins: null, pluginsError: "", detected: null, detectError: "",
+    snapshots: [], snapshotsError: "",
   },
   logs: { lines: [], last: 0, connected: false, error: "", host: "", port: 3232, paused: false, loaded: false, timer: null, debug: false },
 };
@@ -1007,7 +1009,7 @@ async function exportCustomItems() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "prospero-custom-items.json";
+    a.download = "ps5-aio-studio-custom-items.json";
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1143,6 +1145,19 @@ function renderPayloads() {
   }).join("");
 }
 
+function showSendLog(message, lines) {
+  const box = $("#send-log");
+  const body = $("#send-log-body");
+  if (!box || !body) return;
+  const rows = (lines || []).filter((line) => String(line || "").trim());
+  body.innerHTML =
+    (message ? '<div class="send-log-msg">' + esc(message) + "</div>" : "") +
+    (rows.length
+      ? '<pre class="send-log-lines">' + esc(rows.join("\n")) + "</pre>"
+      : '<div class="muted small">No kernel log lines arrived. Turn on the kernel log (klogsrv, port 3232) on the PS5, or check the Logs page, to see what the console said.</div>');
+  box.hidden = false;
+}
+
 async function sendPayload(btn) {
   if (btn.disabled) return;
   const name = btn.dataset.send;
@@ -1156,6 +1171,7 @@ async function sendPayload(btn) {
       body: JSON.stringify({ name }),
     });
     toast(res.message, "ok");
+    showSendLog(res.message, res.log);
     await loadPayloadsData();
     renderPayloads();
   } catch (e) {
@@ -1214,7 +1230,7 @@ async function uploadPayloads(files) {
       );
       added++;
       if (autoSend) {
-        if (res.sent) sent++;
+        if (res.sent) { sent++; showSendLog(res.message, res.log); }
         else if (res.send_error) sendErrors.push(file.name + ": " + res.send_error);
       }
     } catch (e) {
@@ -1671,6 +1687,7 @@ async function startSavedPayload(btn) {
   try {
     const res = await postJSON("/api/payloads/start", { name });
     toast(res.message || ("Started " + name + "."), "ok");
+    showSendLog(res.message || ("Started " + name + "."), res.log);
     setTimeout(loadProcesses, 1200);
   } catch (e) {
     toast(e.message, "err");
@@ -1838,20 +1855,24 @@ async function loadHen() {
   const plBox = $("#hen-payloads");
   const optBox = $("#hen-options");
   const plugBox = $("#hen-plugins-list");
+  const snapBox = $("#hen-snapshots-list");
   svcBox.innerHTML = skeletonCards(4, "skeleton-svc");
   plBox.innerHTML = '<div class="skeleton skeleton-row"></div>';
   if (optBox) optBox.innerHTML = '<div class="skeleton skeleton-row"></div>';
   if (plugBox) plugBox.innerHTML = '<div class="skeleton skeleton-row"></div>';
+  if (snapBox) snapBox.innerHTML = '<div class="skeleton skeleton-row"></div>';
   state.hen.loaded = false;
-  const [cfgR, plR, optR, plugR, detR] = await Promise.allSettled([
+  const [cfgR, plR, optR, plugR, detR, snapR] = await Promise.allSettled([
     api("/api/hen/config"), api("/api/hen/payloads"), api("/api/hen/options"),
-    api("/api/hen/plugins/nex"), api("/api/hen/detect"),
+    api("/api/hen/plugins/nex"), api("/api/hen/detect"), api("/api/hen/snapshots"),
   ]);
   if (cfgR.status !== "fulfilled" || plR.status !== "fulfilled") {
     const e = (cfgR.status !== "fulfilled" ? cfgR.reason : plR.reason) || new Error("Cannot read nexHEN settings.");
     state.hen = {
       loaded: false, error: e.message, services: [], entries: [], options: null, optionsError: e.message,
       plugins: null, pluginsError: e.message, detected: null, detectError: e.message,
+      snapshots: snapR.status === "fulfilled" ? (snapR.value.snapshots || []) : [],
+      snapshotsError: snapR.status === "fulfilled" ? "" : snapR.reason.message,
     };
     notice.innerHTML =
       '<div class="notice err">' + icon("alert") +
@@ -1862,6 +1883,7 @@ async function loadHen() {
     if (optBox) optBox.innerHTML = "";
     if (plugBox) plugBox.innerHTML = "";
     renderHenDetect();
+    renderHenSnapshots();
     return;
   }
   state.hen = {
@@ -1873,12 +1895,105 @@ async function loadHen() {
     pluginsError: plugR.status === "fulfilled" ? "" : plugR.reason.message,
     detected: detR.status === "fulfilled" ? detR.value : null,
     detectError: detR.status === "fulfilled" ? "" : detR.reason.message,
+    snapshots: snapR.status === "fulfilled" ? (snapR.value.snapshots || []) : [],
+    snapshotsError: snapR.status === "fulfilled" ? "" : snapR.reason.message,
   };
   renderHenDetect();
   renderHenServices();
   renderHenPayloads();
   renderHenOptions();
   renderHenPlugins();
+  renderHenSnapshots();
+}
+
+function renderHenSnapshots() {
+  const box = $("#hen-snapshots-list");
+  if (!box) return;
+  if (state.hen.snapshotsError) {
+    box.innerHTML = '<div class="notice soft" style="margin:0">' + icon("alert") +
+      "<div><b>Cannot read snapshots on this PC.</b><span>" + esc(state.hen.snapshotsError) + "</span></div></div>";
+    return;
+  }
+  const list = state.hen.snapshots || [];
+  if (!list.length) {
+    box.innerHTML = '<div class="empty-state">' + icon("archive") +
+      "<b>No snapshots yet</b><span>Press <b>Save snapshot</b> to keep the nexHEN config files from the PS5 on this PC.</span></div>";
+    return;
+  }
+  box.innerHTML = list.map((s) => {
+    const names = Object.keys(s.files || {});
+    return `
+    <div class="snap-row">
+      <div class="snap-main">
+        <b>${esc(s.id)}</b>
+        <span class="muted small">${esc(s.time || "")}${s.note ? " · " + esc(s.note) : ""}</span>
+        <span>${names.length ? names.map((n) => '<span class="badge b-gray">' + esc(n) + "</span>").join("") : '<span class="muted small">No files listed</span>'}</span>
+      </div>
+      <div class="snap-actions">
+        <button class="btn btn-soft btn-sm" type="button" data-snapshot-restore="${esc(s.id)}">${icon("refresh")}<span>Restore</span></button>
+        <button class="btn btn-ghost btn-icon btn-sm danger" type="button" data-snapshot-delete="${esc(s.id)}" title="Delete snapshot on this PC">${icon("trash")}</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+async function reloadHenSnapshots() {
+  const data = await api("/api/hen/snapshots");
+  state.hen.snapshots = data.snapshots || [];
+  state.hen.snapshotsError = "";
+  renderHenSnapshots();
+}
+
+async function saveHenSnapshot() {
+  const btn = $("#hen-snapshot-save");
+  if (!btn || btn.disabled) return;
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Saving...</span>';
+  try {
+    const res = await postJSON("/api/hen/snapshots/save", {});
+    const snap = res.snapshot || {};
+    const count = Object.keys(snap.files || {}).length;
+    toast("Snapshot " + (snap.id || "") + " saved on this PC (" + count + " file" + (count === 1 ? "" : "s") + ").", "ok");
+    await reloadHenSnapshots();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  btn.disabled = false;
+  btn.innerHTML = old;
+}
+
+async function restoreHenSnapshot(btn) {
+  if (btn.disabled) return;
+  const id = btn.dataset.snapshotRestore;
+  if (!confirm("Put snapshot " + id + " back on the PS5?\nconfig.ini, payloads.ini and plugins.ini in the snapshot are written to /data/nexHEN. The console files of that moment are saved to this PC first.")) return;
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Restoring...</span>';
+  try {
+    const res = await postJSON("/api/hen/snapshots/restore", { id });
+    toast("Restored " + (res.restored || []).join(", ") + " from snapshot " + id + ". The files from before are kept as snapshot " + (res.before || "") + ".", "ok");
+    await loadHen();
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
+}
+
+async function deleteHenSnapshot(btn) {
+  if (btn.disabled) return;
+  const id = btn.dataset.snapshotDelete;
+  if (!confirm("Delete snapshot " + id + " from this PC? The PS5 is not changed.")) return;
+  btn.disabled = true;
+  try {
+    await postJSON("/api/hen/snapshots/delete", { id });
+    toast("Snapshot " + id + " deleted.", "ok");
+    await reloadHenSnapshots();
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+  }
 }
 
 function renderHenDetect() {
@@ -2118,7 +2233,7 @@ function addHenPluginRule() {
 function renderHenServices() {
   const box = $("#hen-services");
   if (!state.hen.services.length) {
-    box.innerHTML = '<div class="empty-state">' + icon("shield") + "<b>No service settings found</b><span>nexHEN's config.ini has no [services] entries that Prospero Studio knows.</span></div>";
+    box.innerHTML = '<div class="empty-state">' + icon("shield") + "<b>No service settings found</b><span>nexHEN's config.ini has no [services] entries that PS5-AIO-Studio knows.</span></div>";
     return;
   }
   box.innerHTML = state.hen.services.map((s, i) => `
@@ -2385,7 +2500,7 @@ function joinPath(base, name) {
 
 function loadBookmarks() {
   try {
-    const raw = JSON.parse(localStorage.getItem("prospero.fileBookmarks") || "[]");
+    const raw = JSON.parse(localStorage.getItem("ps5aio.fileBookmarks") || "[]");
     state.files.bookmarks = Array.isArray(raw) ? raw.filter((p) => typeof p === "string" && p.startsWith("/")) : [];
   } catch (e) {
     state.files.bookmarks = [];
@@ -2394,7 +2509,7 @@ function loadBookmarks() {
 
 function saveBookmarks() {
   try {
-    localStorage.setItem("prospero.fileBookmarks", JSON.stringify(state.files.bookmarks || []));
+    localStorage.setItem("ps5aio.fileBookmarks", JSON.stringify(state.files.bookmarks || []));
   } catch (e) {
     /* bookmarks are a convenience; ignore storage errors */
   }
@@ -3051,6 +3166,92 @@ async function resetSettings() {
   }
 }
 
+async function exportSettings() {
+  try {
+    const data = await api("/api/settings/export");
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "ps5-aio-studio-settings.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const info = $("#settings-file-info");
+    if (info) info.textContent = "Settings file saved. It does not include the GitHub token.";
+    toast("Settings exported.", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+}
+
+function triggerSettingsImport() {
+  const input = $("#settings-import-file");
+  if (!input) return;
+  input.value = "";
+  input.click();
+}
+
+async function importSettingsFile(file) {
+  if (!file) return;
+  if (file.size > 64 * 1024) {
+    toast("The settings file is too large (64 KB at most).", "err");
+    return;
+  }
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+  } catch (e) {
+    toast("That file is not JSON.", "err");
+    return;
+  }
+  if (!data || data.kind !== "ps5-aio-studio-settings") {
+    toast("That file is not a PS5-AIO-Studio settings file.", "err");
+    return;
+  }
+  if (!confirm("Replace the settings on this PC with the file?\nYour GitHub token stays as it is.")) return;
+  try {
+    const cfg = await api("/api/settings/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    state.config = cfg;
+    renderSideConsole();
+    toast("Settings imported. Testing the connection...", "ok");
+    await loadSettings();
+    refreshPkgStatus();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+}
+
+async function checkAppUpdate(btn) {
+  if (!btn || btn.disabled) return;
+  const box = $("#app-update-result");
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Checking...</span>';
+  if (box) box.textContent = "Asking GitHub Releases...";
+  try {
+    const res = await api("/api/app/update");
+    if (res.update_available) {
+      const link = res.url ? '<a href="' + esc(res.url) + '" target="_blank" rel="noopener">Open the release page</a>' : "";
+      if (box) box.innerHTML = '<b>New version ' + esc(res.tag || res.latest) + " is out.</b> You have v" + esc(res.current) + ". " + link;
+      toast("New app version " + (res.tag || res.latest) + " is out.", "ok");
+    } else {
+      if (box) box.textContent = "You have the newest version (v" + res.current + ").";
+      toast("PS5-AIO-Studio is up to date (v" + res.current + ").", "ok");
+    }
+  } catch (e) {
+    if (box) box.textContent = e.message;
+    toast(e.message, "err");
+  }
+  btn.disabled = false;
+  btn.innerHTML = old;
+}
+
 async function findPs5() {
   const btn = $("#find-ps5");
   const box = $("#find-results");
@@ -3151,7 +3352,7 @@ async function runSelfTest(kind) {
 function copySelfTest() {
   const res = state.selftest.result;
   if (!res) return;
-  const lines = ["Prospero Studio " + (res.title || "Full PS5 test"), "Console: " + (res.host || "not set"), "Time: " + res.time, ""];
+  const lines = ["PS5-AIO-Studio " + (res.title || "Full PS5 test"), "Console: " + (res.host || "not set"), "Time: " + res.time, ""];
   for (const r of res.results) {
     lines.push("[" + (SELFTEST_LABEL[r.status] || r.status).toUpperCase() + "] " + r.label + ": " + r.detail);
   }
@@ -6900,6 +7101,25 @@ document.addEventListener("click", async (ev) => {
     return;
   }
 
+  const logClose = ev.target.closest("#send-log-close");
+  if (logClose) {
+    const logBox = $("#send-log");
+    if (logBox) logBox.hidden = true;
+    return;
+  }
+
+  const snapRestore = ev.target.closest("[data-snapshot-restore]");
+  if (snapRestore) {
+    restoreHenSnapshot(snapRestore);
+    return;
+  }
+
+  const snapDelete = ev.target.closest("[data-snapshot-delete]");
+  if (snapDelete) {
+    deleteHenSnapshot(snapDelete);
+    return;
+  }
+
   const startSaved = ev.target.closest("[data-start-saved]");
   if (startSaved) {
     startSavedPayload(startSaved);
@@ -7205,6 +7425,20 @@ function bindInputs() {
   $("#preview-close").addEventListener("click", closePreview);
   $("#settings-form").addEventListener("submit", saveSettings);
   $("#reset-settings").addEventListener("click", resetSettings);
+  const settingsExport = $("#settings-export");
+  if (settingsExport) settingsExport.addEventListener("click", exportSettings);
+  const settingsImport = $("#settings-import");
+  if (settingsImport) settingsImport.addEventListener("click", triggerSettingsImport);
+  const settingsImportFile = $("#settings-import-file");
+  if (settingsImportFile) settingsImportFile.addEventListener("change", (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    importSettingsFile(file);
+  });
+  const appUpdateCheck = $("#app-update-check");
+  if (appUpdateCheck) appUpdateCheck.addEventListener("click", () => checkAppUpdate(appUpdateCheck));
+  const henSnapshotSave = $("#hen-snapshot-save");
+  if (henSnapshotSave) henSnapshotSave.addEventListener("click", saveHenSnapshot);
   $("#backups-refresh").addEventListener("click", loadBackups);
   $("#backups-delete-all").addEventListener("click", () => deleteBackup("", true));
   $("#selftest-run").addEventListener("click", () => runSelfTest("full"));

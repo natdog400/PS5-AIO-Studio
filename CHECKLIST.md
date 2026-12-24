@@ -1,10 +1,17 @@
-# Prospero Studio - Master Checklist
+# PS5-AIO-Studio - Master Checklist
 
 The full feature list for the best PC-side PS5 toolkit. `[x]` means the feature is in the
 app now. `[ ]` means it is still to do. Items marked **(v0.3)** or **(v0.4)** were added in
 that round. Every section ends with what still needs a run on a real console.
 
-Status: **v1.5**. v1.5 adds payload tags, favorites and last sent time, **Send after adding**,
+Status: **v1.6**. v1.6 renames the app to **PS5-AIO-Studio** (app, launcher, web page,
+icon, exe, GitHub repository and PS5 backup folder) with fallbacks for old backup folders, old
+save metadata and the old environment variables. v1.6 also adds nexHEN config snapshots, the
+"what the console said" log popup after a payload send, settings export/import, the app update
+check and a Help page. Local checks: Python compile, `node --check web/app.js`,
+`node tests/store_ui_test.mjs`, 64 unit tests, and a temp-data browser preview of Help, HEN
+snapshots, Settings and the send log popup. GitHub repository:
+natdog400/PS5-AIO-Studio. Earlier status: **v1.5**. v1.5 adds payload tags, favorites and last sent time, **Send after adding**,
 saved payloads on the PS5, HEN auto-detect, the nexHEN overlay/fan/general settings form and
 plugin manager, Files hex view, Store custom item export/import and Share, release notes in
 **Versions**, an install progress bar, the pinned SHA-256 on Catalog cards, the Store download
@@ -87,7 +94,7 @@ Earlier status: **v0.8**. The **Run full test** button on the Dashboard was run 
 firmware with FTP, ELF loader, PKG installer, shsrv, klogsrv and websrv on): 15 pass, 1 warn
 (autoload.txt not set up yet), 0 fail. The Store **Check installed** and the safe app update
 were also run on the real PS5: Padrino Store v1.60 (update needed) was updated to v1.73 with
-staging checks, a folder swap and the old copy kept at `/data/prospero-studio-backup/PPSA99059`;
+staging checks, a folder swap and the old copy kept at `/data/ps5-aio-studio-backup/PPSA99059`;
 the new version and the backup were verified over FTP. On the real PS5 in v0.7: the backup
 list showed the Padrino v1.60 backup (9,085 files, 111 MB) in 0.6 s, the delete button removed
 a test backup folder, the settings switches saved and restored, and a fake tiny app update
@@ -100,7 +107,7 @@ was checked in a browser (all fields, both switches, services and backups card, 
 sidebar); and **Delete all backups** in the browser removed the real Padrino v1.60 backup
 (9,085 files, 111 MB); the delete now retries failed files, reconnects and reports an error if
 any files remain instead of saying it was deleted. The v1.73 install, its `eboot.bin` hash and
-its metadata stayed unchanged, and `/data/prospero-studio-backup` was gone. Deleting a backup
+its metadata stayed unchanged, and `/data/ps5-aio-studio-backup` was gone. Deleting a backup
 file by file over FTP is slow (several minutes for thousands of files). Other features are
 tested against local fake services and the read-only checks above.
 
@@ -130,7 +137,7 @@ tested against local fake services and the read-only checks above.
 - [x] **Refresh the service check on a timer** (every 15 seconds while the app is open) **(v0.4)**
 - [x] **Full PS5 test** on the Dashboard: services, FTP files, nexHEN settings, package installer, shell, kernel log, store updates; report with Pass / Fail / Warn / Skip and Copy **(v0.4)**
 - [ ] "Send hello payload" test button in the setup checklist
-- [ ] Keep more than one PS5 (for example living room, bedroom)
+- [x] Keep more than one PS5 (for example living room, bedroom)
 
 ## 3. Payloads and processes
 
@@ -174,7 +181,7 @@ tested against local fake services and the read-only checks above.
 - [x] **Image and text file preview** (PNG, JPG, GIF, WebP, TXT, INI, LOG, JSON, ...) **(v0.4)**
 - [x] **Zip a folder before download** **(v0.4)**
 - [x] **Bookmarks for favorite folders** **(v0.4)**
-- [ ] Multi-select and bulk delete or upload
+- [x] Multi-select and bulk delete or upload
 - [x] Hex view for small binary files
 
 ## 7. Saves, screenshots and media
@@ -183,8 +190,8 @@ tested against local fake services and the read-only checks above.
 - [x] **Screenshot and video clip viewer** - Saves & Media page reads `/user/av_contents/photo` and `/video` over FTP, with image preview, download and delete with confirm (built in v0.9; real PS5 2026-12-22: after new captures on the PS5, Saves & Media listed 2 screenshots and 1 clip from `/user/av_contents/photo` and `/video` and matched the FTP folders; download worked for the screenshot (350,575 bytes, same as the list) and the clip (16,973,824 bytes, WebM); delete from the page asked first, removed only the chosen screenshot on the PS5 and the list went to 2, while the small `.dat` and `.meta` side files stay (the earlier captures deleted on the console also left `.dat`, `.meta` and `.ext` files, which the app skips); image preview did not show because both new screenshots are HDR `.jxr` from the PS5, and the page says "JXR does not show in the browser"; the preview endpoint returns `kind: none` for `.jxr` and serves a PNG correctly; image preview of PNG and JPG screenshots was confirmed by the user with HDR off; HDR preview (v1.2): a `.jxr` file is converted on this PC with the Windows JPEG XR decoder (PowerShell/WIC) to a 1280 px JPEG in `data/cache/media`, and the thumbnail, preview and Files preview show that copy; real PS5 2026-12-22: the HDR `.jxr` still on the PS5 listed, converted to a 1280x720 JPEG (90,034 bytes, 1.46 s first time, 0.05 s cached) and its thumbnail showed in the browser next to the PNG/JPG one; video clips now play in the browser: press play on a `.webm`/`.mp4` row and the clip is copied once to `data/cache/media` (cache kept under 2 GB), then served with byte ranges for seeking; real PS5 2026-12-22: a 9.2 MB `.webm` clip (1920x1088, 44 s) played in the browser with no error; `.jxr` preview works on Windows only, other systems keep the download note)
 - [x] **Installed games and apps list** on the Game Dump page (read by PS5 App Dumper over its web API) _(added after v0.4)_
 - [x] **Dump a game you own and copy it to the PC** - PS5 App Dumper plus a background FTP copy with a size check _(added after v0.4)_
-- [x] **Backup copy before a replacement** - old ELF payloads go to `data/backups/` on the PC; old app folders stay at `/data/prospero-studio-backup/<title ID>` on the PS5 **(v0.6)**
-- [x] **Copy a whole save folder to this PC with one press** - **Back up to PC** on the Saves & Media page copies the save folder to `data/saves/<user>/<platform>/<title ID>` with `prospero-save.json` (built in v0.9; real PS5: PPSA21783 backed up, deleted, restored and checked over FTP; PS4 saves and other users still need a real PS5 check)
+- [x] **Backup copy before a replacement** - old ELF payloads go to `data/backups/` on the PC; old app folders stay at `/data/ps5-aio-studio-backup/<title ID>` on the PS5 **(v0.6)**
+- [x] **Copy a whole save folder to this PC with one press** - **Back up to PC** on the Saves & Media page copies the save folder to `data/saves/<user>/<platform>/<title ID>` with `ps5-aio-studio-save.json` (built in v0.9; real PS5: PPSA21783 backed up, deleted, restored and checked over FTP; PS4 saves and other users still need a real PS5 check)
 - [ ] USB drive helper: copy saves, screenshots, pkgs to and from a USB drive
 
 ## 7b. Game dumps (added after v0.4)
@@ -213,7 +220,7 @@ tested against local fake services and the read-only checks above.
 - [x] Filter lines, pause and resume the view **(v0.3)**
 - [x] Save the log to a text file, and clear it **(v0.3)**
 - [x] **Color warning and error lines** **(v0.4)**
-- [ ] Show the log result after a payload send (popup "what the console said")
+- [x] Show the log result after a payload send (popup "what the console said")
 
 ## 9. Everything else for a jailbroken PS5 user
 
@@ -252,12 +259,12 @@ Everything a jailbroken PS5 user can do, and where the toolkit covers it today.
 - [x] **41 catalog items**: nexHEN, Prospero Manager, Payload Manager, websrv, ftpsrv, elfldr, shsrv, klogsrv, gdbsrv, kstuff-ng **(v0.3)** + **webkit-autoloader, etahen-13.60, onionhen, payload-manager-x, bfpilot, nanodns, shadowmountplus** **(v0.4)** + **prosperostore, recompstore, ghost-launcher, jb-store, omega** (Store category) + **ps5-app-dumper** (Tool) + **orbit-store, blackbox, prosperostore-homebrew-page** (more stores) + **etahen (official), kstuff, kstuff-lite, ps5-linux-loader, ps5upload, launcher5, garlic-savemgr, ps5-pkg-manager, payload-manager-ng, backpork, bfplayer, cheatrunner, ps5-dump-forge, zftpd** (trusted payloads and tools) **(v0.5)** + **padrino-store** (Store app, version check and safe update) **(v0.6)**
 - [x] **Add your own Store item in the app** - **Add item** on the Store page: GitHub repository, **Check releases** to pick the file, category and type, saved in `data/custom_catalog.json`; custom cards have **Edit** and **Remove** and the same version picker **(v0.5)**
 - [x] **Native app ZIP install**: download, check SHA-256, unpack with zip-slip, size and file-count checks (raised to 2,000,000 files / 1 TB in v0.9), find the app folder, upload to `/data/homebrew/<title ID>` over FTP; **Install app** and **Zip only** buttons **(v0.6)**
-- [x] **Safe app update**: the new folder goes to `/data/prospero-studio-staging/` on the PS5, is checked (file count, `eboot.bin` size, `param.json` version), then swaps in by folder rename; the old folder stays at `/data/prospero-studio-backup/<title ID>` and is put back when anything fails; refused while the app runs on the PS5 (with shsrv on) **(v0.6)**
+- [x] **Safe app update**: the new folder goes to `/data/ps5-aio-studio-staging/` on the PS5, is checked (file count, `eboot.bin` size, `param.json` version), then swaps in by folder rename; the old folder stays at `/data/ps5-aio-studio-backup/<title ID>` and is put back when anything fails; refused while the app runs on the PS5 (with shsrv on) **(v0.6)**
 - [x] **Padrino Store version check and update**: **Check installed** runs when the Store page opens; reads `sce_sys/param.json` on the PS5 (for example `01.060.000` = `v1.60`), compares it with the latest GitHub release, shows installed and latest versions on the card, marks **Update available** and changes the main button to **Update app**; `.exfat` image installs are found and get a note to update inside the app on the PS5 **(v0.6)**
 - [x] **FTP SELF mode off on every connection**: newer `ftpsrv` unpacks fake-signed SELF files (`4f 15 3d 1d`, for example a new `eboot.bin`) in SIZE, LIST and RETR by default; the app sends the `SELF` command so files upload, download and size-check unchanged, and older servers without it are fine **(v0.6)**
 - [x] **Registered app metadata refresh after a safe app update**: after the swap, copy the allowed `sce_sys` files (`param.json`, `param.sfo`, icons, `.at9`) from the new app folder to the copies the PS5 keeps in `/user/appmeta/<title ID>/` and `/user/app/<title ID>/sce_sys/`, and `icon0.png` to `/user/app/<title ID>/icon0.png`; temp file + rename per file; no `app.db` change **(v0.8)**
 - [x] **Two-copy app warning**: **Check installed** collects the base folder and every matching image in `/data/homebrew` and the other homebrew roots; when more than one copy exists, the Store card shows the red **Two copies** badge with each copy path and a warning to remove one **(v0.8)**
-- [x] **PS5 app backup list and delete**: **Settings > App backups on the PS5** shows each old app folder in `/data/prospero-studio-backup` (title, version, path, size, files), the total size, **Refresh**, **Delete** for one app and **Delete all backups**; only one old copy per app is kept because the next update replaces it **(v0.7)**; delete retries reply errors, reconnects for another round after a dropped FTP connection, removes the empty backup root, and returns an error with the remaining file count if anything is left **(v0.8)**
+- [x] **PS5 app backup list and delete**: **Settings > App backups on the PS5** shows each old app folder in `/data/ps5-aio-studio-backup` (title, version, path, size, files), the total size, **Refresh**, **Delete** for one app and **Delete all backups**; only one old copy per app is kept because the next update replaces it **(v0.7)**; delete retries reply errors, reconnects for another round after a dropped FTP connection, removes the empty backup root, and returns an error with the remaining file count if anything is left **(v0.8)**
 - [x] **Keep old app backup switch**: **Settings > Keep the old app folder on the PS5 after an update** (on by default); when off, the old folder is still used for rollback during the swap, then removed after the update passes its checks **(v0.7)**
 - [x] **Auto-update apps switch**: **Settings > Auto-update installed apps when the Store opens** (off by default, so apps that update themselves can do it); when on, after **Check installed** the Store runs the safe update for installed `app` items that have a newer version, one at a time, with progress in the Store status line and toast messages; one try per app per page load, and **Check installed** retries **(v0.7)**
 - [x] **Sha256 check on store apps**: a bad hash is refused and removed; a ZIP without `eboot.bin`/`sce_sys` is refused _(added after v0.4)_
@@ -279,7 +286,7 @@ Everything a jailbroken PS5 user can do, and where the toolkit covers it today.
 - [x] Confirm before delete and before stopping a process
 - [x] System processes have no Stop button on the Processes page; nexHEN services show a warning before Stop **(v0.3)**
 - [x] Full SHA-256 shown on the store card after each download, with a Copy button **(v0.3)**
-- [x] **Keep a backup copy before a replacement**: old ELF payloads go to `data/backups/` on the PC; old app folders stay at `/data/prospero-studio-backup/<title ID>` on the PS5 during a safe update **(v0.6)**
+- [x] **Keep a backup copy before a replacement**: old ELF payloads go to `data/backups/` on the PC; old app folders stay at `/data/ps5-aio-studio-backup/<title ID>` on the PS5 during a safe update **(v0.6)**
 - [x] **Refuse a Store file whose SHA-256 does not match the GitHub release, and remove it** **(v0.4)**
 - [x] **Installer and host tool SHA-256 checked against GitHub before they are used** **(v0.4)**
 
@@ -289,10 +296,11 @@ Everything a jailbroken PS5 user can do, and where the toolkit covers it today.
 - [x] **Launcher window** (`launcher.cmd` / `launcher.py`, plus `launcher.sh`): start and stop the app, open it in the browser, start and stop the WebKit Autoloader host tool (downloads it first when needed), stop all related processes and close, with live PS5 status; also `--status`, `--start`, `--stop` and `--port` on the command line **(v0.5)**
 - [x] **Launcher window restyled** to match the Web UI: dark gradient background, rounded status cards with status pills, colored action buttons with hover effects, and status checks in a background thread so the window stays responsive; the hover color stays on the button across the 2-second status refresh **(v1.0)**
 - [x] **Portable and open source**: all paths are relative to the project folder, `start.sh` / `launcher.sh` for macOS and Linux, MIT `LICENSE`, `CREDITS.md` for every Store project and Guide link, and `.gitignore` keeps `data/` and caches out of git **(v0.5)**
-- [ ] Carry old settings forward after an update
-- [x] **One-click Windows `.exe`**: `studio_exe.py` and `build_windows.py` build `Prospero-Studio-v1.0.exe` with PyInstaller (one file, windowed, app icon `assets/prospero.ico`, web files and catalogs inside); launcher and server run from the same `.exe` (`--run-app`), data stays in `data` next to the `.exe`; first GitHub Release asset **(v1.0)**
-- [ ] Auto-open the browser and check for app updates
-- [ ] Help page inside the app and screenshots for the README
+- [x] Carry old settings forward after an update - Settings **Export settings** and **Import settings** move the settings file to another PC or after an update **(v1.6)**
+- [x] **One-click Windows `.exe`**: `studio_exe.py` and `build_windows.py` build `PS5-AIO-Studio-v1.0.exe` with PyInstaller (one file, windowed, app icon `assets/ps5-aio-studio.ico`, web files and catalogs inside); launcher and server run from the same `.exe` (`--run-app`), data stays in `data` next to the `.exe`; first GitHub Release asset **(v1.0)**
+- [x] Auto-open the browser and check for app updates - the browser opens at start; **Check for app updates** in Settings asks GitHub Releases **(v1.6)**
+- [x] Help page inside the app **(v1.6)**
+- [ ] Screenshots for the README
 
 ## 13. Later
 
@@ -328,7 +336,7 @@ network, the **Run full test** button on the Dashboard checks most of them in on
 - [ ] Game Dump: Copy to PS5 puts the group back (game in `homebrew/`, DLC in `homebrew/ps5-app-dumper/dumps/`), asks before replacing folders that are still on the PS5, and the game starts from its folder with ShadowMountPlus
 - [ ] Game Dump: Copy to PS5 over FTP with the App Dumper off (drives listed, no free-space check)
 - [ ] Store: Check latest versions fills the version badges, Versions lists older releases, and one older ELF installs
-- [x] Store: Padrino Store version check (v1.60 shown, update needed) and safe update to v1.73 on the real console, with staging check, swap, backup at `/data/prospero-studio-backup/PPSA99059`, and the new version confirmed over FTP and the Store API
+- [x] Store: Padrino Store version check (v1.60 shown, update needed) and safe update to v1.73 on the real console, with staging check, swap, backup at `/data/ps5-aio-studio-backup/PPSA99059`, and the new version confirmed over FTP and the Store API
 - [x] Settings: PS5 backup list (real Padrino v1.60 backup), Delete on a test backup folder, Delete all clears the folder, bad/missing names are refused, and the keep-backup/auto-update checkboxes save and stay after reload; fake app update on the real console removes the old copy with **Keep the old app folder** off and keeps it on
 - [ ] Settings: turn **Auto-update installed apps when the Store opens** on while an app has a real newer release, and check that the Store updates it with no button press
 - [ ] Game Dump: a title served from a dump folder shows MOUNT, and its Dump button is off
@@ -341,7 +349,7 @@ Safe rules kept: no change to `/system_data/priv/mms/app.db`; no ShadowMount `/a
 deletes and restores always ask first; fan and monitor only touch `/data/fan_control.ini` and read
 port 9100.
 
-- [x] **Save data backup and restore**: Saves & Media page lists PS5 and PS4 saves from `/user/home/<user>/savedata_prospero` and `savedata` over FTP; Back up to PC copies to `data/saves/<user>/<platform>/<title ID>` with `prospero-save.json`; Restore first copies the current console save to `data/backups/saves`, then writes the backup back to the PS5; progress, Stop, Files list and Delete; Garlic SaveMgr link (port 8082) and Start button **(v0.9, real PS5: PPSA21783 backed up to the PC, deleted from the console and restored from the PC backups list; files and sizes checked over FTP, permissions set to 700/600; the new Restore to PS5 button was not viewed in a browser yet)**. In v1.2 the restore also repairs the console save list (`savedata.db`): PC copy first in `data/backups/savedata`, real save size from the `sdimg` file, SQLite integrity check, in-place write with 644 **(real PS5 2026-12-22: PPSA21783 showed in the PS5 Saved Data screen after the repair, checked by the user; loading it in the game failed with CE-107109-8 and kernel log error 0x809F8071 because the database was renamed over the open file; the repair now writes the database in place and removes `savedata.db-corrupt`; after a PS5 restart the game mounted the save with no error (log above), but that first backup held only the System Data save (`settings.sav`), not a gameplay save. Full retest 2026-12-22 with a new save made in the game (3 saves, 6 files): backup to PC matched the console by size and SHA-256; deleted on the PS5 (folder gone, 0 rows for PPSA21783); restore wrote 6 files and added 3 rows in place (`savedata.db` integrity ok, 22 rows, files match the PC backup); the Load list in the game showed the Enhanced and Auto saves (checked by the user); loading the Enhanced save into the game was not reported yet)**
+- [x] **Save data backup and restore**: Saves & Media page lists PS5 and PS4 saves from `/user/home/<user>/savedata_prospero` and `savedata` over FTP; Back up to PC copies to `data/saves/<user>/<platform>/<title ID>` with `ps5-aio-studio-save.json`; Restore first copies the current console save to `data/backups/saves`, then writes the backup back to the PS5; progress, Stop, Files list and Delete; Garlic SaveMgr link (port 8082) and Start button **(v0.9, real PS5: PPSA21783 backed up to the PC, deleted from the console and restored from the PC backups list; files and sizes checked over FTP, permissions set to 700/600; the new Restore to PS5 button was not viewed in a browser yet)**. In v1.2 the restore also repairs the console save list (`savedata.db`): PC copy first in `data/backups/savedata`, real save size from the `sdimg` file, SQLite integrity check, in-place write with 644 **(real PS5 2026-12-22: PPSA21783 showed in the PS5 Saved Data screen after the repair, checked by the user; loading it in the game failed with CE-107109-8 and kernel log error 0x809F8071 because the database was renamed over the open file; the repair now writes the database in place and removes `savedata.db-corrupt`; after a PS5 restart the game mounted the save with no error (log above), but that first backup held only the System Data save (`settings.sav`), not a gameplay save. Full retest 2026-12-22 with a new save made in the game (3 saves, 6 files): backup to PC matched the console by size and SHA-256; deleted on the PS5 (folder gone, 0 rows for PPSA21783); restore wrote 6 files and added 3 rows in place (`savedata.db` integrity ok, 22 rows, files match the PC backup); the Load list in the game showed the Enhanced and Auto saves (checked by the user); loading the Enhanced save into the game was not reported yet)**
 - [x] **Live console monitor**: Monitor page reads `ps5-exporter` on port 9100 (temperatures, fan duty, CPU load and clock, power, FPS, uptime, game, memory, storage, console info), refreshes every 4 s, Start ps5-exporter on PS5 button; fan presets and custom 30 to 90 C target write `/data/fan_control.ini` via FTP; Send fan payload installs and runs PS5 Fan Control only when the target set in the app is the same as `/data/fan_control.ini` on the PS5 now **(v0.9, real PS5: 65 C in the app vs 70 C on the PS5 was blocked with no payload sent; 70 C vs 70 C sent PS5 Fan Control v0.3 and the config stayed 70 C on; test payload stopped and removed afterwards)**
 - [x] **Resumable uploads and archive unpacking**: Files uploads in 4 MB chunks with queue, progress, Cancel, Retry from the saved `.part` file; server `upload_resume` skips same-size files, tries `APPE` and falls back to full `STOR`; Unpack archive switch sends `.zip`/`.7z`/`.rar` (7-Zip/unrar) to a folder on the PS5; extract button for archives on the PS5 **(v0.9, needs real-console test)**
 - [x] **Network sources**: PKG Installer streams a `.pkg` from an `http(s)` link or network path to nexHEN; Store installs a PS5 app `.zip` from a link or network path with the same staging checks and safe update **(v0.9, real PS5: Store app ZIP from a GitHub link installed BlackBox PPSA11453 (62 MB, 100 files) to `/data/homebrew/PPSA11453`; removed after the test; PKG from a link still needs a test)**
@@ -366,7 +374,7 @@ Checked facts (public sources, December 2026):
 - etaHEN Toolbox "Blu-Ray (license) Activation" turns on the movie Blu-ray/DVD license for offline movie playback. It does not pair the drive and is not needed for game discs.
 - A disc game is dumped from its installed copy with PS5 App Dumper: insert the disc, let the install finish, start the game, then Dump. The dumper queue recognises disc titles and waits for disc swaps; PS4 game discs can also be dumped on a PS5.
 
-Built in Prospero Studio (needs a real-console test):
+Built in PS5-AIO-Studio (needs a real-console test):
 
 - [x] **"Back up a game disc" card on the Game Dump page**: four steps from disc to PC, disc drive offline notes, and a live line from the App Dumper that lists disc titles, which disc is in the drive and which titles wait for a disc; warns when a disc is in but the drive does not read it **(v0.9, UI not yet viewed in a browser)**
 - [x] **Guides entries**: PS5 game backups guide (Alex), PS5 disc drive pairing explained (Alex), Check PS5 disc drive pairing status (ONE Jailbreak), ddd_pair_dump (earthonion), Set up a PS5 disc drive (Sony support) **(v0.9)**
@@ -430,3 +438,58 @@ Writes are blocked while etaHEN or OnionHEN runs. The startup payload save was g
 - [x] Tests for guide pins and link checks
 - [x] Checked in the browser preview with no console errors: Guides page shows the Pinned chip and Check links button; pinning a guide wrote `guide_meta.json` in the temp data folder, the Pinned filter showed 1 of 76 entries, and the pinned card stayed first with the star on
 - [x] Full **Check links** run in the browser on temp data (2026-12-23, no console): all 76 links were checked in about 2 to 3 s; the API returned 76 results with counts 74 OK, 1 blocked, 1 broken; the page showed 74 Link OK badges, 1 Link blocked badge (onejailbreak.com, HTTP 403, the site refused the check) and 1 Link broken badge (the Y2JB Autoloader guide on ps5-jb-guide.vercel.app, HTTP 402, Vercel says DEPLOYMENT_DISABLED); the info line and toast showed the same counts, the Check links button stayed disabled with a second click ignored while the check ran, and the browser console had no errors. Timeout check: a link that never answers is marked Link broken with "timed out" after the time limit (tested with a local silent socket: 2.1 s with a 2 s limit, and 4 silent links finished together in 2.0 s). Fixed in this run: a site that sent a malformed HTTP status line made the whole check fail with an error; that link is now shown as Link broken and the other links still finish. Unit tests now 56 pass
+
+## Rename to PS5-AIO-Studio and v1.6 additions (PC-side only, live test still to run)
+
+v1.6 renames the project from Prospero Studio to **PS5-AIO-Studio** and adds safe PC-side
+features that do not need a HEN switch or a console reboot.
+
+- [x] Full rename: app name and window title, launcher text, web page, icon file
+  (`assets/ps5-aio-studio.ico`), exe name (`PS5-AIO-Studio-v<version>.exe`), `User-Agent`
+  (`PS5AIOStudio/`), data folder `%LOCALAPPDATA%\PS5-AIO-Studio\data`, environment variables
+  `PS5_AIO_STUDIO_DATA` and `PS5_AIO_STUDIO_PORT`, save metadata name
+  `ps5-aio-studio-save.json`, custom Store export file name, localStorage bookmark key,
+  PS5 app staging and backup roots (`/data/ps5-aio-studio-staging`,
+  `/data/ps5-aio-studio-backup`), and the GitHub repository (`natdog400/PS5-AIO-Studio`)
+- [x] Compatibility fallbacks: old `/data/prospero-studio-backup` folders still show in
+  Settings and can be deleted; old `prospero-save.json` save metadata still loads and is not
+  counted as a save file; old `PROSPERO_STUDIO_DATA` and `PROSPERO_STUDIO_PORT` still work;
+  an existing `%LOCALAPPDATA%\Prospero Studio\data` folder is used when the new folder does
+  not exist yet
+- [x] **nexHEN config snapshots** on the HEN page: Save snapshot reads `config.ini`,
+  `payloads.ini` and `plugins.ini` over FTP and keeps them in `data/backups/nexhen/<stamp>/`
+  with SHA-256 in `snapshot.json`; Restore saves the current console files first, checks the
+  snapshot file hashes, then writes the snapshot back; Restore is blocked while etaHEN or
+  OnionHEN runs; Delete removes a snapshot on this PC only; snapshot names are checked
+  against path traversal; it does not restart nexHEN
+- [x] **What the console said** popup after a payload send (`Send to PS5`, **Send after
+  adding** and **Start** on saved payloads): shows the last 8 kernel log lines from the klog
+  reader, or a note to turn on klogsrv when no lines arrive
+- [x] **Settings file**: **Export settings** downloads `ps5-aio-studio-settings.json` (PS5
+  address, ports, switches, console profiles; no GitHub token); **Import settings** checks
+  the file kind and version, validates the values and keeps the saved GitHub token
+- [x] **App updates**: **Check for app updates** in Settings reads the latest GitHub Release
+  for `natdog400/PS5-AIO-Studio`, compares it with the app version and opens the release page
+  when a newer version is out; nothing installs by itself
+- [x] **Help page** with quick start, safety rules (including the Elf Arsenal one-stack
+  warning), a page map and project links
+- [x] Tests: `tests/test_features_v16.py` covers snapshot save/list/restore/delete, safety
+  checks and damaged snapshots, app update results and GitHub errors, settings export/import,
+  old save metadata fallback, the payload send log helper and old backup roots; 64 unit
+  tests pass, plus `node tests/store_ui_test.mjs`
+- [x] Browser preview on temp data with the new env variable: brand, title and sidebar show
+  PS5-AIO-Studio and v1.6; Help page opens with the Elf Arsenal warning and 3 links; HEN
+  snapshots card shows the empty state, a seeded snapshot row with Restore and Delete, Delete
+  removes it, and Save with no PS5 address shows the clear error message; Settings shows
+  Export, Import and Check for app updates, export writes the info line, and the app update
+  check shows "You have the newest version (v1.6)."; the send log popup shows the message and
+  lines and closes. Console showed only the expected HTTP 400 reads for nexHEN files with no
+  PS5 address
+- [x] API checks on temp data: `/api/config` version 1.6; `/api/settings/export` leaves the
+  GitHub token out; `/api/settings/import` saves valid files and refuses a wrong kind;
+  `/api/hen/snapshots` empty list; snapshot save/restore without a PS5 address and delete
+  with `../` return 400 with clear messages; `/api/app/update` returns current 1.6, latest
+  1.5 and update_available false
+- [ ] Still to run on a real PS5: Save snapshot and Restore over FTP (with backup and
+  byte-for-byte check of `config.ini`, `payloads.ini`, `plugins.ini`), and the send log popup
+  with klogsrv on port 3232 on the PS5

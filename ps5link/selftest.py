@@ -226,7 +226,7 @@ def _listing_names(entries):
     return sorted((e["name"] + "/") if e["dir"] else e["name"] for e in entries)
 
 
-SAFE_TEST_NAME = "prospero-studio-selftest-"
+SAFE_TEST_NAME = "ps5-aio-studio-selftest-"
 SAFE_TEST_FILES = ("test.bin", "renamed.bin")
 
 
@@ -310,7 +310,7 @@ def run_safe_write(cfg):
         folder = SAFE_TEST_ROOT + "/" + name
         file1 = folder + "/test.bin"
         file2 = folder + "/renamed.bin"
-        data = b"Prospero Studio safe write test " + token.encode("ascii") + b"\n" + os.urandom(8192)
+        data = b"PS5-AIO-Studio safe write test " + token.encode("ascii") + b"\n" + os.urandom(8192)
 
         created = False
         if name in taken:

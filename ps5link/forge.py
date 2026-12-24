@@ -21,7 +21,7 @@ from . import __version__, dumper, settings
 
 CLI_REPO = "quer3q/ps5-dump-forge"
 LATEST_URL = "https://api.github.com/repos/%s/releases/latest" % CLI_REPO
-USER_AGENT = "ProsperoStudio/" + __version__
+USER_AGENT = "PS5AIOStudio/" + __version__
 TOOLS_DIR = os.path.join(settings.DATA_DIR, "tools")
 MIN_FREE = 1024 * 1024 * 1024  # ask for at least 1 GB free on the dump drive
 LOG_TAIL = 12

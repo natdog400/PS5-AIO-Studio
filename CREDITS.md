@@ -1,9 +1,9 @@
 # Credits
 
-Prospero Studio is a PC-side manager for a jailbroken PS5. The app code is made by
+PS5-AIO-Studio is a PC-side manager for a jailbroken PS5. The app code is made by
 Natdog400 and released under the MIT License (see `LICENSE`).
 
-Prospero Studio does not bundle third-party payloads, stores or apps. Every item in the
+PS5-AIO-Studio does not bundle third-party payloads, stores or apps. Every item in the
 Store is downloaded from the developer's own GitHub release when a user installs it, and
 stays under that project's own license. The Store and Guides pages link to these projects.
 Thank you to all the developers and communities listed below.

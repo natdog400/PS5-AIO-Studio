@@ -22,7 +22,9 @@ HOME_ROOT = "/user/home"
 PLATFORMS = (("ps5", "savedata_prospero"), ("ps4", "savedata"))
 USER_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 TITLE_RE = re.compile(r"^[A-Z]{4}\d{5}$")
-META_NAME = "prospero-save.json"
+META_NAME = "ps5-aio-studio-save.json"
+OLD_META_NAME = "prospero-save.json"
+META_NAMES = (META_NAME, OLD_META_NAME)
 
 
 class SavesError(Exception):
@@ -76,12 +78,14 @@ def _tree_stats(client, remote, max_entries=4000):
 
 
 def _read_meta(folder):
-    try:
-        with open(os.path.join(folder, META_NAME), "r", encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    for name in META_NAMES:
+        try:
+            with open(os.path.join(folder, name), "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            continue
+    return {}
 
 
 def list_backups():
@@ -107,7 +111,7 @@ def list_backups():
                 files, size = 0, 0
                 for current, _dirs, names in os.walk(folder):
                     for name in names:
-                        if name == META_NAME and current == folder:
+                        if name in META_NAMES and current == folder:
                             continue
                         files += 1
                         try:
@@ -216,7 +220,7 @@ def _count_local(folder):
     files, size = 0, 0
     for current, _dirs, names in os.walk(folder):
         for name in names:
-            if name == META_NAME and current == folder:
+            if name in META_NAMES and current == folder:
                 continue
             files += 1
             try:
@@ -328,7 +332,7 @@ def _restore_worker(cfg, user, platform, title_id):
                 local_dir, remote_dir = stack.pop()
                 for name in sorted(os.listdir(local_dir)):
                     full = os.path.join(local_dir, name)
-                    if local_dir == dest and name == META_NAME:
+                    if local_dir == dest and name in META_NAMES:
                         continue
                     target = posixpath.join(remote_dir, name)
                     if os.path.isdir(full):
@@ -439,7 +443,7 @@ def backup_files(user, platform, title_id):
         for name in sorted(names):
             full = os.path.join(current, name)
             rel = os.path.relpath(full, folder).replace("\\", "/")
-            if rel == META_NAME:
+            if rel in META_NAMES or rel.startswith(META_NAMES[0] + ".") or rel.startswith(META_NAMES[1] + "."):
                 continue
             try:
                 size = os.path.getsize(full)

@@ -32,7 +32,7 @@ import urllib.request
 
 from . import ftpclient, history, settings
 
-USER_AGENT = "ProsperoStudio/0.4"
+USER_AGENT = "PS5AIOStudio/0.4"
 DEFAULT_PORT = 8081
 PORT_COUNT = 10            # 8081 to 8090, as the payload walks up
 PROBE_TIMEOUT = 0.9

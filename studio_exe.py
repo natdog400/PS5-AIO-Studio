@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Entry point for the Windows one-file app (Prospero Studio.exe).
+"""Entry point for the Windows one-file app (PS5-AIO-Studio.exe).
 
 Built with PyInstaller by build_windows.py. It opens the launcher window.
 The launcher starts the server with the same .exe and the hidden --run-app flag.

@@ -121,7 +121,7 @@ def _host(cfg):
 
 
 def _user_agent():
-    return "ProsperoStudio/" + __version__
+    return "PS5AIOStudio/" + __version__
 
 
 # -- companion service probes ------------------------------------------------

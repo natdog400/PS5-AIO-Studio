@@ -51,7 +51,7 @@ _PAYLOAD_EXTS = (".elf", ".self", ".bin")
 _DEFAULT_HEADER = (
     "; One payload file name per line, in auto-load order.",
     "; Name?autoload starts that payload when the console boots.",
-    "; Saved by Prospero Studio.",
+    "; Saved by PS5-AIO-Studio.",
 )
 
 
@@ -591,7 +591,7 @@ def dump_plugins(entries, old_text=None):
         "; Plugin rules per title.",
         "; [DEFAULT] applies to every title; [CUSA00001] applies to one title.",
         "; Add ?autoload to load a plugin when the title starts.",
-        "; Saved by Prospero Studio.",
+        "; Saved by PS5-AIO-Studio.",
     ]
     if lines and lines[-1].strip():
         lines.append("")

@@ -1,4 +1,4 @@
-# Prospero Studio (working name)
+# PS5-AIO-Studio (working name)
 
 A PC-side all-in-one manager for a jailbroken PS5. It is the first step toward an
 "Arisen Studio for PS5": one app to jailbreak the console, browse homebrew, install it,
@@ -6,9 +6,34 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.5)
+## What it does today (v1.6)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+New in v1.6:
+
+- **Renamed to PS5-AIO-Studio**: app name, window title, launcher, web page, icon file, exe
+  name, data folder, GitHub repository and PS5 backup folder. Old console backup folders still
+  show in Settings, old save metadata files still load, and the old `PROSPERO_STUDIO_DATA` and
+  `PROSPERO_STUDIO_PORT` variables still work. New console app folders are
+  `/data/ps5-aio-studio-staging` and `/data/ps5-aio-studio-backup`.
+- **nexHEN config snapshots** on the HEN page: Save snapshot copies `config.ini`,
+  `payloads.ini` and `plugins.ini` to `data/backups/nexhen` with SHA-256. Restore writes a
+  snapshot back over FTP and saves the current console files first; saves stay blocked while
+  etaHEN or OnionHEN runs. It does not restart nexHEN.
+- **What the console said** after a payload send: a small popup shows the last kernel log
+  lines (needs klogsrv on port 3232 on the PS5).
+- **Settings file**: export and import settings as JSON for another PC. The GitHub token stays
+  out of the file and stays on the current PC.
+- **App updates**: Check for app updates in Settings asks GitHub Releases and opens the
+  release page; nothing installs by itself.
+- **Help page** with quick start, safety rules, a page map and project links.
+- Local checks for v1.6: Python compile, `node --check web/app.js`, `node tests/store_ui_test.mjs`
+  and 64 unit tests (nexHEN snapshots, app update check, settings file, old save metadata,
+  send log, backup roots). Browser preview on temp data: Help page, HEN snapshot list and
+  delete, Settings export and app update check ("You have the newest version (v1.6)"), and the
+  send log popup rendered and closed. Save and restore of snapshots over FTP and the send log
+  with a live klogsrv still need a real PS5 run.
 
 New in v1.5:
 
@@ -185,7 +210,7 @@ New in v1.0:
   background, rounded status cards, status pills, colored action buttons with hover effects
   and a live status that does not freeze the window. It still uses only the Python standard
   library and keeps the same features and command line options.
-- **Windows app (no Python needed)**: `Prospero-Studio-v1.0.exe` in the GitHub Releases is
+- **Windows app (no Python needed)**: `PS5-AIO-Studio-v1.0.exe` in the GitHub Releases is
   one file with the PS app icon. Double-click it to open the launcher window. It keeps your
   data in a `data` folder next to the `.exe`. Source runs still work the same way.
 - **Safe write test**: a second button on the Dashboard test card adds one small test file
@@ -292,9 +317,9 @@ New in v0.9 (not yet run on a real PS5 - the console was off during the build):
   sends them to the ELF loader. For ELF files, the old PS5 file is copied to `data/backups/`
   first. **Native app ZIPs** (kind `app`) are unpacked and copied to `/data/homebrew/<app_id>`
   over FTP; start them on the PS5 home screen with ShadowMountPlus on. An app update is safe:
-  the new files go first to `/data/prospero-studio-staging/` on the PS5 and are checked (file
+  the new files go first to `/data/ps5-aio-studio-staging/` on the PS5 and are checked (file
   count, `eboot.bin` size and `param.json` version), then swap in with a folder rename. The old
-  folder stays at `/data/prospero-studio-backup/<app_id>` and is put back when anything fails.
+  folder stays at `/data/ps5-aio-studio-backup/<app_id>` and is put back when anything fails.
   After the swap, the update also refreshes the copies of the app metadata that the PS5 keeps
   (`/user/appmeta/<app_id>` and `/user/app/<app_id>/sce_sys`, plus `icon0.png`) from the new
   folder, so the app info on the console shows the new version (for example v1.73, not v1.60).
@@ -359,7 +384,7 @@ New in v0.9 (not yet run on a real PS5 - the console was off during the build):
 The WebKit Autoloader by itsPLK has two parts: an installer ELF for the PS5, and a host tool
 for the PC that serves the exploit page through the PS5 User's Guide.
 
-Prospero Studio gets everything ready on this PC: it downloads the installer ELF and the host
+PS5-AIO-Studio gets everything ready on this PC: it downloads the installer ELF and the host
 tool, checks their SHA-256 against GitHub, and starts the host tool when you press the button.
 It does not install the jailbreak by itself. The install runs on the PS5, with the steps below.
 
@@ -392,7 +417,7 @@ Taken from nexHEN's source (`source/daemon/source/pkg_server.cpp`). Port 9090 is
 - `POST /upload?name=<file>.pkg` - the body is the package file, with `Content-Length`. nexHEN
   saves it in its `pkgs` folder on the console (`/data/nexHEN/pkgs/`), adds a queue item and
   starts the install. It answers with the queue JSON, or HTTP 400 with an error.
-  A request with a different `Origin` header is rejected, so Prospero Studio sends none.
+  A request with a different `Origin` header is rejected, so PS5-AIO-Studio sends none.
 - `POST /cancel?id=<id>` - cancels a queue item.
 - `POST /clear` - removes finished items from the queue.
 - `POST /pause?id=<id>`, `/resume?id=<id>`, `/retry?id=<id>`, `/remove?id=<id>` - queue actions.
@@ -400,7 +425,7 @@ Taken from nexHEN's source (`source/daemon/source/pkg_server.cpp`). Port 9090 is
 - `POST /add` with a text body - an absolute `.pkg` path on the PS5 or an `http(s)` link.
   nexHEN queues it without an upload.
 
-The file is streamed from the browser through Prospero Studio to the PS5. No copy is made on
+The file is streamed from the browser through PS5-AIO-Studio to the PS5. No copy is made on
 this PC. If a package with the same name is still in the PS5 queue, the upload is refused until
 it finishes (nexHEN has the same rule).
 
@@ -412,7 +437,7 @@ in `config.ini`); it can also be installed from the Store.
 - shsrv listens on TCP port 2323 and speaks a simple telnet shell.
 - The prompt is `<current folder>$ ` (for example `/$ `). One command per line.
 - `ps` prints the process table: PID, state, app id, title id, memory and command.
-- `kill -s 9 <pid>` stops a process. Prospero Studio only shows a Stop button for processes
+- `kill -s 9 <pid>` stops a process. PS5-AIO-Studio only shows a Stop button for processes
   that are not system processes (payload `.elf`/`.bin` names and other non-`Sce` names).
 
 ## How the HEN page edits nexHEN
@@ -484,10 +509,10 @@ result to this PC.
 
 ## Requirements
 
-- **Windows (no Python needed)**: download `Prospero-Studio-v1.5.exe` from the Releases page
+- **Windows (no Python needed)**: download `PS5-AIO-Studio-v1.6.exe` from the Releases page
   on GitHub and double-click it. Windows may show a SmartScreen warning because the file has
   no paid publisher signature: press **More info**, then **Run anyway**. The app keeps its
-  `data` folder next to the `.exe` (or in `%LOCALAPPDATA%\Prospero Studio\data` when that
+  `data` folder next to the `.exe` (or in `%LOCALAPPDATA%\PS5-AIO-Studio\data` when that
   folder cannot be written).
 - Or run from source: Windows, macOS or Linux with Python 3.10 or newer. No extra packages are needed.
   The launcher window uses `tkinter`, which comes with the Windows and macOS Python installers.
@@ -510,16 +535,16 @@ The server listens on localhost only. All paths are relative to the folder that 
 
 ### Launcher
 
-With the Windows `.exe`, double-click `Prospero-Studio-v1.5.exe`. From source,
+With the Windows `.exe`, double-click `PS5-AIO-Studio-v1.6.exe`. From source,
 double-click `launcher.cmd` on Windows, run `./launcher.sh` on macOS or Linux, or run
 `python launcher.py` to open the launcher window. It
-has one place to start and stop Prospero Studio on this PC, open the app in the browser, and
+has one place to start and stop PS5-AIO-Studio on this PC, open the app in the browser, and
 start, stop or close all related processes (the app server and the WebKit Autoloader host
 tool). It also shows the PS5 connection state. The window matches the Web UI style, with a
 dark gradient background, rounded cards, status pills and hover buttons. **Stop all and close** stops the host tool and
 the app server, then closes the window. The app can still be started from `start.cmd`; the
 launcher finds and stops it too. On the command line: `python launcher.py --status`,
-  `--start` and `--stop`. Use `--port 9000` or the `PROSPERO_STUDIO_PORT` environment variable
+  `--start` and `--stop`. Use `--port 9000` or the `PS5_AIO_STUDIO_PORT` environment variable
 when the app runs on another port. The app server log is written to `data/launcher.log`.
 The `.exe` has the same buttons and keeps its data in `data` next to the `.exe`.
 
@@ -527,20 +552,20 @@ The `.exe` has the same buttons and keeps its data in `data` next to the `.exe`.
 
 `build_windows.py` makes the one-file Windows app with PyInstaller: it bundles Python,
 tkinter, the `web` folder, `catalog.json`, `resources.json`, `payload_repos.json` and
-`assets/prospero.ico`. It needs PyInstaller on the build PC (`pip install pyinstaller`); the
+`assets/ps5-aio-studio.ico`. It needs PyInstaller on the build PC (`pip install pyinstaller`); the
 built app needs nothing. Run `python build_windows.py` and upload
-`dist/Prospero-Studio-v<version>.exe` to a GitHub Release. The server runs as
-`Prospero Studio.exe --run-app` when the launcher presses Start.
+`dist/PS5-AIO-Studio-v<version>.exe` to a GitHub Release. The server runs as
+`PS5-AIO-Studio.exe --run-app` when the launcher presses Start.
 
 ## Move to another PC
 
-Clone the GitHub repository or copy the whole `prospero-studio` folder to the other PC, so
-that `app.py` sits in the `prospero-studio` folder. It needs no install and no extra packages.
+Clone the GitHub repository or copy the whole `PS5-AIO-Studio` folder to the other PC, so
+that `app.py` sits in the `PS5-AIO-Studio` folder. It needs no install and no extra packages.
 Your PS5 address and the other settings are kept in `data/config.json`: enter them again in
 **Settings** on the other PC, or copy that file over. The app makes the `data` folders by
 itself at the first start. `data/` is not in git, so your settings, downloads, dumps and logs
 stay on your own PC and are never uploaded. Set another data folder with the
-`PROSPERO_STUDIO_DATA` environment variable if you need to. Dumps and payloads saved on the old PC stay in its `data` folder;
+`PS5_AIO_STUDIO_DATA` environment variable if you need to. Dumps and payloads saved on the old PC stay in its `data` folder;
 copy `data/dumps` or `data/payloads` over too if you need them.
 
 ## First steps
@@ -583,7 +608,7 @@ copy `data/dumps` or `data/payloads` over too if you need them.
 - `app.py` - local web server and API.
 - `launcher.py`, `launcher.cmd` and `launcher.sh` - the launcher window to start and stop all
   related processes. `studio_exe.py` is the entry point of the `.exe`; `build_windows.py`
-  builds it. `assets/prospero.ico` is the app icon.
+  builds it. `assets/ps5-aio-studio.ico` is the app icon.
 - `start.cmd` and `start.sh` - start the app directly.
 - `LICENSE` - MIT license. `CREDITS.md` - credits for every Store project and Guide link.
 - `.gitignore` - keeps `data/`, caches and local files out of git.
@@ -622,7 +647,7 @@ copy `data/dumps` or `data/payloads` over too if you need them.
   projects, as long as the copyright notice and license stay with it.
 - **Credits:** `CREDITS.md` lists every developer and project in the Store and Guides, with
   links to their GitHub repositories or sites. All homebrew stays the property of its own
-  developer and keeps its own license. Prospero Studio only links to and downloads from the
+  developer and keeps its own license. PS5-AIO-Studio only links to and downloads from the
   developers' official releases. Do not share dumps of games you do not own.
 - **Contributions:** issues and pull requests are welcome. Keep the code portable (no
   hardcoded paths or personal data) and do not commit your `data/` folder.

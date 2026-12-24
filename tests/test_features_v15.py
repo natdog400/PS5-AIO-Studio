@@ -542,7 +542,7 @@ class LinkCheckTest(unittest.TestCase):
         self.assertEqual(result["state"], "ok")
         self.assertEqual(result["status"], 206)
         self.assertEqual(seen["headers"].get("range"), "bytes=0-1023")
-        self.assertTrue(seen["headers"].get("user-agent", "").startswith("ProsperoStudio/"))
+        self.assertTrue(seen["headers"].get("user-agent", "").startswith("PS5AIOStudio/"))
         self.assertEqual(seen["timeout"], 3)
 
     def test_check_url_statuses_and_errors(self):

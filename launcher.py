@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prospero Studio Launcher - start and stop Prospero Studio and the host tool.
+"""PS5-AIO-Studio Launcher - start and stop PS5-AIO-Studio and the host tool.
 
 Double-click launcher.cmd, or run:  python launcher.py
 Command line:  python launcher.py --status   (print the status)
@@ -25,12 +25,20 @@ try:
     DATA_DIR = _settings.DATA_DIR
 except Exception:  # pragma: no cover - only when ps5link is not next to launcher.py
     ROOT = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
-    DATA_DIR = os.environ.get("PROSPERO_STUDIO_DATA") or os.path.join(ROOT, "data")
+    DATA_DIR = (
+        os.environ.get("PS5_AIO_STUDIO_DATA")
+        or os.environ.get("PROSPERO_STUDIO_DATA")
+        or os.path.join(ROOT, "data")
+    )
 FROZEN = bool(getattr(sys, "frozen", False))
 BASE_DIR = os.path.dirname(os.path.abspath(sys.executable)) if FROZEN else ROOT
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
-PORT = int(os.environ.get("PROSPERO_STUDIO_PORT") or DEFAULT_PORT)
+PORT = int(
+    os.environ.get("PS5_AIO_STUDIO_PORT")
+    or os.environ.get("PROSPERO_STUDIO_PORT")
+    or DEFAULT_PORT
+)
 BASE = "http://%s:%d" % (HOST, PORT)
 LOG_PATH = os.path.join(DATA_DIR, "launcher.log")
 
@@ -47,7 +55,7 @@ def _out(text, err=False):
 
 
 def configure_port(port):
-    """Use another local port for the app server (default 8765, or PROSPERO_STUDIO_PORT)."""
+    """Use another local port for the app server (default 8765, or PS5_AIO_STUDIO_PORT)."""
     global PORT, BASE
     try:
         value = int(port)
@@ -76,7 +84,7 @@ def _req(path, method="GET", body=None, timeout=4.0):
             message = "HTTP %s" % exc.code
         raise RuntimeError(message) from exc
     except (urllib.error.URLError, OSError) as exc:
-        raise RuntimeError("Cannot reach Prospero Studio at %s. [%s]" % (BASE, exc)) from exc
+        raise RuntimeError("Cannot reach PS5-AIO-Studio at %s. [%s]" % (BASE, exc)) from exc
     return json.loads(raw) if raw else {}
 
 
@@ -104,7 +112,7 @@ def host_action(action):
     if action == "start":
         host = app_status().get("host") or {}
         if not host.get("ok"):
-            raise RuntimeError("Start Prospero Studio first.")
+            raise RuntimeError("Start PS5-AIO-Studio first.")
         if host.get("running"):
             return host
         if not host.get("downloaded"):
@@ -119,7 +127,7 @@ def host_action(action):
 
 
 class AppProcess:
-    """Start and stop this PC's Prospero Studio server."""
+    """Start and stop this PC's PS5-AIO-Studio server."""
 
     def __init__(self):
         self.proc = None
@@ -130,7 +138,7 @@ class AppProcess:
         os.makedirs(DATA_DIR, exist_ok=True)
         log = open(LOG_PATH, "ab")
         env = os.environ.copy()
-        env["PROSPERO_STUDIO_DATA"] = DATA_DIR
+        env["PS5_AIO_STUDIO_DATA"] = DATA_DIR
         if FROZEN:
             # A new instance of the one-file .exe must unpack its own copy of the bundled
             # files (web/, catalog.json, ...). Without this flag it shares the launcher's
@@ -191,7 +199,7 @@ class AppProcess:
 
 def _host_line(info):
     if not info or not info.get("ok"):
-        return "Host tool: unknown (start Prospero Studio first)"
+        return "Host tool: unknown (start PS5-AIO-Studio first)"
     if info.get("running"):
         return "Host tool: running (DNS 53, HTTPS 443, PC address %s)" % (info.get("lan_ip") or "?")
     if info.get("downloaded"):
@@ -203,7 +211,7 @@ def _ps5_line(state):
     cfg = state.get("config") or {}
     host = str(cfg.get("host") or "").strip()
     if not host:
-        return "PS5: no address set (open Prospero Studio, then Settings)"
+        return "PS5: no address set (open PS5-AIO-Studio, then Settings)"
     services = (state.get("status") or {}).get("services") or []
     if not services:
         return "PS5 at %s: no answer from the services" % host
@@ -220,7 +228,7 @@ def run_gui():
     except Exception as exc:  # pragma: no cover - depends on the Python build
         _out("Cannot open the launcher window: %s" % exc, err=True)
         _out("On Linux, install tkinter (for example: sudo apt install python3-tk).")
-        _out("Or start Prospero Studio without the launcher: python app.py")
+        _out("Or start PS5-AIO-Studio without the launcher: python app.py")
         return 1
 
     P = {
@@ -265,11 +273,11 @@ def run_gui():
 
     app = AppProcess()
     root = tk.Tk()
-    root.title("Prospero Studio Launcher")
+    root.title("PS5-AIO-Studio Launcher")
     root.geometry("660x624")
     root.minsize(600, 610)
     root.configure(bg=P["bg"])
-    icon_path = os.path.join(ROOT, "assets", "prospero.ico")
+    icon_path = os.path.join(ROOT, "assets", "ps5-aio-studio.ico")
     if os.path.exists(icon_path):
         try:
             root.iconbitmap(default=icon_path)
@@ -508,7 +516,7 @@ def run_gui():
         brand = rrect(m, 24, m + 46, 70, 13, fill=P["accent"], outline=P["accent_hi"], width=1)
         glint = canvas.create_line(m + 8, 30, m + 38, 30, fill=P["accent_hi"], width=1)
         canvas.create_text(m + 23, 48, text="PS", fill="#ffffff", font=(UI, 13, "bold"))
-        canvas.create_text(m + 60, 36, text="Prospero Studio", anchor="w", fill=P["text"], font=(UI, 19, "bold"))
+        canvas.create_text(m + 60, 36, text="PS5-AIO-Studio", anchor="w", fill=P["text"], font=(UI, 19, "bold"))
         canvas.create_text(m + 60, 61, text="PS5 homebrew manager for this PC", anchor="w", fill=P["muted"], font=(UI, 9))
         ui["ver_pill"] = add_pill(w - m, 47)
         version = app_version()
@@ -518,13 +526,13 @@ def run_gui():
         inner_x1, inner_x2 = card_x1 + 20, card_x2 - 20
         wrap = max(200, inner_x2 - inner_x1)
 
-        # Prospero Studio card
+        # PS5-AIO-Studio card
         app_y = 92
         app_h = 268
         app_y2 = app_y + app_h
         rrect(card_x1, app_y, card_x2 + 1, app_y2, 16, fill=P["card"], outline=P["card_line"], width=1)
         ui["app_dot"] = add_dot(inner_x1 + 7, app_y + 34)
-        canvas.create_text(inner_x1 + 23, app_y + 34, text="Prospero Studio", anchor="w", fill=P["text"], font=(UI, 12, "bold"))
+        canvas.create_text(inner_x1 + 23, app_y + 34, text="PS5-AIO-Studio", anchor="w", fill=P["text"], font=(UI, 12, "bold"))
         ui["app_pill"] = add_pill(inner_x2, app_y + 33)
         ui["url"] = canvas.create_text(inner_x1, app_y + 63, text=BASE + "/", anchor="w", fill=P["dim"], font=(MONO, 9))
         ui["ps5"] = canvas.create_text(inner_x1, app_y + 82, text="", anchor="nw", width=wrap, fill=P["muted"], font=(UI, 9))
@@ -533,9 +541,9 @@ def run_gui():
         bw = (inner_x2 - inner_x1 - gap) / 2.0
         row1 = app_y + 154
         row2 = row1 + 50
-        add_button("start", inner_x1, row1, bw, 40, "Start Prospero Studio", "primary", act_start)
+        add_button("start", inner_x1, row1, bw, 40, "Start PS5-AIO-Studio", "primary", act_start)
         add_button("open", inner_x1 + bw + gap, row1, bw, 40, "Open in browser", "good", act_open)
-        add_button("stop", inner_x1, row2, bw, 40, "Stop Prospero Studio", "soft", act_stop)
+        add_button("stop", inner_x1, row2, bw, 40, "Stop PS5-AIO-Studio", "soft", act_stop)
         add_button("close_all", inner_x1 + bw + gap, row2, bw, 40, "Stop all and close", "danger", act_close_all)
 
         # Host tool card
@@ -590,21 +598,21 @@ def run_gui():
         threading.Thread(target=worker, daemon=True).start()
 
     def act_start():
-        set_msg("Starting Prospero Studio...")
+        set_msg("Starting PS5-AIO-Studio...")
         run_task(
             lambda: app.start(),
             lambda ok: set_msg(
-                "Prospero Studio is running." if ok else "Could not start. Check data/launcher.log.",
+                "PS5-AIO-Studio is running." if ok else "Could not start. Check data/launcher.log.",
                 "good" if ok else "bad",
             ),
         )
 
     def act_stop():
-        set_msg("Stopping Prospero Studio...")
+        set_msg("Stopping PS5-AIO-Studio...")
         run_task(
             lambda: app.stop(),
             lambda ok: set_msg(
-                "Prospero Studio stopped." if ok else "The app did not stop in time.",
+                "PS5-AIO-Studio stopped." if ok else "The app did not stop in time.",
                 "good" if ok else "bad",
             ),
         )
@@ -698,11 +706,11 @@ def run_gui():
 
 
 def run_app_server(argv):
-    """Run the Prospero Studio web server in this process (used by the .exe)."""
+    """Run the PS5-AIO-Studio web server in this process (used by the .exe)."""
     try:
         import app as studio_app
     except Exception as exc:
-        _out("Cannot start Prospero Studio: %s" % exc, err=True)
+        _out("Cannot start PS5-AIO-Studio: %s" % exc, err=True)
         return 1
     return studio_app.main(argv)
 
@@ -712,12 +720,12 @@ def main(argv=None):
     if "--run-app" in argv:
         argv.remove("--run-app")
         return run_app_server(argv)
-    parser = argparse.ArgumentParser(description="Prospero Studio Launcher.")
+    parser = argparse.ArgumentParser(description="PS5-AIO-Studio Launcher.")
     parser.add_argument("--status", action="store_true", help="Print the status as JSON and exit.")
     parser.add_argument("--stop", action="store_true", help="Stop the host tool and the app, then exit.")
     parser.add_argument("--start", action="store_true", help="Start the app, then exit.")
     parser.add_argument("--port", type=int, default=None,
-                        help="Local port of the app server (default: 8765, or env PROSPERO_STUDIO_PORT).")
+                        help="Local port of the app server (default: 8765, or env PS5_AIO_STUDIO_PORT).")
     args = parser.parse_args(argv)
     if args.port is not None:
         try:
@@ -733,7 +741,7 @@ def main(argv=None):
         return 0 if ok else 1
     if args.start:
         ok = AppProcess().start()
-        _out("Prospero Studio is running at %s" % BASE + "/" if ok else "Could not start. Check %s" % LOG_PATH)
+        _out("PS5-AIO-Studio is running at %s" % BASE + "/" if ok else "Could not start. Check %s" % LOG_PATH)
         return 0 if ok else 1
     return run_gui()
 

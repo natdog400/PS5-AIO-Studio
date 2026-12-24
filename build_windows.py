@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Windows one-file app: dist/Prospero-Studio-v<version>.exe
+"""Build the Windows one-file app: dist/PS5-AIO-Studio-v<version>.exe
 
 Needs PyInstaller (pip install pyinstaller). The app itself needs no packages.
 Run on Windows:  python build_windows.py
@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 from ps5link import __version__  # noqa: E402
 
-NAME = "Prospero Studio"
+NAME = "PS5-AIO-Studio"
 
 VERSION_FILE = """# UTF-8
 VSVersionInfo(
@@ -21,12 +21,12 @@ VSVersionInfo(
                     fileType=0x1, subtype=0x0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
-      StringStruct('CompanyName', 'Prospero Studio'),
-      StringStruct('FileDescription', 'Prospero Studio - PS5 homebrew manager'),
+      StringStruct('CompanyName', 'PS5-AIO-Studio'),
+      StringStruct('FileDescription', 'PS5-AIO-Studio - PS5 homebrew manager'),
       StringStruct('FileVersion', '%(ver)s'),
-      StringStruct('InternalName', 'ProsperoStudio'),
-      StringStruct('OriginalFilename', 'Prospero-Studio.exe'),
-      StringStruct('ProductName', 'Prospero Studio'),
+      StringStruct('InternalName', 'PS5AIOStudio'),
+      StringStruct('OriginalFilename', 'PS5-AIO-Studio.exe'),
+      StringStruct('ProductName', 'PS5-AIO-Studio'),
       StringStruct('ProductVersion', '%(ver)s')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
@@ -48,7 +48,7 @@ def main():
     if os.name != "nt":
         print("Run this on Windows. It builds the Windows .exe release file.")
         return 1
-    icon = os.path.join(ROOT, "assets", "prospero.ico")
+    icon = os.path.join(ROOT, "assets", "ps5-aio-studio.ico")
     if not os.path.exists(icon):
         print("Missing %s" % icon)
         return 1
@@ -64,7 +64,7 @@ def main():
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean", "--onefile", "--windowed",
         "--name", NAME,
-        "--icon", os.path.join(ROOT, "assets", "prospero.ico"),
+        "--icon", os.path.join(ROOT, "assets", "ps5-aio-studio.ico"),
         "--version-file", ver_file,
         "--add-data", data("web", "web"),
         "--add-data", data("catalog.json", "."),
@@ -81,7 +81,7 @@ def main():
         print("PyInstaller failed with code %d." % result.returncode)
         return result.returncode
     built = os.path.join(ROOT, "dist", NAME + ".exe")
-    out = os.path.join(ROOT, "dist", "Prospero-Studio-v%s.exe" % __version__)
+    out = os.path.join(ROOT, "dist", "PS5-AIO-Studio-v%s.exe" % __version__)
     if not os.path.exists(built):
         print("PyInstaller did not make %s" % built)
         return 1

@@ -32,7 +32,7 @@ DEFAULT_INSTALL_DIR = {"app": "/data/homebrew", "elf": "/data/nexHEN/payloads"}
 RELEASES_URL = "https://api.github.com/repos/{repo}/releases?per_page=30"
 FEED_URL = "https://github.com/{repo}/releases.atom"
 ATOM_NS = {"a": "http://www.w3.org/2005/Atom"}
-USER_AGENT = "ProsperoStudio/" + __version__
+USER_AGENT = "PS5AIOStudio/" + __version__
 CACHE_MAX_AGE = 30 * 60
 PS5_CATALOG_URL = "https://prosperostore.net/catalog/v1.json"
 PS5_CATALOG_TTL = 6 * 60 * 60
@@ -484,7 +484,7 @@ def delete_custom_item(item_id):
 
 
 def export_custom_items():
-    """Custom Store items as a JSON file other Prospero Studio users can import."""
+    """Custom Store items as a JSON file other PS5-AIO-Studio users can import."""
     return {"version": 1, "items": _read_custom_items_raw(strict=True)}
 
 

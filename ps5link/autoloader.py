@@ -29,7 +29,7 @@ from . import discover, ftpclient, payloads, settings
 REPO = "itsPLK/ps5-webkit-autoloader"
 API_URL = "https://api.github.com/repos/%s/releases/latest" % REPO
 RELEASES_URL = "https://github.com/%s/releases" % REPO
-USER_AGENT = "ProsperoStudio/0.4"
+USER_AGENT = "PS5AIOStudio/0.4"
 
 AUTOLOAD_DIR = "/data/ps5_autoloader"
 AUTOLOAD_TXT = AUTOLOAD_DIR + "/autoload.txt"
@@ -502,7 +502,7 @@ def dump_autoload(entries):
         "# Payloads for PS5 WebKit Autoloader (itsPLK/ps5-webkit-autoloader).",
         "# One file name per line, in load order. Files must be in /data/ps5_autoloader.",
         "# !<ms> waits that many milliseconds before the next payload.",
-        "# Saved by Prospero Studio.",
+        "# Saved by PS5-AIO-Studio.",
         "",
     ]
     for entry in entries:

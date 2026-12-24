@@ -1,4 +1,4 @@
-"""Local settings and folder paths for Prospero Studio."""
+"""Local settings and folder paths for PS5-AIO-Studio."""
 
 import json
 import os
@@ -24,10 +24,19 @@ def _default_data_dir():
         return folder
     except OSError:
         local = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-        return os.path.join(local, "Prospero Studio", "data")
+        new = os.path.join(local, "PS5-AIO-Studio", "data")
+        old = os.path.join(local, "Prospero Studio", "data")
+        if not os.path.isdir(new) and os.path.isdir(old):
+            return old
+        return new
 
 
-DATA_DIR = os.environ.get("PROSPERO_STUDIO_DATA") or _default_data_dir()
+# PS5_AIO_STUDIO_DATA wins; PROSPERO_STUDIO_DATA still works for older setups.
+DATA_DIR = (
+    os.environ.get("PS5_AIO_STUDIO_DATA")
+    or os.environ.get("PROSPERO_STUDIO_DATA")
+    or _default_data_dir()
+)
 LIB_DIR = os.path.join(DATA_DIR, "payloads")
 TMP_DIR = os.path.join(DATA_DIR, "tmp")
 CACHE_DIR = os.path.join(DATA_DIR, "cache")
@@ -170,3 +179,34 @@ def save(raw):
         if os.path.exists(tmp):
             os.remove(tmp)
     return cfg
+
+
+EXPORT_KIND = "ps5-aio-studio-settings"
+EXPORT_KEYS = (
+    "host", "ftp_port", "elf_port", "pkg_port", "sh_port", "klog_port",
+    "ftp_user", "ftp_pass", "keep_app_backup", "auto_update_apps",
+    "check_updates_startup", "store_betas", "consoles",
+)
+
+
+def export_settings():
+    """Settings for a file the user can move to another PC. The GitHub token stays out."""
+    cfg = load()
+    return {
+        "kind": EXPORT_KIND,
+        "version": 1,
+        "app": "PS5-AIO-Studio",
+        "settings": {key: cfg.get(key) for key in EXPORT_KEYS},
+    }
+
+
+def import_settings(payload):
+    """Load settings from an export file. The saved GitHub token stays as it is."""
+    if not isinstance(payload, dict) or payload.get("kind") != EXPORT_KIND:
+        raise ValueError("This file is not a PS5-AIO-Studio settings file.")
+    if payload.get("version") != 1 or not isinstance(payload.get("settings"), dict):
+        raise ValueError("This settings file has an unknown format.")
+    raw = {key: value for key, value in payload["settings"].items() if key in EXPORT_KEYS}
+    if not raw:
+        raise ValueError("This settings file has no settings.")
+    return save(raw)

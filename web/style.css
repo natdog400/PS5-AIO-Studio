@@ -1060,3 +1060,17 @@ a.fname:hover .fname-text { text-decoration: underline; }
 #hen-plugins-list .pl-name { flex-wrap: wrap; }
 #hen-plugins-list .pl-name .badge { margin-right: 4px; }
 .payload-sent { display: block; margin-top: 4px; }
+
+/* ---------- nexHEN snapshots, send log, settings file and help ---------- */
+#hen-snapshots-list { margin-top: 10px; }
+.snap-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--panel-soft); border: 1px solid var(--border); }
+.snap-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.snap-main .badge { margin-right: 4px; }
+.snap-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.send-log { position: fixed; right: 20px; bottom: 84px; z-index: 60; width: min(460px, calc(100vw - 40px)); max-height: 50vh; overflow: auto; padding: 12px 14px; border-radius: 14px; background: rgba(13, 19, 38, .97); border: 1px solid var(--border); box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
+.send-log-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.send-log-msg { font-size: 12.5px; color: var(--text); margin-bottom: 6px; }
+.send-log-lines { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(0, 0, 0, .3); color: var(--muted); font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; max-height: 28vh; overflow: auto; }
+#app-update-result { margin-top: 8px; line-height: 1.55; }
+#app-update-result a { color: var(--accent, #7bd3ff); }
+#settings-file-info { margin-top: 6px; }

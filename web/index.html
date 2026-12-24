@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Prospero Studio - PS5 homebrew manager</title>
+<title>PS5-AIO-Studio - PS5 homebrew manager</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/web/style.css">
 </head>
@@ -63,7 +63,7 @@
     <div class="brand">
       <div class="brand-mark"><span>PS</span></div>
       <div class="brand-text">
-        <div class="brand-name">Prospero Studio</div>
+        <div class="brand-name">PS5-AIO-Studio</div>
         <div class="brand-sub">PS5 homebrew manager</div>
       </div>
     </div>
@@ -82,6 +82,7 @@
       <button class="nav-item" data-page="files"><svg class="icon"><use href="#i-folder"/></svg><span>Files</span></button>
       <button class="nav-item" data-page="media"><svg class="icon"><use href="#i-archive"/></svg><span>Saves &amp; Media</span></button>
       <button class="nav-item" data-page="guides"><svg class="icon"><use href="#i-book"/></svg><span>Guides</span></button>
+      <button class="nav-item" data-page="help"><svg class="icon"><use href="#i-book"/></svg><span>Help</span></button>
       <button class="nav-item" data-page="settings"><svg class="icon"><use href="#i-settings"/></svg><span>Settings</span></button>
     </nav>
     <div id="side-console" class="side-console">
@@ -92,7 +93,7 @@
       <div id="side-host" class="side-host">Not set</div>
       <div id="side-dots" class="side-dots"></div>
     </div>
-    <div class="side-foot" id="side-foot">v1.5 &middot; PS5 only</div>
+    <div class="side-foot" id="side-foot">v1.6 &middot; PS5 only</div>
   </aside>
 
   <main class="main">
@@ -658,7 +659,7 @@
           <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-search"/></svg></div>
           <div class="head-text">
             <h2>HEN on the PS5 now</h2>
-            <p class="muted small">Reads the running processes and known config files. Prospero Studio only saves settings for the HEN that runs now. etaHEN and OnionHEN are detected; their settings forms come later.</p>
+            <p class="muted small">Reads the running processes and known config files. PS5-AIO-Studio only saves settings for the HEN that runs now. etaHEN and OnionHEN are detected; their settings forms come later.</p>
           </div>
           <button id="hen-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
         </div>
@@ -725,6 +726,17 @@
         <div class="card-foot">
           <button id="hen-save-plugins" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-check"/></svg><span>Save plugin rules</span></button>
         </div>
+      </div>
+      <div class="card pop" style="--d:200ms">
+        <div class="card-head">
+          <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-archive"/></svg></div>
+          <div class="head-text">
+            <h2>nexHEN config snapshots</h2>
+            <p class="muted small">Saves <code>config.ini</code>, <code>payloads.ini</code> and <code>plugins.ini</code> from the PS5 to this PC in <code>data/backups/nexhen</code>. <b>Restore</b> writes a snapshot back and saves the console files of that moment first. It reads and writes over FTP only and does not restart nexHEN.</p>
+          </div>
+          <button id="hen-snapshot-save" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-download"/></svg><span>Save snapshot</span></button>
+        </div>
+        <div id="hen-snapshots-list" class="games-list"></div>
       </div>
     </section>
 
@@ -971,7 +983,7 @@
           <svg class="icon"><use href="#i-unlock"/></svg>
           <div>
             <b>What the buttons here do.</b>
-            <span>Prospero Studio gets everything ready on this PC: it downloads the installer ELF and the host tool, checks their SHA-256 against GitHub, and starts the host tool for you. It does not install the jailbreak by itself. The install runs on the PS5: run the installer ELF (PS5 already jailbroken), or set the PS5 DNS to this PC and open User's Guide (PS5 not jailbroken yet).</span>
+            <span>PS5-AIO-Studio gets everything ready on this PC: it downloads the installer ELF and the host tool, checks their SHA-256 against GitHub, and starts the host tool for you. It does not install the jailbreak by itself. The install runs on the PS5: run the installer ELF (PS5 already jailbroken), or set the PS5 DNS to this PC and open User's Guide (PS5 not jailbroken yet).</span>
           </div>
         </div>
         <div class="jail-split">
@@ -1006,7 +1018,7 @@
               <li><span class="step-num">2</span><div><b>Set the PS5 DNS to this PC</b><span>PS5: Settings &rarr; Network &rarr; Settings &rarr; Set Up Internet Connection &rarr; Set Up Manually &rarr; DNS Settings &rarr; Primary DNS: <code id="jail-host-ip2">this PC</code>.</span></div></li>
               <li><span class="step-num">3</span><div><b>Open User's Guide on the PS5</b><span>PS5: Settings &rarr; User's Guide. The host tool answers instead of Sony and runs the WebKit Autoloader installer.</span></div></li>
               <li><span class="step-num">4</span><div><b>Reboot once, then launch the app</b><span>After the install, set the DNS back to Automatic, reboot the PS5, and launch <b>WebKit Autoloader</b> from the home screen.</span></div></li>
-              <li><span class="step-num">5</span><div><b>Start nexHEN and your tools at boot</b><span>The autoloader starts its own elfldr and the payloads in autoload.txt below. Press <b>Start nexHEN at boot</b> in the list below and save, so nexHEN and its services come up after every boot. Then come back to Prospero Studio.</span></div></li>
+              <li><span class="step-num">5</span><div><b>Start nexHEN and your tools at boot</b><span>The autoloader starts its own elfldr and the payloads in autoload.txt below. Press <b>Start nexHEN at boot</b> in the list below and save, so nexHEN and its services come up after every boot. Then come back to PS5-AIO-Studio.</span></div></li>
             </ol>
           </div>
         </div>
@@ -1072,6 +1084,85 @@
       <div id="guides-grid" class="guides-grid"></div>
     </section>
 
+    <!-- Help -->
+    <section id="page-help" class="page">
+      <div class="settings-grid">
+        <div class="card pop" style="--d:0ms">
+          <div class="card-head">
+            <div class="head-icon tint-blue"><svg class="icon"><use href="#i-unlock"/></svg></div>
+            <div class="head-text">
+              <h2>Quick start</h2>
+              <p class="muted small">From this PC to your PS5 in a few steps.</p>
+            </div>
+          </div>
+          <div class="hint-list">
+            <span><b>1.</b> Open <b>Settings</b> and enter the PS5 IP address. Press <b>Save and test</b>, or use <b>Find my PS5</b>.</span>
+            <span><b>2.</b> Turn on FTP (2121), ELF loader (9021), package installer (9090), shsrv (2323) and klogsrv (3232) in nexHEN or on the <b>HEN</b> page.</span>
+            <span><b>3.</b> Press <b>Run full test</b> on the Dashboard. It only reads; it shows Pass, Warn and Fail for each service.</span>
+            <span><b>4.</b> Use <b>Store</b> for homebrew and <b>Guides</b> for links and how-to pages. <b>Check links</b> on Guides asks each link for a response from this PC.</span>
+            <span><b>5.</b> Before a change on the PS5, use a backup: <b>Save snapshot</b> on HEN, <b>Back up to PC</b> on Saves &amp; Media, or <b>Versions</b> and <b>Put this copy back</b> in the Store.</span>
+          </div>
+        </div>
+        <div class="card pop" style="--d:40ms">
+          <div class="card-head">
+            <div class="head-icon tint-amber"><svg class="icon"><use href="#i-shield"/></svg></div>
+            <div class="head-text">
+              <h2>Safety rules</h2>
+              <p class="muted small">The app keeps these rules on every page.</p>
+            </div>
+          </div>
+          <div class="disc-drive-box">
+            <b>Do not load anything with Elf Arsenal.</b> It bundles its own kstuff-lite, ShadowMountPlus, nanoDNS, FTP, klog and web server. Use one stack at a time. Two stacks can duplicate ports and kernel patches and can crash the console.
+          </div>
+          <div class="hint-list">
+            <span>nexHEN settings are saved only while nexHEN runs. Saving is blocked while etaHEN or OnionHEN runs; the app tells you before you need to switch HEN.</span>
+            <span>Every Store download is checked against the SHA-256 from GitHub. A file that does not match is removed and not sent.</span>
+            <span>The app listens on <code>127.0.0.1</code> only. The PS5 address, custom items and backups stay in <code>data</code> on this PC.</span>
+            <span>App folders use staging and a backup copy at <code>/data/ps5-aio-studio-backup</code> on the PS5; app metadata in <code>app.db</code> is not changed.</span>
+            <span>Dump only games you own. Do not share or sell dumps.</span>
+          </div>
+        </div>
+        <div class="card pop" style="--d:80ms">
+          <div class="card-head">
+            <div class="head-icon tint-green"><svg class="icon"><use href="#i-dashboard"/></svg></div>
+            <div class="head-text">
+              <h2>What each page does</h2>
+              <p class="muted small">Short map of the app.</p>
+            </div>
+          </div>
+          <div class="hint-list">
+            <span><b>Dashboard</b>: connection check, full test, safe write test and updates.</span>
+            <span><b>Jailbreak</b>: WebKit Autoloader files, host tool and autoload.txt.</span>
+            <span><b>Store</b>: homebrew, apps, older versions, custom items and import/export.</span>
+            <span><b>Game Dump</b>: list games, dump your own games, copy them to this PC and back.</span>
+            <span><b>PKG Installer</b>: send .pkg files to nexHEN, queue, history and queue check.</span>
+            <span><b>Payloads</b> and <b>Processes</b>: your ELF library, saved payloads on the PS5 and running processes.</span>
+            <span><b>Monitor</b>: temperatures, fan, CPU, memory and storage from ps5-exporter.</span>
+            <span><b>HEN</b>: HEN detection, nexHEN services, startup payloads, settings, plugins and config snapshots.</span>
+            <span><b>Services</b>: companion payload ports, ShadowMountPlus, nanoDNS and HEN plugins.</span>
+            <span><b>Logs</b>: live kernel log. <b>Files</b>: browse, upload, download, preview and zip over FTP.</span>
+            <span><b>Saves &amp; Media</b>: save backups and restore, screenshots and clips.</span>
+            <span><b>Guides</b>: links, pins and link check. <b>Settings</b>: console, ports, backups and settings file.</span>
+          </div>
+        </div>
+        <div class="card pop" style="--d:120ms">
+          <div class="card-head">
+            <div class="head-icon tint-violet"><svg class="icon"><use href="#i-link"/></svg></div>
+            <div class="head-text">
+              <h2>Project and help links</h2>
+              <p class="muted small">PS5-AIO-Studio is open source under the MIT license. Credits for every Store item and Guide link are in <code>CREDITS.md</code>.</p>
+            </div>
+          </div>
+          <div class="form-actions">
+            <a class="btn btn-soft" href="https://github.com/natdog400/PS5-AIO-Studio" target="_blank" rel="noopener"><svg class="icon"><use href="#i-link"/></svg><span>GitHub project</span></a>
+            <a class="btn btn-soft" href="https://github.com/natdog400/PS5-AIO-Studio/releases" target="_blank" rel="noopener"><svg class="icon"><use href="#i-download"/></svg><span>Releases</span></a>
+            <a class="btn btn-soft" href="https://github.com/natdog400/PS5-AIO-Studio/issues" target="_blank" rel="noopener"><svg class="icon"><use href="#i-alert"/></svg><span>Issues</span></a>
+          </div>
+          <p class="muted small">The Store uses <code>catalog.json</code> and the Guides use <code>resources.json</code> from this PC. New items arrive with a new app release.</p>
+        </div>
+      </div>
+    </section>
+
     <!-- Settings -->
     <section id="page-settings" class="page">
       <div class="settings-grid">
@@ -1109,7 +1200,7 @@
             <span class="muted small">Optional. Version checks use GitHub release feeds, so they do not need a token. Without a token, GitHub allows 60 API requests an hour for installs, <b>Versions</b> lists and updates. A free GitHub token raises that to 5,000 an hour. The token is saved only in <code>data/config.json</code> on this PC.</span>
             <div class="settings-switches">
               <label class="check"><input id="set-keep-app-backup" type="checkbox"><span>Keep the old app folder on the PS5 after an update (rollback copy)</span></label>
-              <span class="muted small">Saved in <code>/data/prospero-studio-backup/&lt;title ID&gt;</code> on the PS5 internal drive. One copy per app; a new update replaces the old copy. Turn this off to remove the copy after each update.</span>
+              <span class="muted small">Saved in <code>/data/ps5-aio-studio-backup/&lt;title ID&gt;</code> on the PS5 internal drive. One copy per app; a new update replaces the old copy. Turn this off to remove the copy after each update.</span>
               <label class="check"><input id="set-auto-update-apps" type="checkbox"><span>Auto-update installed apps when the Store opens</span></label>
               <span class="muted small">Only for apps with a version check, like Padrino Store. Off by default, so apps that update themselves can do it. Automatic updates use the same safe update with staging and checks.</span>
               <label class="check"><input id="set-check-updates" type="checkbox"><span>Check for app, payload and HEN updates when the app opens</span></label>
@@ -1157,12 +1248,38 @@
           </div>
           <div id="settings-status"></div>
         </div>
+        <div class="card pop" style="--d:120ms">
+          <div class="card-head">
+            <div class="head-icon tint-blue"><svg class="icon"><use href="#i-download"/></svg></div>
+            <div class="head-text">
+              <h2>Settings file for another PC</h2>
+              <p class="muted small">Export the PS5 address, ports, switches and console profiles to a JSON file, or import one from an older setup. The GitHub token stays on this PC and is not in the file.</p>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button id="settings-export" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-download"/></svg><span>Export settings</span></button>
+            <button id="settings-import" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-folder"/></svg><span>Import settings</span></button>
+            <input id="settings-import-file" type="file" accept=".json,application/json" hidden>
+          </div>
+          <p id="settings-file-info" class="muted small"></p>
+        </div>
+        <div class="card pop" style="--d:140ms">
+          <div class="card-head">
+            <div class="head-icon tint-violet"><svg class="icon"><use href="#i-refresh"/></svg></div>
+            <div class="head-text">
+              <h2>App updates</h2>
+              <p class="muted small">Asks GitHub Releases for the newest PS5-AIO-Studio version. It only checks and shows the result; nothing installs by itself.</p>
+            </div>
+            <button id="app-update-check" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Check for app updates</span></button>
+          </div>
+          <div id="app-update-result" class="muted small"></div>
+        </div>
         <div class="card pop" style="--d:160ms">
           <div class="card-head">
             <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-archive"/></svg></div>
             <div class="head-text">
               <h2>App backups on the PS5</h2>
-              <p class="muted small">Old app folders kept for rollback in <code>/data/prospero-studio-backup</code> on the PS5 internal drive. One copy per app. Delete them to free space. You can still install an older version with <b>Versions</b> in the Store.</p>
+              <p class="muted small">Old app folders kept for rollback in <code>/data/ps5-aio-studio-backup</code> on the PS5 internal drive. One copy per app. Delete them to free space. You can still install an older version with <b>Versions</b> in the Store.</p>
             </div>
             <span id="backups-total" class="pill">-</span>
           </div>
@@ -1241,6 +1358,11 @@
     </div>
     <div id="preview-body" class="modal-body"></div>
   </div>
+</div>
+
+<div id="send-log" class="send-log" hidden>
+  <div class="send-log-head"><b>What the console said</b><button id="send-log-close" class="btn btn-ghost btn-icon btn-sm" type="button" title="Close"><svg class="icon"><use href="#i-x"/></svg></button></div>
+  <div id="send-log-body" class="send-log-body"></div>
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

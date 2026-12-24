@@ -156,7 +156,7 @@ def read(cfg):
     if not host:
         return {"online": False, "error": "No PS5 address is set. Open Settings and enter the IP address of your console."}
     url = "http://%s:%d/metrics" % (host, EXPORTER_PORT)
-    req = urllib.request.Request(url, headers={"User-Agent": "ProsperoStudio/" + __version__})
+    req = urllib.request.Request(url, headers={"User-Agent": "PS5AIOStudio/" + __version__})
     try:
         with urllib.request.urlopen(req, timeout=2.5) as res:
             raw = res.read(METRICS_LIMIT)
@@ -219,7 +219,7 @@ def parse_fan_ini(text):
 def dump_fan_ini(values):
     lines = [
         "# Fan control config for ps5-fan-control / ShadowMountPlus.",
-        "# Written by Prospero Studio. target_temperature is in Celsius (30 to 90).",
+        "# Written by PS5-AIO-Studio. target_temperature is in Celsius (30 to 90).",
         "target_temperature=%d" % int(values["target_temperature"]),
         "enable=%d" % (1 if values.get("enable") else 0),
         "use_fahrenheit=0",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prospero Studio - a PC-side manager for a jailbroken PS5.
+"""PS5-AIO-Studio - a PC-side manager for a jailbroken PS5.
 
 Run:  python app.py
 Then open http://127.0.0.1:8765/ in a browser.
@@ -28,9 +28,9 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ps5link import (
-    __version__, autoloader, console, discover, dumpcheck, dumper, forge, ftpclient, guidemeta, hens, hexview, history,
-    klog, linkcheck, media, mediapreview, monitor, nexhen, payloadmeta, payloads, pkg, saves, selftest, services, settings,
-    shell, store,
+    __version__, appupdate, autoloader, console, discover, dumpcheck, dumper, forge, ftpclient, guidemeta, hens, hexview,
+    history, klog, linkcheck, media, mediapreview, monitor, nexhen, payloadmeta, payloads, pkg, saves, selftest, services,
+    settings, shell, snapshots, store,
 )
 
 ROOT = settings.ROOT
@@ -122,7 +122,7 @@ API_ERRORS = (
     ftpclient.FTPError, payloads.PayloadError, pkg.PkgError, store.StoreError,
     shell.ShellError, nexhen.NexhenError, autoloader.AutoloaderError, dumper.DumperError,
     saves.SavesError, media.MediaError, monitor.MonitorError, dumpcheck.DumpCheckError,
-    services.ServiceError,
+    services.ServiceError, snapshots.SnapshotError, appupdate.AppUpdateError,
 )
 
 
@@ -134,7 +134,7 @@ def disk_free():
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "ProsperoStudio/" + __version__
+    server_version = "PS5AIOStudio/" + __version__
 
     def log_message(self, fmt, *args):
         # A windowed .exe has no console, so sys.stderr is None there.
@@ -379,6 +379,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, nexhen.list_plugins(settings.load()))
             if route == "/api/hen/detect":
                 return self.send_json(200, hens.detect(settings.load()))
+            if route == "/api/hen/snapshots":
+                return self.send_json(200, {"ok": True, "snapshots": snapshots.list_snapshots()})
+            if route == "/api/app/update":
+                return self.send_json(200, appupdate.latest_release())
+            if route == "/api/settings/export":
+                return self.send_json(200, settings.export_settings())
             if route == "/api/services":
                 return self.api_services()
             if route == "/api/shadowmount/log":
@@ -481,6 +487,24 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as exc:
                     raise ApiError(400, str(exc))
                 return self.send_json(200, cfg)
+            if route == "/api/settings/import":
+                try:
+                    cfg = settings.import_settings(self.read_json())
+                except ValueError as exc:
+                    raise ApiError(400, str(exc))
+                return self.send_json(200, cfg)
+            if route == "/api/hen/snapshots/save":
+                cfg = settings.load()
+                return self.send_json(200, {"ok": True, "snapshot": snapshots.save_snapshot(cfg)})
+            if route == "/api/hen/snapshots/restore":
+                body = self.read_json()
+                cfg = settings.load()
+                self._nexhen_write_guard(cfg)
+                result = snapshots.restore_snapshot(cfg, body.get("id"))
+                return self.send_json(200, {"ok": True, **result})
+            if route == "/api/hen/snapshots/delete":
+                body = self.read_json()
+                return self.send_json(200, {"ok": True, **snapshots.delete_snapshot(body.get("id"))})
             if route == "/api/payloads/upload":
                 return self.api_payload_upload(
                     query.get("name", [""])[0], query.get("send", ["0"])[0] == "1"
@@ -544,7 +568,7 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/store/backups/delete":
                 return self.api_store_backups_delete()
             if route == "/api/app/shutdown":
-                self.send_json(200, {"ok": True, "message": "Prospero Studio is stopping."})
+                self.send_json(200, {"ok": True, "message": "PS5-AIO-Studio is stopping."})
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
             if route == "/api/pkg/upload":
@@ -1194,6 +1218,7 @@ class Handler(BaseHTTPRequestHandler):
                 history.add("payload", name, size=len(data), message=message)
                 out["sent"] = True
                 out["message"] = message
+                out["log"] = self._payload_log_tail(cfg)
             except payloads.PayloadError as exc:
                 out["send_error"] = str(exc)
         return self.send_json(200, out)
@@ -1213,7 +1238,7 @@ class Handler(BaseHTTPRequestHandler):
             name, format_size(len(data)), cfg["host"], cfg["elf_port"]
         )
         history.add("payload", name, size=len(data), message=message)
-        return self.send_json(200, {"ok": True, "message": message})
+        return self.send_json(200, {"ok": True, "message": message, "log": self._payload_log_tail(cfg)})
 
     def api_payload_start(self):
         body = self.read_json()
@@ -1226,8 +1251,21 @@ class Handler(BaseHTTPRequestHandler):
         history.add("payload", result["name"], size=result["size"], path=result["path"], message=message)
         return self.send_json(200, {
             "ok": True, "name": result["name"], "size": result["size"],
-            "path": result["path"], "message": message,
+            "path": result["path"], "message": message, "log": self._payload_log_tail(cfg),
         })
+
+    def _payload_log_tail(self, cfg, wait=0.7, limit=8):
+        """Last kernel log lines after a send. Empty when klogsrv is off or unreachable."""
+        if not str(cfg.get("host") or "").strip():
+            return []
+        try:
+            klog.reader.ensure(cfg)
+            time.sleep(wait)
+            data = klog.reader.status(0)
+        except Exception:
+            return []
+        lines = [str(line.get("text") or "") for line in (data.get("lines") or []) if line.get("text")]
+        return lines[-limit:]
 
     def api_payload_meta(self):
         body = self.read_json()
@@ -1430,8 +1468,9 @@ class Handler(BaseHTTPRequestHandler):
             )
         return out
 
-    APP_STAGING_ROOT = "/data/prospero-studio-staging"
-    APP_BACKUP_ROOT = "/data/prospero-studio-backup"
+    APP_STAGING_ROOT = "/data/ps5-aio-studio-staging"
+    APP_BACKUP_ROOT = "/data/ps5-aio-studio-backup"
+    APP_BACKUP_OLD_ROOT = "/data/prospero-studio-backup"
     APP_META_ROOT = "/user/appmeta"
     USER_APP_ROOT = "/user/app"
     APP_HOMEBREW_ROOTS = (
@@ -1775,28 +1814,31 @@ class Handler(BaseHTTPRequestHandler):
         return files, size
 
     def _store_backups(self, client):
-        """List the old app folders kept on the PS5 for rollback."""
-        try:
-            entries = client.listdir(self.APP_BACKUP_ROOT)
-        except ftpclient.FTPError:
-            entries = []
+        """List the old app folders kept on the PS5 for rollback (new and old folder names)."""
         backups = []
         total = 0
-        for entry in entries:
-            if not entry["dir"]:
-                continue
-            files, size = self._ftp_tree_stats(client, entry["path"])
-            raw, title = self._remote_param_version(client, entry["path"])
-            backups.append({
-                "name": entry["name"],
-                "path": entry["path"],
-                "files": files,
-                "size": size,
-                "version": store.version_label(raw) if raw else "",
-                "version_raw": raw,
-                "title": title or entry["name"],
-            })
-            total += size
+        seen = set()
+        for root in (self.APP_BACKUP_ROOT, self.APP_BACKUP_OLD_ROOT):
+            try:
+                entries = client.listdir(root)
+            except ftpclient.FTPError:
+                entries = []
+            for entry in entries:
+                if not entry["dir"] or entry["name"] in seen:
+                    continue
+                seen.add(entry["name"])
+                files, size = self._ftp_tree_stats(client, entry["path"])
+                raw, title = self._remote_param_version(client, entry["path"])
+                backups.append({
+                    "name": entry["name"],
+                    "path": entry["path"],
+                    "files": files,
+                    "size": size,
+                    "version": store.version_label(raw) if raw else "",
+                    "version_raw": raw,
+                    "title": title or entry["name"],
+                })
+                total += size
         backups.sort(key=lambda item: item["name"].lower())
         return {"root": self.APP_BACKUP_ROOT, "backups": backups, "total_size": total}
 
@@ -1855,6 +1897,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 with ftpclient.PS5FTP(cfg) as client:
                     self._ftp_remove_tree(client, self.APP_BACKUP_ROOT)
+                    self._ftp_remove_tree(client, self.APP_BACKUP_OLD_ROOT)
             except ftpclient.FTPError:
                 pass
         left = [item for item in remaining["backups"] if item["name"] in target_names]
@@ -2189,7 +2232,7 @@ class Handler(BaseHTTPRequestHandler):
         zip_path = os.path.join(work, name)
         try:
             if is_url:
-                req = urllib.request.Request(source, headers={"User-Agent": "ProsperoStudio/" + __version__})
+                req = urllib.request.Request(source, headers={"User-Agent": "PS5AIOStudio/" + __version__})
                 try:
                     with urllib.request.urlopen(req, timeout=30) as res, open(zip_path, "wb") as out:
                         total = 0
@@ -2527,7 +2570,7 @@ class Handler(BaseHTTPRequestHandler):
         cfg = settings.load()
         lines = klog.reader.status(0).get("lines") or []
         parts = [
-            "Prospero Studio debug snapshot",
+            "PS5-AIO-Studio debug snapshot",
             "Time: %s" % time.strftime("%Y-%m-%d %H:%M:%S"),
             "PS5: %s" % (cfg.get("host") or "(not set)"),
             "Version: %s" % __version__,
@@ -2898,7 +2941,7 @@ class Handler(BaseHTTPRequestHandler):
         label = "the link" if is_url else source
         try:
             if is_url:
-                req = urllib.request.Request(source, headers={"User-Agent": "ProsperoStudio/" + __version__})
+                req = urllib.request.Request(source, headers={"User-Agent": "PS5AIOStudio/" + __version__})
                 try:
                     res = urllib.request.urlopen(req, timeout=30)
                 except (urllib.error.URLError, OSError, ValueError) as exc:
@@ -3914,7 +3957,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Prospero Studio - a PC-side manager for a jailbroken PS5.")
+    parser = argparse.ArgumentParser(description="PS5-AIO-Studio - a PC-side manager for a jailbroken PS5.")
     parser.add_argument("--bind", default="127.0.0.1", help="Local address to listen on (default: 127.0.0.1).")
     parser.add_argument("--port", type=int, default=8765, help="Local port for the web interface (default: 8765).")
     parser.add_argument("--no-browser", action="store_true", help="Do not open the web interface in your browser.")
@@ -3934,7 +3977,7 @@ def main(argv=None):
     server.allowed_hosts = allowed
     shown_host = "127.0.0.1" if args.bind in ("0.0.0.0", "127.0.0.1") else args.bind
     url = "http://%s:%d/" % (shown_host, args.port)
-    print("Prospero Studio is running at %s" % url, flush=True)
+    print("PS5-AIO-Studio is running at %s" % url, flush=True)
     print("Press Ctrl+C to stop.", flush=True)
     if not args.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()

@@ -179,7 +179,7 @@ class SavedbTest(unittest.TestCase):
         ])
         # Side files like the console folder has: the repair must skip them.
         self.write_sdimg(folder, "sce_bu_FFTTICDATASYSTEM", 3)
-        with open(os.path.join(folder, "prospero-save.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(folder, "ps5-aio-studio-save.json"), "w", encoding="utf-8") as f:
             f.write("{}")
         with open(os.path.join(folder, "sdimg_sce_sdmemory.bin"), "wb") as f:
             f.write(b"x" * 10)

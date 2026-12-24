@@ -116,7 +116,7 @@
       "name": "shsrv",
       "author": "ps5-payload-dev",
       "category": "Tool",
-      "description": "Shell server on port 2323. Runs UNIX-like commands and lets Prospero Studio list and stop payloads.",
+      "description": "Shell server on port 2323. Runs UNIX-like commands and lets PS5-AIO-Studio list and stop payloads.",
       "repo": "ps5-payload-dev/shsrv",
       "asset": "^shsrv-ps5\\.elf$",
       "install_dir": "/data/nexHEN/payloads"
@@ -420,7 +420,7 @@
       "category": "Store",
       "kind": "app",
       "app_id": "PPSA99059",
-      "description": "Game store app for the PS5 with a large game catalog and downloads straight to the console. Folder install. Prospero Studio reads the installed version from param.json, tells you when a newer release is out, and updates it with a backup.",
+      "description": "Game store app for the PS5 with a large game catalog and downloads straight to the console. Folder install. PS5-AIO-Studio reads the installed version from param.json, tells you when a newer release is out, and updates it with a backup.",
       "repo": "B4ckd0orl/Padrino-Store",
       "asset": "^update-app\\.zip$",
       "install_dir": "/data/homebrew",

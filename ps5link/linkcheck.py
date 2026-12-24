@@ -9,7 +9,7 @@ import urllib.request
 
 from . import __version__
 
-USER_AGENT = "ProsperoStudio/" + __version__
+USER_AGENT = "PS5AIOStudio/" + __version__
 TIMEOUT = 8
 BLOCKED_CODES = (401, 403, 429)
 MAX_URLS = 200
