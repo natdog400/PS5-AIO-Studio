@@ -37,11 +37,16 @@ New in v1.8:
   drive, and writes `autoload.txt` in the same folder. Existing same-size files are skipped
   and changed files are refreshed.
 - **Live test 2026-12-24 on the real PS5 (nexHEN, no HEN switch or reboot)**:
-  - Online catalog: Store showed 99 items (97 built-in + 2 online) and Guides showed 78
-    (76 + 2 online); the **Online catalog** buttons on both pages refreshed the list with
-    clear messages. Because the repository does not have the new catalog files on GitHub
-    yet, this run used local HTTP copies of the same two files; the real GitHub URL needs
-    one check after the next push.
+  - Online catalog: in the first run, with temp data and local HTTP copies of the two files,
+    Store showed 99 items (97 built-in + 2 online) and Guides showed 78 (76 + 2 online).
+    After the v1.8 push, the real GitHub URLs were checked: `catalogs/store.json` and
+    `catalogs/guides.json` returned HTTP 200, the **Online catalog** buttons on the Store and
+    the Guides page loaded them in the browser (toast: "GitHub online store catalog checked:
+    2 items. 398 item(s) shown in the Store now." and "GitHub online guides catalog checked:
+    2 items. 78 item(s) shown in the Guides now."), and no console errors appeared. The
+    published `PS5-AIO-Studio-v1.8.exe` was also started with temp data and the server mode
+    (`--run-app --no-browser`): the same real GitHub URLs loaded 2 Store items and 2 Guides
+    entries, and `/api/store` showed 398 items with PS5-Suite and PlayBridge.
   - Dump compare: a 3-file, 67 B test dump in the dumper dumps folder matched the PC copy
     (3 of 3 SHA-256 hashes). After changing one local file to the same size with different
     bytes, it reported `Hash differs` with both SHA-256 prefixes. The PS5 test folder was
@@ -55,8 +60,10 @@ New in v1.8:
   `node tests/store_ui_test.mjs` and 91 unit tests (including `tests/test_features_v18.py`:
   online catalog validation/cache/error fallback and duplicate skipping, shipped catalog
   files, dump compare match/difference/missing/extra/DLC/USB-folder/multiple-copy/hash-limit/
-  cancel cases, and USB autoload save/skip/refresh/validation cases). The Windows `.exe` and
-  GitHub release were not rebuilt in this pass; the latest published release is v1.6.
+  cancel cases, and USB autoload save/skip/refresh/validation cases). v1.8 is published:
+  `dist/PS5-AIO-Studio-v1.8.exe` (14,975,423 bytes, SHA-256
+  `f4a28da5067bdbb525acbc101ab0f2523f7aa32d448ca4e87cea23af1f3c8774`) is attached to the
+  GitHub release `v1.8` and the GitHub asset digest matches. Latest published release: v1.8.
 
 New in v1.7:
 
@@ -85,9 +92,8 @@ New in v1.7:
 - Local checks for v1.7: Python compile, `node --check web/app.js`,
   `node tests/store_ui_test.mjs` and 73 unit tests (including `tests/test_features_v17.py`
   with a fake FTP client: drive list and free space, copy to USB and back, PC payload library,
-  save folder path checks, large-file skip, bad input and missing USB cases). The Windows
-  `.exe` and GitHub release were not rebuilt in this pass; the latest published release is
-  v1.6.
+  save folder path checks, large-file skip, bad input and missing USB cases). The v1.7
+  changes were not released on their own; the v1.8 release includes them.
 
 New in v1.6:
 
@@ -588,7 +594,7 @@ result to this PC.
 
 ## Requirements
 
-- **Windows (no Python needed)**: download `PS5-AIO-Studio-v1.6.exe` from the Releases page
+- **Windows (no Python needed)**: download `PS5-AIO-Studio-v1.8.exe` from the Releases page
   on GitHub and double-click it. Windows may show a SmartScreen warning because the file has
   no paid publisher signature: press **More info**, then **Run anyway**. The app keeps its
   `data` folder next to the `.exe` (or in `%LOCALAPPDATA%\PS5-AIO-Studio\data` when that
@@ -614,7 +620,7 @@ The server listens on localhost only. All paths are relative to the folder that 
 
 ### Launcher
 
-With the Windows `.exe`, double-click `PS5-AIO-Studio-v1.6.exe`. From source,
+With the Windows `.exe`, double-click `PS5-AIO-Studio-v1.8.exe`. From source,
 double-click `launcher.cmd` on Windows, run `./launcher.sh` on macOS or Linux, or run
 `python launcher.py` to open the launcher window. It
 has one place to start and stop PS5-AIO-Studio on this PC, open the app in the browser, and

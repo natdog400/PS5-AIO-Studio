@@ -4,7 +4,7 @@ The full feature list for the best PC-side PS5 toolkit. `[x]` means the feature 
 app now. `[ ]` means it is still to do. Items marked **(v0.3)** or **(v0.4)** were added in
 that round. Every section ends with what still needs a run on a real console.
 
-Status: **v1.8 (source)**. v1.8 adds the online Store and Guides catalog files on GitHub with **Online catalog** refresh buttons, 5 new built-in Store items (97 total) plus 2 in the online Store file, **Compare a PC dump with the PS5 copy** (path, size and SHA-256 file by file over FTP, background job with Stop), and the **USB autoload helper** (save `autoload.txt` and its payloads to `/mnt/usbN/ps5_autoloader`). Local checks: Python compile, `node --check web/app.js`, `node tests/store_ui_test.mjs`, 91 unit tests. Browser/temp-data live run on the real PS5 (nexHEN, no HEN switch or reboot) passed; Windows `.exe` and GitHub release were not rebuilt in this pass; latest published release: v1.6. Earlier status: **v1.7 (source)**. v1.7 adds the **USB drive copy helper** on the Files page (copy small files between the PS5 and a USB drive over FTP, with free-space display, size checks and no deletes) and ran the v1.6 snapshot and send-log tests on a real PS5. Local checks: 73 unit tests. Earlier status: **v1.6**. v1.6 renames the app to **PS5-AIO-Studio** (app, launcher, web page,
+Status: **v1.8 (released)**. v1.8 adds the online Store and Guides catalog files on GitHub with **Online catalog** refresh buttons, 5 new built-in Store items (97 total) plus 2 in the online Store file, **Compare a PC dump with the PS5 copy** (path, size and SHA-256 file by file over FTP, background job with Stop), and the **USB autoload helper** (save `autoload.txt` and its payloads to `/mnt/usbN/ps5_autoloader`). Local checks: Python compile, `node --check web/app.js`, `node tests/store_ui_test.mjs`, 91 unit tests. Browser/temp-data live run on the real PS5 (nexHEN, no HEN switch or reboot) passed. v1.8 is published: GitHub release `v1.8` with `PS5-AIO-Studio-v1.8.exe` (14,975,423 bytes, SHA-256 `f4a28da5067bdbb525acbc101ab0f2523f7aa32d448ca4e87cea23af1f3c8774`); the online catalog was checked against the real GitHub URLs. Earlier status: **v1.7 (source, included in v1.8)**. v1.7 adds the **USB drive copy helper** on the Files page (copy small files between the PS5 and a USB drive over FTP, with free-space display, size checks and no deletes) and ran the v1.6 snapshot and send-log tests on a real PS5. Local checks: 73 unit tests. Earlier status: **v1.6**. v1.6 renames the app to **PS5-AIO-Studio** (app, launcher, web page,
 icon, exe, GitHub repository and PS5 backup folder) with fallbacks for old backup folders, old
 save metadata and the old environment variables. v1.6 also adds nexHEN config snapshots, the
 "what the console said" log popup after a payload send, settings export/import, the app update
@@ -272,7 +272,7 @@ Everything a jailbroken PS5 user can do, and where the toolkit covers it today.
 - [x] **Backup copy of the old PS5 file** in `data/backups/` before the Store replaces it **(v0.4)**
 - [x] **Recent installs** card on the PKG Installer page (max 60) with Clear **(v0.4)**
 - [x] **Guides page** - 55 checked links in 8 categories (Jailbreak, Store, HEN, Tool, Server, Manager, Guide, App) with search, chips, Copy link and Open in Store **(v0.4)** + PS5 App Dumper (with Open in Store), Alembic, PS5 Backup Center and the PS5Upload port 9120 steps _(added after v0.4)_
-- [x] Remote catalog on GitHub so new items arrive without an app update (Store and Guides) - `catalogs/store.json` and `catalogs/guides.json` in the repository; `ps5link/remotecatalog.py` fetches them with a 6-hour cache in `data/cache`, validates every item, skips ids/apps/links/repos already in the app, and never blocks the pages when offline; **Online catalog** buttons on Store and Guides refresh now **(v1.8; browser test used local HTTP copies of the same two files; real GitHub URL needs one check after the next push)**
+- [x] Remote catalog on GitHub so new items arrive without an app update (Store and Guides) - `catalogs/store.json` and `catalogs/guides.json` in the repository; `ps5link/remotecatalog.py` fetches them with a 6-hour cache in `data/cache`, validates every item, skips ids/apps/links/repos already in the app, and never blocks the pages when offline;   **Online catalog** buttons on Store and Guides refresh now **(v1.8; checked 2026-12-24 against the real GitHub raw URLs after the push: both files returned HTTP 200; browser buttons on Store and Guides loaded 2 items each into 398 Store items and 78 Guides with no console errors; the published `PS5-AIO-Studio-v1.8.exe` loaded the same catalog in server mode)**
 - [x] 30-50 checked Store items, with a way for users to submit new ones - 97 built-in Store items (5 added in v1.8: PS5 Unified Autoloader, Wamphyre Autoloader, WebKit Autoloader X, ftpsrv NG build, PS5-Tools) plus 2 in the online Store catalog file (PS5-Suite, PlayBridge); release asset names checked on the GitHub API; an online Guides entry links to GitHub issues for new item suggestions **(v1.8; new items not installed on a console yet)**
 - [x] Release notes and a download progress bar on each card
 - [x] Import or share custom Store items as a file between PCs
@@ -499,7 +499,7 @@ features that do not need a HEN switch or a console reboot.
   `ps5-exporter.elf` showed the popup with 8 kernel log lines; pid 332 was stopped
   afterwards and port 9100 closed. Test process is gone; no HEN change
 
-## v1.7 - USB drive copy helper (source; exe and GitHub release not rebuilt in this pass)
+## v1.7 - USB drive copy helper (source; included in the v1.8 release)
 
 - [x] **USB drive copy helper** on the Files page: `GET /api/usb/drives` lists USB drives
   mounted on the PS5 with free space from shsrv `df`; `POST /api/usb/copy` copies small
@@ -526,7 +526,7 @@ features that do not need a HEN switch or a console reboot.
 - [x] Next open additions (done in v1.8): remote catalog on GitHub, more Store items,
   compare a PC dump with the PS5 copy file by file, USB autoload helper
 
-## v1.8 - Online catalog, more Store items, dump compare, USB autoload (source; exe and GitHub release not rebuilt in this pass)
+## v1.8 - Online catalog, more Store items, dump compare, USB autoload (released: GitHub release v1.8 with `PS5-AIO-Studio-v1.8.exe`)
 
 - [x] **Online catalog files** `catalogs/store.json` (2 items) and `catalogs/guides.json`
   (2 entries) plus `ps5link/remotecatalog.py` (validation, 6-hour cache, offline fallback,
@@ -554,8 +554,20 @@ features that do not need a HEN switch or a console reboot.
   `Hash differs` after a same-size local change; USB autoload saved `autoload.txt` and
   `ps5-exporter.elf` to `/mnt/usb0/ps5_autoloader` with matching SHA-256; no console or
   browser errors; temp catalog server, temp server and test folders cleaned up
-- [ ] Still to check after the next push: fetch `catalogs/store.json` and
-  `catalogs/guides.json` from the real GitHub URL (the live test used local copies of the
-  same files because they are not on GitHub `main` yet)
+- [x] Real GitHub URL check (2026-12-24, after the v1.8 push): `catalogs/store.json` and
+  `catalogs/guides.json` returned HTTP 200; in the browser, **Online catalog** on Store
+  showed "GitHub online store catalog checked: 2 items. 398 item(s) shown in the Store now."
+  and on Guides showed "GitHub online guides catalog checked: 2 items. 78 item(s) shown in
+  the Guides now."; PS5-Suite, PlayBridge, "PS5-AIO-Studio releases" and "Suggest a new
+  Store item or Guide" appeared; no browser console errors; `/api/store` and
+  `/api/resources` returned them. The published `PS5-AIO-Studio-v1.8.exe` (`--run-app
+  --no-browser`, temp data) loaded the same real GitHub catalog: 2 online Store items and 2
+  online Guides entries
+- [x] v1.8 Windows `.exe` and GitHub release: `build_windows.py` built
+  `dist/PS5-AIO-Studio-v1.8.exe` (14,975,423 bytes, SHA-256
+  `f4a28da5067bdbb525acbc101ab0f2523f7aa32d448ca4e87cea23af1f3c8774`); GitHub release `v1.8`
+  is public (`PS5-AIO-Studio v1.8 - Windows app`) and the asset digest from GitHub matches;
+  commit `75488e8` and tag `v1.8` pushed; README and CHECKLIST hold no PS5 address or PC
+  user name
 - [ ] Still to run on a real PS5: install one of the 5 new Store items; compare a full-size
   game dump; save an autoload list with several payloads and wait lines to USB
