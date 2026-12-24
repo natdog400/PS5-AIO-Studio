@@ -363,20 +363,20 @@ class DumpCompareTests(unittest.TestCase):
         self.assertEqual(st["state"], "error")
         self.assertIn("was not found on the PS5", st["error"])
 
-    def test_hash_limit_skips_large_files_and_reports(self):
+    def test_all_files_are_hashed_with_no_size_or_count_limit(self):
         folder = "CUSA12345"
         self.local_dump(folder, {"eboot.bin": b"12345", "other.bin": b"12345"})
         self.remote_dump("/data/homebrew/" + folder, {"eboot.bin": b"12345", "other.bin": b"12345"})
-        with mock.patch.object(dumpcompare, "MAX_HASH_BYTES", 4):
-            dumpcompare.start(CFG, folder)
-            st = wait_compare()
+        self.assertFalse(hasattr(dumpcompare, "MAX_HASH_BYTES"))
+        self.assertFalse(hasattr(dumpcompare, "MAX_FILES"))
+        dumpcompare.start(CFG, folder)
+        st = wait_compare()
         r = st["result"]
-        self.assertFalse(r["ok"])
-        self.assertEqual(r["matches"], 0)
-        self.assertEqual(r["mismatches"], 0)
-        self.assertEqual(r["hashSkipped"], 2)
-        self.assertIn("skipped", st["message"])
-        self.assertEqual(len(r["skippedRows"]), 2)
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["matches"], 2)
+        self.assertEqual(r["hashSkipped"], 0)
+        self.assertEqual(r["skippedRows"], [])
+        self.assertIn("all hashes match", st["message"])
 
     def test_cancel_stops_job_without_changes(self):
         folder = "CUSA12345"

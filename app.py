@@ -28,7 +28,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ps5link import (
-    __version__, appupdate, autoloader, console, discover, dumpcheck, dumpcompare, dumper, forge, ftpclient, guidemeta, hens, hexview,
+    __version__, appupdate, appusb, autoloader, console, discover, dumpcheck, dumpcompare, dumper, forge, ftpclient, guidemeta, hens, hexview,
     history, klog, linkcheck, media, mediapreview, monitor, nexhen, payloadmeta, payloads, pkg, remotecatalog, saves, selftest, services,
     settings, shell, snapshots, store, usbcopy,
 )
@@ -124,6 +124,7 @@ API_ERRORS = (
     saves.SavesError, media.MediaError, monitor.MonitorError, dumpcheck.DumpCheckError,
     services.ServiceError, snapshots.SnapshotError, appupdate.AppUpdateError,
     usbcopy.UsbCopyError, dumpcompare.DumpCompareError, remotecatalog.RemoteCatalogError,
+    appusb.AppUsbError,
 )
 
 
@@ -386,6 +387,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, appupdate.latest_release())
             if route == "/api/usb/drives":
                 return self.send_json(200, {"ok": True, **usbcopy.list_drives(settings.load())})
+            if route == "/api/apps/usb":
+                mount = str(query.get("mount", [""])[0] or "").strip()
+                return self.send_json(200, {"ok": True, **appusb.overview(settings.load(), mount)})
+            if route == "/api/apps/usb/job":
+                return self.send_json(200, {"ok": True, "job": appusb.job_status()})
             if route == "/api/settings/export":
                 return self.send_json(200, settings.export_settings())
             if route == "/api/services":
@@ -502,6 +508,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, cfg)
             if route == "/api/usb/copy":
                 return self.send_json(200, usbcopy.copy(settings.load(), self.read_json()))
+            if route == "/api/apps/usb/backup":
+                return self.send_json(200, {"ok": True, "job": appusb.start_backup(settings.load(), self.read_json())})
+            if route == "/api/apps/usb/restore":
+                return self.send_json(200, {"ok": True, "job": appusb.start_restore(settings.load(), self.read_json())})
+            if route == "/api/apps/usb/cancel":
+                stopped = appusb.cancel_job()
+                return self.send_json(200, {
+                    "ok": True, "job": appusb.job_status(),
+                    "message": "Stopping after the current file..." if stopped else "No app backup job is running.",
+                })
             if route == "/api/hen/snapshots/save":
                 cfg = settings.load()
                 return self.send_json(200, {"ok": True, "snapshot": snapshots.save_snapshot(cfg)})
@@ -606,7 +622,7 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/processes/stop":
                 body = self.read_json()
                 pid = body.get("pid")
-                shell.kill_process(settings.load(), pid)
+                shell.stop_process(settings.load(), pid)
                 return self.send_json(200, {"ok": True, "message": "Stop signal sent to PID %s." % int(pid)})
             if route == "/api/shell/run":
                 body = self.read_json()
@@ -2251,17 +2267,11 @@ class Handler(BaseHTTPRequestHandler):
                 req = urllib.request.Request(source, headers={"User-Agent": "PS5AIOStudio/" + __version__})
                 try:
                     with urllib.request.urlopen(req, timeout=30) as res, open(zip_path, "wb") as out:
-                        total = 0
                         while True:
                             chunk = res.read(256 * 1024)
                             if not chunk:
                                 break
                             out.write(chunk)
-                            total += len(chunk)
-                            if total > 1024 * 1024 * 1024:
-                                raise ApiError(400, "The app ZIP at the link is larger than 1 GB.")
-                except ApiError:
-                    raise
                 except (urllib.error.URLError, OSError, ValueError) as exc:
                     raise ApiError(400, "Cannot download the app ZIP: %s" % exc)
             else:
@@ -2637,7 +2647,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_file(path, download_name=name, ctype="text/plain; charset=utf-8")
 
     def api_processes(self):
-        rows = shell.list_processes(settings.load())
+        rows = shell.annotate_processes(shell.list_processes(settings.load()))
         return self.send_json(200, {"ok": True, "processes": rows})
 
     # -- saves, captures, launch ---------------------------------------------
@@ -2989,8 +2999,6 @@ class Handler(BaseHTTPRequestHandler):
                                         break
                                     out.write(chunk)
                                     total += len(chunk)
-                                    if total > 64 * 1024 * 1024 * 1024:
-                                        raise ApiError(400, "The file at the link is larger than 64 GB.")
                             if total <= 0:
                                 raise ApiError(400, "The file at the link is empty.")
                             with open(tmp, "rb") as src_file:

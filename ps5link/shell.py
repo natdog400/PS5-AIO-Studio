@@ -27,6 +27,68 @@ class ShellError(Exception):
     pass
 
 
+# Processes that must never get a Stop button. Guard values:
+#   system  - PS5 system process or a file outside the user payload folders
+#   core    - nexHEN itself and the core stack payloads
+#   service - nexHEN service (ftpsrv, elfldr, shsrv, klogsrv, websrv, ...); stop asks first
+#   payload - a payload the user started; the only kind "Stop all my payloads" stops
+HEN_SERVICE_RE = re.compile(
+    r"^(ftpsrv|elfldr|shsrv|klogsrv|websrv|gdbsrv|rpcsrv|binsrv)[a-z0-9._-]*\.(elf|bin|self)$", re.I
+)
+CORE_PAYLOAD_RE = re.compile(
+    r"^(nexhen|etahen|onion[-_]?hen|kstuff|lite|kstuff[-_]?ng|kstuff[-_]?lite|shadowmount(plus)?|"
+    r"nanodns|pldmgrx?|payload[-_]?manager|elf[-_]?arsenal)[a-z0-9._-]*\.(elf|bin|self)$",
+    re.I,
+)
+SYSTEM_NAME_RE = re.compile(
+    r"^(agc[a-z0-9._-]*|orbis_.*|sce.*|mini-.*|webrtc.*|fs_cleaner.*|kernel.*|idle|eboot\.bin|"
+    r".*syscore.*|.*compositor.*|.*daemon.*|system.*|preinst.*|sflash.*|shellui.*|mms.*|"
+    r"appdb.*|playgo.*|crash.*|nvsrv.*)$",
+    re.I,
+)
+PAYLOAD_PATH_RE = re.compile(r"^(/data/|/mnt/usb[0-7]/|/mnt/ext[0-7]/|/mnt/shadowmnt/)", re.I)
+PAYLOAD_EXTS = (".elf", ".bin", ".self")
+
+GUARD_REASONS = {
+    "system": "System process. It must keep running, so it has no Stop button.",
+    "core": "Core nexHEN payload (nexHEN, kstuff, ShadowMountPlus, nanoDNS or Payload Manager). "
+            "It must keep running, so it has no Stop button.",
+    "service": "nexHEN service. Stopping it turns that service off until nexHEN is reloaded.",
+    "payload": "",
+}
+
+
+def classify_process(row):
+    """Return the guard kind for one process row: system, core, service or payload."""
+    cmd = str((row or {}).get("cmd") or "").strip()
+    path = cmd.replace("\\", "/")
+    base = path.rsplit("/", 1)[-1].lower()
+    if not base or not base.endswith(PAYLOAD_EXTS):
+        return "system"
+    if "/" in path and not PAYLOAD_PATH_RE.match(path):
+        return "system"
+    if CORE_PAYLOAD_RE.match(base):
+        return "core"
+    if HEN_SERVICE_RE.match(base):
+        return "service"
+    if SYSTEM_NAME_RE.match(base):
+        return "system"
+    return "payload"
+
+
+def annotate_processes(rows):
+    """Add guard, stoppable and guardReason to each process row."""
+    out = []
+    for row in rows or []:
+        item = dict(row)
+        guard = classify_process(item)
+        item["guard"] = guard
+        item["stoppable"] = guard in ("payload", "service")
+        item["guardReason"] = GUARD_REASONS[guard]
+        out.append(item)
+    return out
+
+
 def _addr(cfg):
     host = str(cfg.get("host") or "").strip()
     if not host:
@@ -179,6 +241,30 @@ def list_processes(cfg):
         detail = text.strip()[:200] if text.strip() else "empty answer"
         raise ShellError("The shell server did not return a process list (%s)." % detail)
     return rows
+
+
+def stop_process(cfg, pid, signal=9):
+    """Stop one process only when it is a user payload or a nexHEN service.
+
+    The live process list is read first. System processes, core nexHEN payloads
+    (kstuff, ShadowMountPlus, nanoDNS, Payload Manager, nexHEN) and files outside
+    the user payload folders are refused and no signal is sent.
+    """
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        raise ShellError("Pick a process first.")
+    if pid <= 1 or pid > 0x7FFFFFFF:
+        raise ShellError("That process ID is not valid.")
+    row = next((p for p in list_processes(cfg) if int(p.get("pid") or 0) == pid), None)
+    if row is None:
+        raise ShellError("PID %d is not in the process list on the PS5. Nothing was stopped." % pid)
+    guard = classify_process(row)
+    if guard in ("system", "core"):
+        raise ShellError(
+            "%s (PID %d) is protected and was not stopped. %s" % (row.get("cmd") or "Process", pid, GUARD_REASONS[guard])
+        )
+    return kill_process(cfg, pid, signal)
 
 
 def kill_process(cfg, pid, signal=9):

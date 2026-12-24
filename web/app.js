@@ -89,6 +89,7 @@ const state = {
   pkgUploadTotal: 0,
   procs: { list: [], loaded: false, error: "" },
   ps5Payloads: { list: [], loaded: false, error: "" },
+  appusb: { data: null, job: null, timer: null, busy: false, loading: false, error: "" },
   hen: {
     loaded: false, error: "", services: [], entries: [], options: null, optionsError: "",
     plugins: null, pluginsError: "", detected: null, detectError: "",
@@ -1660,15 +1661,51 @@ async function clearPkg() {
 /* ---------- processes (shsrv) ---------- */
 
 const HEN_SERVICE_RE = /^(ftpsrv|elfldr|shsrv|klogsrv|websrv|gdbsrv|rpcsrv|binsrv)[a-z0-9._-]*\.(elf|bin|self)$/i;
+const CORE_PAYLOAD_RE = /^(nexhen|etahen|onion[-_]?hen|kstuff|lite|kstuff[-_]?ng|kstuff[-_]?lite|shadowmount(plus)?|nanodns|pldmgrx?|payload[-_]?manager|elf[-_]?arsenal)[a-z0-9._-]*\.(elf|bin|self)$/i;
+const SYSTEM_NAME_RE = /^(agc[a-z0-9._-]*|orbis_.*|sce.*|mini-.*|webrtc.*|fs_cleaner.*|kernel.*|idle|eboot\.bin|.*syscore.*|.*compositor.*|.*daemon.*|system.*|preinst.*|sflash.*|shellui.*|mms.*|appdb.*|playgo.*|crash.*|nvsrv.*)$/i;
+const PAYLOAD_PATH_RE = /^(\/data\/|\/mnt\/usb[0-7]\/|\/mnt\/ext[0-7]\/|\/mnt\/shadowmnt\/)/i;
+const GUARD_REASONS = {
+  system: "System process. It must keep running, so it has no Stop button.",
+  core: "Core nexHEN payload (nexHEN, kstuff, ShadowMountPlus, nanoDNS or Payload Manager). It must keep running, so it has no Stop button.",
+  service: "nexHEN service. Stopping it turns that service off until nexHEN is reloaded.",
+  payload: "",
+};
 
-function isHenService(p) {
-  return HEN_SERVICE_RE.test(String((p && p.cmd) || "").trim());
+function processGuard(p) {
+  const given = p && p.guard;
+  if (given === "system" || given === "core" || given === "service" || given === "payload") return given;
+  const cmd = String((p && p.cmd) || "").trim();
+  const path = cmd.replace(/\\/g, "/");
+  const base = path.split("/").pop().toLowerCase();
+  if (!/\.(elf|bin|self)$/i.test(base)) return "system";
+  if (path.includes("/") && !PAYLOAD_PATH_RE.test(path)) return "system";
+  if (CORE_PAYLOAD_RE.test(base)) return "core";
+  if (HEN_SERVICE_RE.test(base)) return "service";
+  if (SYSTEM_NAME_RE.test(base)) return "system";
+  return "payload";
+}
+
+function guardReason(p) {
+  const given = p && p.guardReason;
+  if (given) return String(given);
+  return GUARD_REASONS[processGuard(p)] || "";
 }
 
 function isSystemProc(p) {
-  const cmd = String((p && p.cmd) || "").trim();
-  if (!/\.(elf|bin|self)$/i.test(cmd)) return true;
-  return /^(sce|kernel)/i.test(cmd) || /^idle$/i.test(cmd) || /^\d+$/.test(cmd);
+  return processGuard(p) === "system";
+}
+
+function isProtectedProc(p) {
+  const guard = processGuard(p);
+  return guard === "system" || guard === "core";
+}
+
+function isHenService(p) {
+  return processGuard(p) === "service";
+}
+
+function payloadProcs(list) {
+  return (list || []).filter((p) => processGuard(p) === "payload");
 }
 
 async function loadPs5Payloads() {
@@ -1775,27 +1812,31 @@ function renderProcesses() {
       "</span></div></td></tr>";
   } else {
     body.innerHTML = rows.map((p, idx) => {
-      const system = isSystemProc(p);
-      const hen = !system && isHenService(p);
+      const guard = processGuard(p);
+      const system = guard === "system";
+      const core = guard === "core";
+      const hen = guard === "service";
       const badge = system
         ? ' <span class="badge b-gray">system</span>'
-        : (hen ? ' <span class="badge b-amber" title="nexHEN service. Stopping it turns that service off for this toolkit.">nexHEN service</span>' : "");
+        : (core
+          ? ' <span class="badge b-amber" title="' + esc(guardReason(p)) + '">protected</span>'
+          : (hen ? ' <span class="badge b-amber" title="nexHEN service. Stopping it turns that service off for this toolkit.">nexHEN service</span>' : ""));
       return `
       <tr style="--d:${Math.min(idx, 20) * 25}ms">
         <td><span class="pill">${p.pid}</span></td>
         <td><span class="fname">${icon("cpu")}<span class="fname-text">${esc(p.cmd)}</span></span>${badge}</td>
         <td class="muted">${esc(p.state)}</td>
         <td class="muted">${p.mem_mb != null ? Number(p.mem_mb).toFixed(1) + " MB" : "-"}</td>
-        <td>${system
-          ? '<span class="muted small" title="Only payload files (.elf, .bin, .self) that are not system processes have a Stop button.">Protected</span>'
-          : `<button class="btn btn-soft btn-sm danger" type="button" data-stop-pid="${p.pid}" data-stop-cmd="${esc(p.cmd)}" data-stop-hen="${hen ? "1" : "0"}">${icon("stop")}<span>Stop</span></button>`}</td>
+        <td>${(system || core)
+          ? '<span class="muted small" title="' + esc(guardReason(p)) + '">Protected</span>'
+          : `<button class="btn btn-soft btn-sm danger" type="button" data-stop-pid="${p.pid}" data-stop-cmd="${esc(p.cmd)}" data-stop-guard="${guard}" data-stop-hen="${hen ? "1" : "0"}">${icon("stop")}<span>Stop</span></button>`}</td>
       </tr>`;
     }).join("");
   }
   $("#proc-count").textContent = state.procs.list.length
     ? rows.length + " of " + state.procs.list.length + " processes"
     : "";
-  const stoppable = state.procs.list.filter((p) => !isSystemProc(p) && !isHenService(p));
+  const stoppable = payloadProcs(state.procs.list);
   const stopAll = $("#proc-stop-all");
   if (stopAll) {
     stopAll.disabled = stoppable.length === 0;
@@ -1806,7 +1847,13 @@ function renderProcesses() {
 async function stopProcess(btn) {
   const pid = Number(btn.dataset.stopPid);
   const cmd = btn.dataset.stopCmd || ("PID " + pid);
-  const warning = btn.dataset.stopHen === "1"
+  const row = (state.procs.list || []).find((p) => Number(p.pid) === pid);
+  const guard = row ? processGuard(row) : (btn.dataset.stopGuard || "");
+  if (guard === "system" || guard === "core") {
+    toast(cmd + " is protected and was not stopped.", "err");
+    return;
+  }
+  const warning = guard === "service" || btn.dataset.stopHen === "1"
     ? cmd + " is a nexHEN service. If you stop it, that service (FTP, shell or log) stops working until nexHEN is reloaded.\n\n"
     : "";
   if (!confirm(warning + "Stop " + cmd + " (PID " + pid + ")?\nStop only payloads and apps you started. If the PS5 acts strange after this, restart it.")) return;
@@ -1826,14 +1873,14 @@ async function stopProcess(btn) {
 }
 
 async function stopAllPayloads() {
-  const targets = state.procs.list.filter((p) => !isSystemProc(p) && !isHenService(p));
+  const targets = payloadProcs(state.procs.list);
   if (!targets.length) {
-    toast("No payloads to stop. System processes and nexHEN services are left alone.", "err");
+    toast("No payloads to stop. System processes, core payloads and nexHEN services are left alone.", "err");
     return;
   }
   const names = targets.slice(0, 6).map((p) => p.cmd + " (PID " + p.pid + ")").join("\n");
   const more = targets.length > 6 ? "\n... and " + (targets.length - 6) + " more" : "";
-  if (!confirm("Stop " + targets.length + " payload(s)?\n\n" + names + more + "\n\nSystem processes and nexHEN services are not touched.")) return;
+  if (!confirm("Stop " + targets.length + " payload(s)?\n\n" + names + more + "\n\nSystem processes, core payloads and nexHEN services are not touched.")) return;
   const btn = $("#proc-stop-all");
   btn.disabled = true;
   let ok = 0;
@@ -6741,6 +6788,7 @@ function showPage(name) {
   else stopMonitorPolling();
   if (name === "media") startSavesPolling();
   else stopSavesPolling();
+  if (name !== "files") stopAppUsbPoll();
   loadPage(name);
 }
 
@@ -6817,6 +6865,231 @@ async function usbCopy() {
   }
 }
 
+/* ---------- app backup and restore to USB ---------- */
+
+function stopAppUsbPoll() {
+  if (state.appusb.timer) {
+    clearTimeout(state.appusb.timer);
+    state.appusb.timer = null;
+  }
+}
+
+function appUsbJobRunning(job) {
+  return !!(job && job.active);
+}
+
+function appUsbStatusText(job) {
+  if (!job || job.state === "idle" || !job.action) return "";
+  const name = (job.action === "restore" ? "Restore " : "Backup ") + (job.appId || "");
+  if (!job.active) {
+    if (job.state === "done") return job.message || (name + " finished.");
+    if (job.state === "cancelled") return job.message || (name + " cancelled.");
+    return job.message || job.error || (name + " failed.");
+  }
+  const parts = [name + ": " + (job.message || job.phase || "Working...")];
+  if (job.totalFiles) parts.push((job.filesDone || 0) + " of " + job.totalFiles + " files");
+  if (job.totalBytes) parts.push(fmtBytes(job.bytesDone || 0) + " of " + fmtBytes(job.totalBytes));
+  return parts.join(" | ");
+}
+
+function renderAppUsb() {
+  const mountSel = $("#appusb-mount");
+  if (!mountSel) return;
+  const d = state.appusb.data || { drives: [], installed: [], backups: [] };
+  const job = state.appusb.job || d.job || null;
+  const active = appUsbJobRunning(job);
+  const oldMount = mountSel.value;
+  mountSel.innerHTML = "";
+  const drives = d.drives || [];
+  if (!drives.length) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "No USB drive mounted on the PS5";
+    mountSel.appendChild(opt);
+  }
+  drives.forEach((drive) => {
+    const opt = document.createElement("option");
+    opt.value = drive.mount;
+    opt.textContent = drive.name + (drive.space_known ? " - " + fmtBytes(drive.free) + " free" : " - mounted");
+    mountSel.appendChild(opt);
+  });
+  if (drives.some((drive) => drive.mount === oldMount)) mountSel.value = oldMount;
+  const mount = mountSel.value || "";
+  const appSel = $("#appusb-app");
+  if (appSel) {
+    const old = appSel.value;
+    appSel.innerHTML = "";
+    const apps = d.installed || [];
+    if (!apps.length) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "No app folder in /data/homebrew";
+      appSel.appendChild(opt);
+    }
+    apps.forEach((app) => {
+      const opt = document.createElement("option");
+      opt.value = app.appId;
+      opt.textContent = app.appId + " - " + app.title + (app.version ? " " + app.version : "");
+      appSel.appendChild(opt);
+    });
+    if (apps.some((app) => app.appId === old)) appSel.value = old;
+  }
+  const usbSel = $("#appusb-usb");
+  if (usbSel) {
+    const old = usbSel.value;
+    usbSel.innerHTML = "";
+    const backups = (d.backups || []).filter((b) => !mount || b.mount === mount);
+    if (!backups.length) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "No app backup on this USB drive";
+      usbSel.appendChild(opt);
+    }
+    backups.forEach((b) => {
+      const opt = document.createElement("option");
+      opt.value = b.mount + "|" + b.appId;
+      const bits = [b.appId + " - " + b.title + (b.version ? " " + b.version : "")];
+      if (b.hasInfo) bits.push(b.files + " files, " + fmtBytes(b.bytes));
+      if (b.backedUp) bits.push("saved " + b.backedUp);
+      opt.textContent = bits.join(" | ");
+      usbSel.appendChild(opt);
+    });
+    if (backups.some((b) => b.mount + "|" + b.appId === old)) usbSel.value = old;
+  }
+  const backupBtn = $("#appusb-backup");
+  if (backupBtn) backupBtn.disabled = active || !mount || !appSel || !appSel.value;
+  const restoreBtn = $("#appusb-restore");
+  if (restoreBtn) restoreBtn.disabled = active || !usbSel || !usbSel.value;
+  const replaceBox = $("#appusb-replace");
+  if (replaceBox) replaceBox.disabled = active;
+  const cancelBtn = $("#appusb-cancel");
+  if (cancelBtn) cancelBtn.hidden = !active;
+  const status = $("#appusb-status");
+  if (status) {
+    status.textContent = appUsbStatusText(job) || (state.appusb.loading ? "Reading app folders and USB drives..." : "");
+  }
+}
+
+async function loadAppUsb(quiet) {
+  const mountSel = $("#appusb-mount");
+  const status = $("#appusb-status");
+  if (!mountSel) return;
+  if (!state.config || !state.config.host) {
+    state.appusb.data = { drives: [], installed: [], backups: [], job: null };
+    state.appusb.error = "";
+    renderAppUsb();
+    if (status) status.textContent = "Set the PS5 address first.";
+    return;
+  }
+  if (!quiet) {
+    state.appusb.loading = true;
+    if (status) status.textContent = "Reading app folders and USB drives...";
+  }
+  try {
+    const m = mountSel.value || "";
+    const data = await api("/api/apps/usb" + (m ? "?mount=" + encodeURIComponent(m) : ""));
+    state.appusb.data = data;
+    state.appusb.error = "";
+    if (data.job) state.appusb.job = data.job;
+  } catch (e) {
+    state.appusb.error = e.message;
+    if (status) status.textContent = e.message;
+  }
+  state.appusb.loading = false;
+  renderAppUsb();
+  if (appUsbJobRunning(state.appusb.job)) scheduleAppUsbPoll();
+}
+
+function scheduleAppUsbPoll() {
+  stopAppUsbPoll();
+  if (state.page !== "files") return;
+  state.appusb.timer = setTimeout(appUsbPoll, 1000);
+}
+
+async function appUsbPoll() {
+  state.appusb.timer = null;
+  if (state.page !== "files") return;
+  try {
+    const data = await api("/api/apps/usb/job");
+    state.appusb.job = data.job || data;
+  } catch (e) {
+    state.appusb.timer = setTimeout(appUsbPoll, 2000);
+    return;
+  }
+  const job = state.appusb.job;
+  renderAppUsb();
+  if (appUsbJobRunning(job)) {
+    scheduleAppUsbPoll();
+    return;
+  }
+  state.appusb.busy = false;
+  if (job && job.state === "done") toast(job.message || "App backup job finished.", "ok");
+  else if (job && job.state === "error") toast(job.message || job.error || "The app backup job failed.", "err");
+  else if (job && job.state === "cancelled") toast(job.message || "The app backup job was cancelled.", "ok");
+  await loadAppUsb(true);
+}
+
+async function appUsbStart(action, btn) {
+  if (state.appusb.busy) return;
+  const mount = $("#appusb-mount").value;
+  if (!mount) {
+    toast("No USB drive is mounted on the PS5.", "err");
+    return;
+  }
+  const result = $("#appusb-result");
+  let body;
+  let question;
+  if (action === "backup") {
+    const appId = $("#appusb-app").value;
+    if (!appId) {
+      toast("Pick an app folder to back up.", "err");
+      return;
+    }
+    const replace = !!($("#appusb-replace") && $("#appusb-replace").checked);
+    body = { mount, appId, replace };
+    question = "Back up " + appId + " from the PS5 to " + mount + "?\n\nIt copies the app folder to the USB drive and checks the copy."
+      + (replace ? "\n\nWARNING: this replaces the older backup of " + appId + " on the USB drive." : "");
+  } else {
+    const pick = ($("#appusb-usb").value || "").split("|");
+    const bmount = pick[0] || "";
+    const appId = pick[1] || "";
+    if (!bmount || !appId) {
+      toast("Pick an app backup on the USB drive.", "err");
+      return;
+    }
+    body = { mount: bmount, appId };
+    question = "Restore " + appId + " from " + bmount + " to the PS5?\n\nThe backup is copied to a staging folder and checked first. The app folder on the PS5 moves to /data/ps5-aio-studio-backup/" + appId + " first, then the restored folder is put in place. No file on the USB drive is changed.";
+  }
+  if (!confirm(question)) return;
+  state.appusb.busy = true;
+  if (result) result.textContent = "";
+  if (btn) btn.disabled = true;
+  try {
+    const data = await postJSON("/api/apps/usb/" + action, body);
+    state.appusb.job = data.job || data;
+    renderAppUsb();
+    scheduleAppUsbPoll();
+  } catch (e) {
+    toast(e.message, "err");
+    if (result) result.textContent = e.message;
+  } finally {
+    state.appusb.busy = false;
+    renderAppUsb();
+  }
+}
+
+async function appUsbCancel() {
+  try {
+    const data = await postJSON("/api/apps/usb/cancel", {});
+    state.appusb.job = data.job || state.appusb.job;
+    toast(data.message || "Stopping after the current file...", "ok");
+    renderAppUsb();
+    scheduleAppUsbPoll();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+}
+
 async function loadPage(name) {
   try {
     if (name === "dashboard") await loadDashboard();
@@ -6829,7 +7102,7 @@ async function loadPage(name) {
     else if (name === "hen") await loadHen();
     else if (name === "services") await loadServices();
     else if (name === "logs") { renderLogsStatus(); await refreshLogs(); }
-    else if (name === "files") { await loadFiles(state.files.path || "/"); updateUsbFields(); loadUsbDrives(); }
+    else if (name === "files") { await loadFiles(state.files.path || "/"); updateUsbFields(); loadUsbDrives(); loadAppUsb(); }
     else if (name === "monitor") await loadMonitor();
     else if (name === "media") { await loadSaves(); await loadMedia(); }
     else if (name === "guides") await loadGuides();
@@ -7685,6 +7958,16 @@ function bindInputs() {
   $("#file-newfolder").addEventListener("click", makeFolder);
   $("#usb-refresh").addEventListener("click", loadUsbDrives);
   $("#usb-copy").addEventListener("click", usbCopy);
+  const appusbRefresh = $("#appusb-refresh");
+  if (appusbRefresh) appusbRefresh.addEventListener("click", () => loadAppUsb());
+  const appusbMount = $("#appusb-mount");
+  if (appusbMount) appusbMount.addEventListener("change", () => loadAppUsb(true));
+  const appusbBackup = $("#appusb-backup");
+  if (appusbBackup) appusbBackup.addEventListener("click", () => appUsbStart("backup", appusbBackup));
+  const appusbRestore = $("#appusb-restore");
+  if (appusbRestore) appusbRestore.addEventListener("click", () => appUsbStart("restore", appusbRestore));
+  const appusbCancel = $("#appusb-cancel");
+  if (appusbCancel) appusbCancel.addEventListener("click", appUsbCancel);
   $("#usb-kind").addEventListener("change", updateUsbFields);
   $("#usb-direction").addEventListener("change", updateUsbFields);
   $("#file-bookmark").addEventListener("click", toggleBookmark);

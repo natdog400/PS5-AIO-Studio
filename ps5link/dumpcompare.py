@@ -2,8 +2,10 @@
 
 The PS5 shell has no sha256sum, so the PS5 file hash is computed by reading the
 remote file over FTP into SHA-256 on this PC (nothing is saved to disk). Files
-are compared by relative path, size and SHA-256. The job runs in the background
-and can be stopped. No file on the PC or on the PS5 is changed or deleted.
+are compared by relative path, size and SHA-256. Every file is hashed: there is
+no file-count or size limit, so a very large game dump can be checked too. The
+job runs in the background and can be stopped. No file on the PC or on the PS5 is
+changed or deleted.
 """
 
 import hashlib
@@ -14,8 +16,7 @@ import time
 
 from . import dumper, ftpclient, settings
 
-MAX_FILES = 50000
-MAX_HASH_BYTES = 8 * 1024 ** 3  # hash at most 8 GB per run; larger files are listed as skipped
+HASH_WORKERS = 8  # parallel FTP connections for hashing; one connection is slow on many files
 MAX_DEPTH = 32
 MAX_ROWS = 100
 
@@ -100,8 +101,6 @@ def _local_files(root):
                 out[rel] = os.path.getsize(full)
             except OSError:
                 continue
-            if len(out) > MAX_FILES:
-                raise DumpCompareError("The PC dump has more than %d files. Pick a smaller dump." % MAX_FILES)
     return out
 
 
@@ -122,8 +121,6 @@ def _remote_files(client, root):
                 walk(entry["path"], child, depth + 1)
             else:
                 out[child] = int(entry.get("size") or 0)
-                if len(out) > MAX_FILES:
-                    raise DumpCompareError("The PS5 copy has more than %d files. Pick a smaller dump." % MAX_FILES)
 
     walk(root, "", 0)
     return out
@@ -196,102 +193,153 @@ def _worker(cfg, folder, mount):
             found_mount, remote_root = _find_remote(client, folder, mount)
             _set(mount=found_mount, remote=remote_root, message="Reading the files on the PS5...")
             remote = _remote_files(client, remote_root)
-            if len(local) + len(remote) > MAX_FILES:
-                raise DumpCompareError("The copy has more than %d files. Pick a smaller dump." % MAX_FILES)
 
-            mismatches, skipped = [], []
-            matches = missing = extra_count = skipped_count = other_mismatch = 0
-            bytes_done = 0
-            total = len(local)
-            _set(message="Comparing files and hashes...", bytesDone=0)
+        mismatches = []
+        matches = missing = extra_count = other_mismatch = 0
+        bytes_done = 0
+        total = len(local)
+        _set(message="Comparing files and hashes...", bytesDone=0)
 
-            for done_local, rel in enumerate(sorted(local), 1):
-                if _cancelled():
-                    raise _Cancelled()
-                size = local[rel]
-                _set(currentFile=rel, done=done_local - 1, message="Comparing %s" % rel)
-                if rel not in remote:
-                    missing += 1
-                    _row(mismatches, rel, "missing_on_ps5", "not on the PS5 copy")
-                    continue
-                remote_size = remote[rel]
-                if remote_size != size:
-                    other_mismatch += 1
-                    _row(
-                        mismatches, rel, "size",
-                        "size differs: PC %s, PS5 %s" % (_fmt(size), _fmt(remote_size)),
-                        {"pcSize": size, "ps5Size": remote_size},
-                    )
-                    continue
-                if bytes_done + size > MAX_HASH_BYTES:
-                    skipped_count += 1
-                    if len(skipped) < MAX_ROWS:
-                        skipped.append({"file": rel, "size": size, "reason": "over the %s hash limit" % _fmt(MAX_HASH_BYTES)})
-                    continue
-                _set(message="Hashing %s" % rel)
-                local_hash = _sha256_local(os.path.join(local_dir, *rel.split("/")))
-
-                def on_bytes(count, rel=rel):
-                    nonlocal bytes_done
-                    bytes_done += count
-                    _set(bytesDone=bytes_done, currentFile=rel)
-
-                remote_path = posixpath.join(remote_root, rel)
-                remote_hash = client.stream_sha256(
-                    remote_path, progress=on_bytes, should_cancel=_cancelled
+        to_hash = []
+        done_checked = 0
+        for rel in sorted(local):
+            if _cancelled():
+                raise _Cancelled()
+            size = local[rel]
+            _set(currentFile=rel, message="Comparing %s" % rel)
+            if rel not in remote:
+                missing += 1
+                done_checked += 1
+                _row(mismatches, rel, "missing_on_ps5", "not on the PS5 copy")
+                continue
+            remote_size = remote[rel]
+            if remote_size != size:
+                other_mismatch += 1
+                done_checked += 1
+                _row(
+                    mismatches, rel, "size",
+                    "size differs: PC %s, PS5 %s" % (_fmt(size), _fmt(remote_size)),
+                    {"pcSize": size, "ps5Size": remote_size},
                 )
-                if _cancelled():
-                    raise _Cancelled()
-                if local_hash != remote_hash:
-                    other_mismatch += 1
-                    _row(
-                        mismatches, rel, "hash",
-                        "SHA-256 differs: PC %s, PS5 %s" % (local_hash[:16], remote_hash[:16]),
-                        {"pcHash": local_hash, "ps5Hash": remote_hash},
-                    )
-                else:
-                    matches += 1
+                continue
+            to_hash.append((rel, posixpath.join(remote_root, rel)))
 
-            for rel in sorted(remote):
-                if rel not in local:
-                    extra_count += 1
-                    _row(mismatches, rel, "extra_on_ps5", "on the PS5 copy, not on this PC")
+        # Hash files over a few FTP connections: one connection is slow on many files.
+        done = done_checked
+        agg_lock = threading.Lock()
+        abort = threading.Event()
+        cancelled_flag = threading.Event()
+        errors = []
+        index = [0]
+        _set(done=done, bytesDone=0)
 
-            mismatch_count = other_mismatch + missing + extra_count
-            result = {
-                "folder": folder, "pcPath": local_dir, "ps5Path": remote_root, "mount": found_mount,
-                "pcFiles": len(local), "ps5Files": len(remote), "matches": matches,
-                "mismatches": mismatch_count, "missingOnPs5": missing, "extraOnPs5": extra_count,
-                "otherMismatches": other_mismatch, "hashSkipped": skipped_count,
-                "mismatchRows": mismatches, "skippedRows": skipped,
-                "ok": mismatch_count == 0 and skipped_count == 0,
-            }
-            if mismatch_count == 0 and skipped_count == 0:
-                message = "The PC dump matches the PS5 copy: %d file%s, all hashes match (%s)." % (
-                    len(local), "" if len(local) == 1 else "s", _fmt(sum(local.values()))
-                )
-            else:
-                bits = []
-                if other_mismatch:
-                    bits.append("%d file%s %s" % (
-                        other_mismatch, "" if other_mismatch == 1 else "s",
-                        "differs" if other_mismatch == 1 else "differ",
-                    ))
-                if missing:
-                    bits.append("%d missing on the PS5" % missing)
-                if extra_count:
-                    bits.append("%d extra on the PS5" % extra_count)
-                if len(mismatches) >= MAX_ROWS:
-                    bits.append("first %d problem rows shown" % MAX_ROWS)
-                if skipped_count:
-                    bits.append("%d hash%s skipped" % (skipped_count, "" if skipped_count == 1 else "es"))
-                message = "The copy does not fully match: " + ", ".join(bits) + "."
-            _set(
-                state="done", active=False, finished=time.time(), currentFile="", matches=matches,
-                mismatchCount=mismatch_count, missingOnPs5=missing, extraOnPs5=extra_count,
-                hashSkipped=skipped_count, mismatches=mismatches, skipped=skipped,
-                result=result, message=message, done=total,
+        def hash_worker():
+            nonlocal done, matches, other_mismatch, bytes_done
+            try:
+                with ftpclient.PS5FTP(cfg) as client:
+                    while not abort.is_set() and not _cancelled():
+                        with agg_lock:
+                            if index[0] >= len(to_hash):
+                                return
+                            rel, remote_path = to_hash[index[0]]
+                            index[0] += 1
+                        _set(currentFile=rel, message="Hashing %s" % rel)
+
+                        def on_bytes(count, rel=rel):
+                            nonlocal bytes_done
+                            with agg_lock:
+                                bytes_done += count
+                                value = bytes_done
+                            _set(bytesDone=value, currentFile=rel)
+
+                        try:
+                            local_hash = _sha256_local(os.path.join(local_dir, *rel.split("/")))
+                            remote_hash = client.stream_sha256(
+                                remote_path, progress=on_bytes,
+                                should_cancel=lambda: _cancelled() or abort.is_set(),
+                            )
+                        except _Cancelled:
+                            raise
+                        except Exception:
+                            if abort.is_set() or _cancelled():
+                                return
+                            raise
+                        if _cancelled():
+                            raise _Cancelled()
+                        with agg_lock:
+                            done += 1
+                            if local_hash != remote_hash:
+                                other_mismatch += 1
+                                _row(
+                                    mismatches, rel, "hash",
+                                    "SHA-256 differs: PC %s, PS5 %s" % (local_hash[:16], remote_hash[:16]),
+                                    {"pcHash": local_hash, "ps5Hash": remote_hash},
+                                )
+                            else:
+                                matches += 1
+                            snap_done, snap_bytes = done, bytes_done
+                        _set(done=snap_done, bytesDone=snap_bytes)
+            except _Cancelled:
+                cancelled_flag.set()
+            except Exception as exc:
+                if not _cancelled() and not abort.is_set():
+                    with agg_lock:
+                        errors.append(exc)
+                abort.set()
+
+        if to_hash and not _cancelled():
+            workers = [
+                threading.Thread(target=hash_worker, daemon=True)
+                for _ in range(min(HASH_WORKERS, len(to_hash)))
+            ]
+            for worker in workers:
+                worker.start()
+            for worker in workers:
+                worker.join()
+        if _cancelled() or cancelled_flag.is_set():
+            raise _Cancelled()
+        if errors:
+            raise errors[0]
+
+        for rel in sorted(remote):
+            if rel not in local:
+                extra_count += 1
+                done_checked += 1
+                _row(mismatches, rel, "extra_on_ps5", "on the PS5 copy, not on this PC")
+
+        mismatch_count = other_mismatch + missing + extra_count
+        result = {
+            "folder": folder, "pcPath": local_dir, "ps5Path": remote_root, "mount": found_mount,
+            "pcFiles": len(local), "ps5Files": len(remote), "matches": matches,
+            "mismatches": mismatch_count, "missingOnPs5": missing, "extraOnPs5": extra_count,
+            "otherMismatches": other_mismatch, "hashSkipped": 0,
+            "mismatchRows": mismatches, "skippedRows": [],
+            "ok": mismatch_count == 0,
+        }
+        if mismatch_count == 0:
+            message = "The PC dump matches the PS5 copy: %d file%s, all hashes match (%s)." % (
+                len(local), "" if len(local) == 1 else "s", _fmt(sum(local.values()))
             )
+        else:
+            bits = []
+            if other_mismatch:
+                bits.append("%d file%s %s" % (
+                    other_mismatch, "" if other_mismatch == 1 else "s",
+                    "differs" if other_mismatch == 1 else "differ",
+                ))
+            if missing:
+                bits.append("%d missing on the PS5" % missing)
+            if extra_count:
+                bits.append("%d extra on the PS5" % extra_count)
+            if len(mismatches) >= MAX_ROWS:
+                bits.append("first %d problem rows shown" % MAX_ROWS)
+            message = "The copy does not fully match: " + ", ".join(bits) + "."
+        _set(
+            state="done", active=False, finished=time.time(), currentFile="", matches=matches,
+            mismatchCount=mismatch_count, missingOnPs5=missing, extraOnPs5=extra_count,
+            hashSkipped=0, mismatches=mismatches, skipped=[],
+            result=result, message=message, done=total,
+        )
     except _Cancelled:
         _set(state="cancelled", active=False, finished=time.time(), currentFile="", message="Compare stopped. No files were changed.")
     except Exception as exc:

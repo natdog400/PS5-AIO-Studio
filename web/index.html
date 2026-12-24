@@ -432,7 +432,7 @@
           <div class="head-icon tint-violet"><svg class="icon"><use href="#i-shield"/></svg></div>
           <div class="head-text">
             <h2>Compare a PC dump with the PS5 copy</h2>
-            <p class="muted small">Checks both copies file by file: path, size and SHA-256 hash. The PS5 side is read over FTP; files come over the network, so a large dump takes time. Up to 8 GB of hashes are checked per run. No files are changed. Press <b>Compare</b> on a dump under <b>Dumps on the PC</b> below.</p>
+            <p class="muted small">Checks both copies file by file: path, size and SHA-256 hash. The PS5 side is read over FTP; files come over the network, so a large dump takes time. Every file is hashed: there is no file-count or size limit. No files are changed. Press <b>Compare</b> on a dump under <b>Dumps on the PC</b> below.</p>
           </div>
           <div class="queue-head-actions">
             <button id="dumpcompare-cancel" class="btn btn-soft danger btn-sm" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg><span>Stop</span></button>
@@ -899,7 +899,7 @@
           <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-server"/></svg></div>
           <div class="head-text">
             <h2>Copy to or from a USB drive</h2>
-            <p class="muted small">Copies small files over FTP between the PS5 and a USB drive in <code>/mnt/usb0</code> to <code>/mnt/usb7</code>. Files go to <code>ps5-aio-studio</code> on the drive and to <code>data/usb</code> on this PC. It never deletes files. Files over 64 MB and jobs over 256 MB are skipped.</p>
+            <p class="muted small">Copies files over FTP between the PS5 and a USB drive in <code>/mnt/usb0</code> to <code>/mnt/usb7</code>. Files go to <code>ps5-aio-studio</code> on the drive and to <code>data/usb</code> on this PC. It never deletes files. There is no file-count or size limit: files are copied one at a time, so a large copy takes time.</p>
           </div>
           <button id="usb-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh drives</span></button>
         </div>
@@ -926,6 +926,33 @@
           <input id="usb-save-title" class="input" placeholder="Title ID (PPSA01234)" spellcheck="false" autocomplete="off">
         </div>
         <p id="usb-result" class="muted small"></p>
+      </div>
+      <div class="card pop" style="--d:60ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-archive"/></svg></div>
+          <div class="head-text">
+            <h2>Back up an app to USB, or restore one</h2>
+            <p class="muted small">Copies a whole folder app from <code>/data/homebrew/&lt;title ID&gt;</code> on the PS5 to <code>/mnt/usb0/ps5-aio-studio/apps/&lt;title ID&gt;</code> on a USB drive, with a small info file. <b>Restore</b> copies it back to the PS5 first into a staging folder, checks the file count and bytes, keeps the old app folder at <code>/data/ps5-aio-studio-backup/&lt;title ID&gt;</code>, then puts the restored folder in place. It works for big apps too. It asks before it replaces anything. Close the app on the PS5 before a restore; it is checked when shsrv is on.</p>
+          </div>
+          <button id="appusb-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div class="form-row three">
+          <label class="field"><span>USB drive</span><select id="appusb-mount" class="input" title="USB drive on the PS5"></select></label>
+          <label class="field"><span>Installed app folder on the PS5</span><select id="appusb-app" class="input" title="App folder in /data/homebrew"></select></label>
+          <label class="check" style="align-self:end"><input id="appusb-replace" type="checkbox"><span>Replace the backup on the USB drive if one exists</span></label>
+        </div>
+        <div class="form-actions">
+          <button id="appusb-backup" class="btn btn-primary" type="button" disabled><svg class="icon"><use href="#i-file"/></svg><span>Back up to USB</span></button>
+        </div>
+        <div class="form-row two">
+          <label class="field"><span>App backup on the USB drive</span><select id="appusb-usb" class="input" title="App backups on the USB drive"></select></label>
+          <button id="appusb-restore" class="btn btn-soft" type="button" disabled><svg class="icon"><use href="#i-play"/></svg><span>Restore to PS5</span></button>
+        </div>
+        <p id="appusb-status" class="muted small"></p>
+        <div class="form-actions">
+          <button id="appusb-cancel" class="btn btn-soft btn-sm danger" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg><span>Stop</span></button>
+        </div>
+        <p id="appusb-result" class="muted small"></p>
       </div>
     </section>
 

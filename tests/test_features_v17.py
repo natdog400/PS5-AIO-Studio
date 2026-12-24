@@ -166,16 +166,18 @@ class UsbCopyTests(unittest.TestCase):
         with open(os.path.join(self.temp, "usb", "usb0", "saves", "abc123", "ps5", "PPSA01234", "sce_sd", "save.dat"), "rb") as f:
             self.assertEqual(f.read(), b"save-data")
 
-    def test_large_files_are_skipped(self):
+    def test_large_files_are_copied(self):
         self.ftp.add_dir("/mnt/usb0")
         self.ftp.add_file("/data/nexHEN/payloads/small.elf", b"1234")
         self.ftp.add_file("/data/nexHEN/payloads/big.elf", b"123456789")
-        with mock.patch.object(usbcopy, "MAX_FILE", 5), mock.patch.object(usbcopy, "MAX_TOTAL", 100):
-            res = usbcopy.copy(CFG, {"mount": "/mnt/usb0", "direction": "to_usb", "kind": "payloads"})
-        self.assertEqual([c["name"] for c in res["copied"]], ["small.elf"])
-        self.assertEqual(res["skipped"][0]["name"], "big.elf")
-        self.assertNotIn("/mnt/usb0/ps5-aio-studio/payloads/big.elf", self.ftp.files)
-        self.assertIn("Skipped 1 large file", res["message"])
+        self.assertFalse(hasattr(usbcopy, "MAX_FILE"))
+        self.assertFalse(hasattr(usbcopy, "MAX_TOTAL"))
+        self.assertFalse(hasattr(usbcopy, "MAX_FILES"))
+        res = usbcopy.copy(CFG, {"mount": "/mnt/usb0", "direction": "to_usb", "kind": "payloads"})
+        self.assertEqual(sorted(c["name"] for c in res["copied"]), ["big.elf", "small.elf"])
+        self.assertEqual(res["bytes"], 13)
+        self.assertEqual(self.ftp.files["/mnt/usb0/ps5-aio-studio/payloads/big.elf"], b"123456789")
+        self.assertNotIn("Skipped", res["message"])
 
     def test_bad_inputs_are_rejected(self):
         self.ftp.add_dir("/mnt/usb0")

@@ -1,4 +1,4 @@
-"""Copy small files between this PC, the PS5 and a USB drive over FTP.
+"""Copy files between this PC, the PS5 and a USB drive over FTP.
 
 Files go through this PC: the helper reads a file over FTP, keeps it in a
 temp folder under data/tmp, writes it to the other side, checks the size, and
@@ -19,9 +19,6 @@ MOUNT_RE = re.compile(r"^/mnt/usb[0-7]$")
 USER_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 TITLE_RE = re.compile(r"^[A-Z]{4}\d{5}$")
 USB_ROOT = "ps5-aio-studio"
-MAX_FILE = 64 * 1024 * 1024
-MAX_TOTAL = 256 * 1024 * 1024
-MAX_FILES = 400
 
 # kind -> (PS5 folder, folder name on the USB drive)
 KINDS = {
@@ -107,11 +104,9 @@ def _files_under(client, root):
                     walk(entry["path"], child_rel, depth + 1)
             else:
                 out.append((entry["path"], child_rel, int(entry.get("size") or 0)))
-                if len(out) >= MAX_FILES:
-                    return
 
     walk(root, "", 0)
-    return out[:MAX_FILES]
+    return out
 
 
 def _remote_size(client, path):
@@ -158,18 +153,10 @@ def _copy_remote(client, source_root, target_root, temp_dir):
         raise UsbCopyError("No files were found in %s." % source_root)
     if not files:
         raise UsbCopyError("No files were found in %s." % source_root)
-    if len(files) >= MAX_FILES:
-        raise UsbCopyError("That folder has more than %d files. Use the Files page for a big folder copy." % MAX_FILES)
-    copied, skipped = [], []
+    copied = []
     total = 0
     client.makedirs(target_root)
     for remote_path, rel, size in files:
-        if size > MAX_FILE:
-            skipped.append({"name": rel, "size": size, "reason": "larger than %s" % _fmt(MAX_FILE)})
-            continue
-        if total + size > MAX_TOTAL:
-            skipped.append({"name": rel, "size": size, "reason": "over the %s job limit" % _fmt(MAX_TOTAL)})
-            continue
         local = os.path.join(temp_dir, rel.replace("/", os.sep))
         os.makedirs(os.path.dirname(local), exist_ok=True)
         client.download(remote_path, local)
@@ -183,8 +170,8 @@ def _copy_remote(client, source_root, target_root, temp_dir):
         copied.append({"name": rel, "size": size})
         total += size
     if not copied:
-        raise UsbCopyError("No files were copied: every file is over the size limit. Skipped: %d." % len(skipped))
-    return copied, skipped, total
+        raise UsbCopyError("No files were copied.")
+    return copied, total
 
 
 def _upload_pc_library(client, target_root, temp_dir):
@@ -192,18 +179,12 @@ def _upload_pc_library(client, target_root, temp_dir):
     names = sorted(name for name in os.listdir(settings.LIB_DIR) if os.path.isfile(os.path.join(settings.LIB_DIR, name)))
     if not names:
         raise UsbCopyError("The payload library on this PC is empty.")
-    copied, skipped, total = [], [], 0
+    copied, total = [], 0
     client.makedirs(target_root)
     for name in names:
         _safe_name(name)
         path = os.path.join(settings.LIB_DIR, name)
         size = os.path.getsize(path)
-        if size > MAX_FILE:
-            skipped.append({"name": name, "size": size, "reason": "larger than %s" % _fmt(MAX_FILE)})
-            continue
-        if total + size > MAX_TOTAL:
-            skipped.append({"name": name, "size": size, "reason": "over the %s job limit" % _fmt(MAX_TOTAL)})
-            continue
         target = posixpath.join(target_root, name)
         client.upload(path, target, ensure_parent=True)
         got = _remote_size(client, target)
@@ -212,8 +193,8 @@ def _upload_pc_library(client, target_root, temp_dir):
         copied.append({"name": name, "size": size})
         total += size
     if not copied:
-        raise UsbCopyError("No files were copied: every file is over the size limit. Skipped: %d." % len(skipped))
-    return copied, skipped, total
+        raise UsbCopyError("No files were copied.")
+    return copied, total
 
 
 def _download_to_pc(client, source_root, target_root, temp_dir, rel_root=""):
@@ -225,16 +206,8 @@ def _download_to_pc(client, source_root, target_root, temp_dir, rel_root=""):
         raise UsbCopyError("No files were found on the USB drive in %s." % source_root)
     if not files:
         raise UsbCopyError("No files were found on the USB drive in %s." % source_root)
-    if len(files) >= MAX_FILES:
-        raise UsbCopyError("That folder has more than %d files. Use the Files page for a big folder copy." % MAX_FILES)
-    copied, skipped, total = [], [], 0
+    copied, total = [], 0
     for remote_path, rel, size in files:
-        if size > MAX_FILE:
-            skipped.append({"name": rel, "size": size, "reason": "larger than %s" % _fmt(MAX_FILE)})
-            continue
-        if total + size > MAX_TOTAL:
-            skipped.append({"name": rel, "size": size, "reason": "over the %s job limit" % _fmt(MAX_TOTAL)})
-            continue
         local = os.path.join(target_root, rel.replace("/", os.sep))
         os.makedirs(os.path.dirname(local), exist_ok=True)
         client.download(remote_path, local)
@@ -243,8 +216,8 @@ def _download_to_pc(client, source_root, target_root, temp_dir, rel_root=""):
         copied.append({"name": rel, "size": size})
         total += size
     if not copied:
-        raise UsbCopyError("No files were copied: every file is over the size limit. Skipped: %d." % len(skipped))
-    return copied, skipped, total
+        raise UsbCopyError("No files were copied.")
+    return copied, total
 
 
 def copy(cfg, body):
@@ -265,17 +238,17 @@ def copy(cfg, body):
             if direction == "to_usb":
                 if kind == "pc_payloads":
                     target_root = posixpath.join(mount, USB_ROOT, "payloads")
-                    copied, skipped, total = _upload_pc_library(client, target_root, temp_dir)
+                    copied, total = _upload_pc_library(client, target_root, temp_dir)
                     target_label = target_root
                 elif kind == "payloads":
                     source, folder = KINDS["payloads"]
                     target_root = posixpath.join(mount, USB_ROOT, folder)
-                    copied, skipped, total = _copy_remote(client, source, target_root, temp_dir)
+                    copied, total = _copy_remote(client, source, target_root, temp_dir)
                     target_label = target_root
                 elif kind in ("screenshots", "clips", "pkgs"):
                     source, folder = KINDS[kind]
                     target_root = posixpath.join(mount, USB_ROOT, folder)
-                    copied, skipped, total = _copy_remote(client, source, target_root, temp_dir)
+                    copied, total = _copy_remote(client, source, target_root, temp_dir)
                     target_label = target_root
                 elif kind == "saves":
                     user = str(body.get("user") or "").strip()
@@ -290,18 +263,16 @@ def copy(cfg, body):
                     sub = "savedata_prospero" if platform == "ps5" else "savedata"
                     source = posixpath.join("/user/home", user, sub, title_id)
                     target_root = posixpath.join(mount, USB_ROOT, "saves", user, platform, title_id)
-                    copied, skipped, total = _copy_remote(client, source, target_root, temp_dir)
+                    copied, total = _copy_remote(client, source, target_root, temp_dir)
                     target_label = target_root
                 else:
                     raise UsbCopyError("Pick what to copy to the USB drive.")
                 message = "Copied %d file%s (%s) to %s on the USB drive." % (
                     len(copied), "" if len(copied) == 1 else "s", _fmt(total), target_label
                 )
-                if skipped:
-                    message += " Skipped %d large file%s." % (len(skipped), "" if len(skipped) == 1 else "s")
                 return {
                     "ok": True, "direction": direction, "kind": kind, "mount": mount,
-                    "target": target_label, "copied": copied, "skipped": skipped,
+                    "target": target_label, "copied": copied, "skipped": [],
                     "files": len(copied), "bytes": total, "message": message,
                 }
             if direction == "from_usb":
@@ -311,16 +282,14 @@ def copy(cfg, body):
                 source_root = posixpath.join(mount, USB_ROOT, folder)
                 drive_name = posixpath.basename(mount)
                 target_root = os.path.join(settings.DATA_DIR, "usb", drive_name, folder)
-                copied, skipped, total = _download_to_pc(client, source_root, target_root, temp_dir)
+                copied, total = _download_to_pc(client, source_root, target_root, temp_dir)
                 rel_target = "data/usb/%s/%s" % (drive_name, folder)
                 message = "Copied %d file%s (%s) from the USB drive to %s on this PC." % (
                     len(copied), "" if len(copied) == 1 else "s", _fmt(total), rel_target
                 )
-                if skipped:
-                    message += " Skipped %d large file%s." % (len(skipped), "" if len(skipped) == 1 else "s")
                 return {
                     "ok": True, "direction": direction, "kind": kind, "mount": mount,
-                    "target": rel_target, "copied": copied, "skipped": skipped,
+                    "target": rel_target, "copied": copied, "skipped": [],
                     "files": len(copied), "bytes": total, "message": message,
                 }
             raise UsbCopyError("Pick a copy direction.")

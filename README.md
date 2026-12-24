@@ -6,9 +6,64 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.8)
+## What it does today (v1.9 released)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+New in v1.9:
+
+- **Stop-all safety fix on the Processes page**: system processes and the core nexHEN payloads
+  never get a Stop button, and they are refused by the server as well. The core payloads are
+  nexHEN, etaHEN, OnionHEN, kstuff (and its lite/ng builds), ShadowMountPlus, nanoDNS, Payload
+  Manager (`pldmgr` / `pldmgrx`) and Elf Arsenal. System processes include the console's own
+  `.elf`/`.self` programs (for example `AgcCompositor.elf`, `orbis_audiod.elf`,
+  `mini-syscore.elf`, `webrtc_daemon.self`, `fs_cleaner.elf`), `eboot.bin` and any file
+  outside `/data/` and the USB/extended-storage folders. Only user payloads count and run in
+  **Stop all my payloads** (one press). nexHEN services (`ftpsrv`, `elfldr`, `shsrv`,
+  `klogsrv`, `websrv`, ...) keep their Stop button with a warning. The server (`shell.py`)
+  labels every process row (`system`, `core`, `service`, `payload`) and `POST
+  /api/processes/stop` re-reads the live process list first and refuses protected PIDs with
+  no `kill` sent. The page applies the same rules when the server labels are missing, and it
+  ignores a forged button on a protected row.
+- **App backup and restore to USB** on the Files page: pick an installed folder app from
+  `/data/homebrew/<title ID>` and a USB drive, then **Back up to USB** copies the whole app
+  folder to `<usb>/ps5-aio-studio/apps/<title ID>` with a small `*.ps5-aio-studio-app.json`
+  info file (title, version, file count, bytes, time). **Restore to PS5** copies a backup from
+  the USB drive into `/data/ps5-aio-studio-staging`, checks the file count and bytes, moves
+  the old app folder to `/data/ps5-aio-studio-backup/<title ID>`, and then puts the restored
+  folder in place; if anything fails the old folder is put back. It asks before replacing a
+  backup or an app, refuses a restore while the app runs (checked with shsrv when it answers),
+  refuses a folder without `eboot.bin` and `sce_sys/param.json`, checks free space when shsrv
+  `df` answers, and refreshes the existing registered metadata copies (`/user/appmeta`,
+  `/user/app`) after a restore. Big apps are supported too. The job shows
+  progress and has a **Stop** button (after cancel the staging folder is removed; nothing
+  else changes). The only files it deletes are its own staging folders, the older USB backup
+  replaced after a confirmed Replace, and the previous backup copy in
+  `/data/ps5-aio-studio-backup/<title ID>` replaced by the restore swap.
+- **No file-count or size limits for big games (GTA-sized dumps and uploads)**: dump compare
+  hashes every file (the 500,000-file and 64 GB run limits are gone); Save to PC and Copy to
+  PS5 dump plans and uploads have no file-count cap (the 2,000,000-file cap is gone); the app
+  backup and restore job has no file-count cap (the 200,000-file cap is gone); the Files page
+  USB copy helper copies files of any size (the 64 MB per file, 256 MB per job and 400-file
+  limits are gone); a Store app ZIP at a link has no 1 GB cap, and a PKG at a link without a
+  Content-Length has no 64 GB cap. The only limits left are free space on the PC/PS5/USB drive
+  and the 1 TB unpacked archive guard.
+- Local checks for v1.9: Python compile, `node --check web/app.js`,
+  `node tests/store_ui_test.mjs`, `node tests/process_guard_ui_test.mjs` and 117 unit tests
+  (8 in `tests/test_process_guard.py`, 18 in `tests/test_features_v19.py` with a fake FTP
+  client). Read-only check on the real PS5 (2026-12-24): the new Files card listed 8 apps from
+  `/data/homebrew` with titles and versions; `/api/apps/usb/job` returned idle; the browser
+  console had no errors. Not run on a real PS5 yet: pressing **Stop all my payloads** again
+  (the shell server did not answer in this pass), and a real backup/restore job to USB.
+  Local checks after the big-game changes: Python compile, `node --check web/app.js`,
+  `node tests/store_ui_test.mjs`, `node tests/process_guard_ui_test.mjs` and 117 unit tests
+  pass; `tests/test_features_v17.py` checks that big files are copied and
+  `tests/test_features_v18.py` checks that every compare file is hashed with no size or count
+  limit. The v1.9 `.exe` was started with temp data and the server mode (`--run-app
+  --no-browser`): `/api/config` returned version 1.9 and the page showed the new no-limit
+  compare text. v1.9 is published: `dist/PS5-AIO-Studio-v1.9.exe` (14,999,702 bytes, SHA-256
+  `c27413634a1ec55ee4a33310099d025240a4c35e40f22fe46944d87d1689d875`) is attached to the
+  GitHub release `v1.9` and the GitHub asset digest matches. Latest published release: v1.9.
 
 New in v1.8:
 
@@ -28,8 +83,9 @@ New in v1.8:
   It checks relative path, size and SHA-256 for every file, searches the usual dump folders
   on `/data`, USB and extended storage over FTP, and reports missing, extra, size and hash
   differences file by file. The PS5 file hash is read over FTP into SHA-256 on this PC
-  (the PS5 shell has no `sha256sum`); nothing is written to disk or changed. Up to 8 GB of
-  hashes are checked per run and the rest are listed as skipped. It needs FTP on the PS5.
+  (the PS5 shell has no `sha256sum`); nothing is written to disk or changed. It reads with up
+  to 8 FTP connections at once and hashes every file (no file-count or size limit; the old
+  500,000-file and 64 GB limits were removed in v1.9). It needs FTP on the PS5.
 - **USB autoload helper**: on the Jailbreak page, **Save to** now offers the PS5 internal
   folder (`/data/ps5_autoloader`) or a USB drive (`/mnt/usbN/ps5_autoloader`). Saving to USB
   shows the mounted USB drives with free space, copies the listed payloads from the PC
@@ -59,23 +115,25 @@ New in v1.8:
 - Local checks for v1.8: Python compile, `node --check web/app.js`,
   `node tests/store_ui_test.mjs` and 91 unit tests (including `tests/test_features_v18.py`:
   online catalog validation/cache/error fallback and duplicate skipping, shipped catalog
-  files, dump compare match/difference/missing/extra/DLC/USB-folder/multiple-copy/hash-limit/
-  cancel cases, and USB autoload save/skip/refresh/validation cases). v1.8 is published:
+  files, dump compare match/difference/missing/extra/DLC/USB-folder/multiple-copy/no-limit
+  and cancel cases, and USB autoload save/skip/refresh/validation cases). v1.8 is published:
   `dist/PS5-AIO-Studio-v1.8.exe` (14,975,423 bytes, SHA-256
   `f4a28da5067bdbb525acbc101ab0f2523f7aa32d448ca4e87cea23af1f3c8774`) is attached to the
-  GitHub release `v1.8` and the GitHub asset digest matches. Latest published release: v1.8.
+  GitHub release `v1.8` and the GitHub asset digest matches. Latest published release at the
+  v1.8 time: v1.8.
 
 New in v1.7:
 
 - **USB drive copy helper** on the Files page: lists the USB drives mounted on the PS5
-  (`/mnt/usb0` to `/mnt/usb7`) with free space, and copies small files over FTP between the
+  (`/mnt/usb0` to `/mnt/usb7`) with free space, and copies files over FTP between the
   PS5 and the drive. Kinds: saved payloads (`/data/nexHEN/payloads`), the PC payload library,
   screenshots (`/user/av_contents/photo`), video clips (`/user/av_contents/video`), PKG
   packages (`/data/nexHEN/pkgs`) and one save folder (user, platform and title ID). Files go
   to `ps5-aio-studio/<kind>` on the USB drive; **USB to PC** copies them to
-  `data/usb/<drive>/<kind>` on this PC. Files over 64 MB and jobs over 256 MB are skipped,
-  and the helper never deletes files. Each file is downloaded to a temp folder, uploaded,
-  size-checked, and the temp copy is removed.
+  `data/usb/<drive>/<kind>` on this PC. There is no file-count or size limit (the old 64 MB
+  per file, 256 MB per job and 400-file limits were removed in v1.9), and the helper never
+  deletes files. Each file is downloaded to a temp folder, uploaded, size-checked, and the
+  temp copy is removed.
 - **Real PS5 run of the v1.6 items** (2026-12-24, PS5 on nexHEN, no HEN switch or reboot):
   - HEN snapshot Save and Restore over FTP: `config.ini` (1919 B), `payloads.ini` (320 B) and
     `plugins.ini` (386 B) stayed byte-for-byte the same after Restore (SHA-256 before and
@@ -522,8 +580,11 @@ in `config.ini`); it can also be installed from the Store.
 - shsrv listens on TCP port 2323 and speaks a simple telnet shell.
 - The prompt is `<current folder>$ ` (for example `/$ `). One command per line.
 - `ps` prints the process table: PID, state, app id, title id, memory and command.
-- `kill -s 9 <pid>` stops a process. PS5-AIO-Studio only shows a Stop button for processes
-  that are not system processes (payload `.elf`/`.bin` names and other non-`Sce` names).
+- `kill -s 9 <pid>` stops a process. PS5-AIO-Studio shows a Stop button only for user
+  payloads and nexHEN services (with a warning). System processes, `eboot.bin`, and the core
+  nexHEN payloads (nexHEN, kstuff, ShadowMountPlus, nanoDNS, Payload Manager, Elf Arsenal)
+  show **Protected** and are also refused by the server (`POST /api/processes/stop` checks the
+  live process list before `kill`). **Stop all my payloads** sends `kill` only to user payloads.
 
 ## How the HEN page edits nexHEN
 
@@ -594,7 +655,7 @@ result to this PC.
 
 ## Requirements
 
-- **Windows (no Python needed)**: download `PS5-AIO-Studio-v1.8.exe` from the Releases page
+- **Windows (no Python needed)**: download `PS5-AIO-Studio-v1.9.exe` from the Releases page
   on GitHub and double-click it. Windows may show a SmartScreen warning because the file has
   no paid publisher signature: press **More info**, then **Run anyway**. The app keeps its
   `data` folder next to the `.exe` (or in `%LOCALAPPDATA%\PS5-AIO-Studio\data` when that
@@ -620,7 +681,7 @@ The server listens on localhost only. All paths are relative to the folder that 
 
 ### Launcher
 
-With the Windows `.exe`, double-click `PS5-AIO-Studio-v1.8.exe`. From source,
+With the Windows `.exe`, double-click `PS5-AIO-Studio-v1.9.exe`. From source,
 double-click `launcher.cmd` on Windows, run `./launcher.sh` on macOS or Linux, or run
 `python launcher.py` to open the launcher window. It
 has one place to start and stop PS5-AIO-Studio on this PC, open the app in the browser, and
@@ -706,7 +767,8 @@ copy `data/dumps` or `data/payloads` over too if you need them.
   `autoloader.py` (WebKit Autoloader, host tool, autoload.txt),   `dumper.py` (PS5 App Dumper
   client, dump listing, copy to PC and back), `selftest.py` (read-only full PS5 test and the
   safe write test that cleans up its own test folder), `history.py` (recent
-  installs).
+  installs), `appusb.py` (app folder backup and restore to USB), `usbcopy.py` (small file USB
+  copy helper).
 - `tests/` - local tests that need no PS5 and no network: `python -m unittest discover -s tests -v`.
   `tests/test_savedb.py` runs the save list (`savedata.db`) repair on copies of a real console
   database with the personal IDs replaced (`tests/fixtures/savedata.sql`): a good row, a wrong
@@ -715,8 +777,11 @@ copy `data/dumps` or `data/payloads` over too if you need them.
   runs the companion service helpers against a local fake ShadowMountPlus server and a fake
   FTP client: API version/games/storage/settings, mount/unmount/scan/log, probes, payload
   names, nanoDNS read/save with backup, plugin list/delete and path checks, PKG queue
-  preflight, Store beta picking and install history, and console profile cleanup. Run the
-  tests before a release.
+  preflight, Store beta picking and install history, and console profile cleanup.
+  `tests/test_process_guard.py` covers which processes may be stopped and the server stop
+  guard; `tests/test_features_v19.py` covers app backup and restore to USB on a fake FTP
+  client; `node tests/process_guard_ui_test.mjs` checks the Processes page buttons and the
+  Stop-all list. Run the tests before a release.
 - `CHECKLIST.md` - the master feature checklist (done and to do).
 - `web/` - the user interface (HTML, CSS, JavaScript).
 - `catalog.json` - the homebrew list for the Store.

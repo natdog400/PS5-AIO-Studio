@@ -4,7 +4,8 @@ The full feature list for the best PC-side PS5 toolkit. `[x]` means the feature 
 app now. `[ ]` means it is still to do. Items marked **(v0.3)** or **(v0.4)** were added in
 that round. Every section ends with what still needs a run on a real console.
 
-Status: **v1.8 (released)**. v1.8 adds the online Store and Guides catalog files on GitHub with **Online catalog** refresh buttons, 5 new built-in Store items (97 total) plus 2 in the online Store file, **Compare a PC dump with the PS5 copy** (path, size and SHA-256 file by file over FTP, background job with Stop), and the **USB autoload helper** (save `autoload.txt` and its payloads to `/mnt/usbN/ps5_autoloader`). Local checks: Python compile, `node --check web/app.js`, `node tests/store_ui_test.mjs`, 91 unit tests. Browser/temp-data live run on the real PS5 (nexHEN, no HEN switch or reboot) passed. v1.8 is published: GitHub release `v1.8` with `PS5-AIO-Studio-v1.8.exe` (14,975,423 bytes, SHA-256 `f4a28da5067bdbb525acbc101ab0f2523f7aa32d448ca4e87cea23af1f3c8774`); the online catalog was checked against the real GitHub URLs. Earlier status: **v1.7 (source, included in v1.8)**. v1.7 adds the **USB drive copy helper** on the Files page (copy small files between the PS5 and a USB drive over FTP, with free-space display, size checks and no deletes) and ran the v1.6 snapshot and send-log tests on a real PS5. Local checks: 73 unit tests. Earlier status: **v1.6**. v1.6 renames the app to **PS5-AIO-Studio** (app, launcher, web page,
+Status: **v1.9 (released)**. v1.9 fixes the **Stop all my payloads** safety bug found on nexHEN: system processes (including `AgcCompositor.elf`, `orbis_audiod.elf`, `mini-syscore.elf`, `webrtc_daemon.self`, `fs_cleaner.elf`, `eboot.bin`) and the core nexHEN payloads (nexHEN, etaHEN, OnionHEN, kstuff, ShadowMountPlus, nanoDNS, Payload Manager/`pldmgr`, Elf Arsenal) now show **Protected** with no Stop button, the server `POST /api/processes/stop` re-reads the live process list and refuses protected PIDs, and **Stop all my payloads** sends `kill` only to user payloads. v1.9 also adds **App backup and restore to USB** on the Files page (copy a folder app from `/data/homebrew/<title ID>` to `<usb>/ps5-aio-studio/apps/`, restore it through `/data/ps5-aio-studio-staging` with file count and byte checks and the old folder kept at `/data/ps5-aio-studio-backup/<title ID>`). Local checks: Python compile, `node --check web/app.js`, `node tests/store_ui_test.mjs`, `node tests/process_guard_ui_test.mjs`, 117 unit tests (including `tests/test_process_guard.py` and `tests/test_features_v19.py`). Read-only real PS5 check 2026-12-24: `/api/apps/usb` listed 8 apps from `/data/homebrew`, the new Files card showed them, `/api/apps/usb/job` was idle, and the browser console had no errors. Still to run: press the Processes page buttons on the real PS5 again (shsrv did not answer in this pass), and a real app backup/restore job to USB. Real PS5 game dump tests 2026-12-24 (temp data folder): the full-size compare of the Farming Simulator 25 dump matched all 82,778 files and hashes (35,190,814,522 bytes; 0 missing, 0 extra, 0 different, 0 skipped); the compare hashes every file with no file-count or size limit (up to 8 FTP connections; the old 500,000-file and 64 GB run limits were removed after these tests); a non-running Minecraft dump to `/data` and a queue of two titles (Tales from the Borderlands, New Tales from the Borderlands) finished; Save to PC (7.4 GB) and Copy to PS5 back to `/data/homebrew` worked, with the 409 replace prompt and the ShadowMountPlus mount; DLC copy could not be tested because no installed DLC was mounted on this console, and starting the mounted PS4 game from its folder failed (0x80551618); test dumps were removed and App Dumper was stopped. v1.9 also removes the file-count and size limits for big games (GTA-sized dumps and uploads): dump compare hashes every file, Save to PC and Copy to PS5 have no file-count cap, app backup/restore has no file-count cap, the USB copy helper has no size or file-count limit, and the Store app ZIP/PKG link caps are gone. v1.9 is published: GitHub release `v1.9` with `PS5-AIO-Studio-v1.9.exe` (14,999,702 bytes, SHA-256 `c27413634a1ec55ee4a33310099d025240a4c35e40f22fe46944d87d1689d875`). Earlier status: **v1.8 (released)**. v1.8 adds the online Store and Guides catalog files on GitHub with **Online catalog** refresh buttons, 5 new built-in Store items (97 total) plus 2 in the online Store file, **Compare a PC dump with the PS5 copy** (path, size and SHA-256 file by file over FTP, background job with Stop), and the **USB autoload helper** (save `autoload.txt` and its payloads to `/mnt/usbN/ps5_autoloader`). Local checks: Python compile, `node --check web/app.js`,
+`node tests/store_ui_test.mjs`, 91 unit tests. Browser/temp-data live run on the real PS5 (nexHEN, no HEN switch or reboot) passed. Real PS5 checks on 2026-12-24 (nexHEN, no HEN switch or reboot, temp data folder) passed: PS5-Tools v1.2.0 and v1.1.0 and WebKit Autoloader X installed from the Store, checked on the console by SHA-256 and removed; USB copy of screenshots, clips, a save folder and the PC payload library (all SHA-256 matched); a 4-payload `autoload.txt` with wait lines on USB; Files, Guides, Logs, HEN read/save, Store checks, and App Dumper start (port 8081) and MOUNT badges. Found in this pass: **Stop all my payloads** counts kstuff, ShadowMountPlus, nanoDNS, Payload Manager and 5 system `.elf`/`.self` processes as stoppable on nexHEN, so it was not pressed and needs a fix. Still open: the heavy game dump tests, a nexHEN restart, a full-size dump compare and the etaHEN/OnionHEN work. v1.8 is published: GitHub release `v1.8` with `PS5-AIO-Studio-v1.8.exe` (14,975,423 bytes, SHA-256 `f4a28da5067bdbb525acbc101ab0f2523f7aa32d448ca4e87cea23af1f3c8774`); the online catalog was checked against the real GitHub URLs. Earlier status: **v1.7 (source, included in v1.8)**. v1.7 adds the **USB drive copy helper** on the Files page (copy small files between the PS5 and a USB drive over FTP, with free-space display, size checks and no deletes) and ran the v1.6 snapshot and send-log tests on a real PS5. Local checks: 73 unit tests. Earlier status: **v1.6**. v1.6 renames the app to **PS5-AIO-Studio** (app, launcher, web page,
 icon, exe, GitHub repository and PS5 backup folder) with fallbacks for old backup folders, old
 save metadata and the old environment variables. v1.6 also adds nexHEN config snapshots, the
 "what the console said" log popup after a payload send, settings export/import, the app update
@@ -144,10 +145,10 @@ tested against local fake services and the read-only checks above.
 - [x] Local payload library in `data/payloads`: add, drop, send, download, delete
 - [x] Send an ELF payload to the ELF loader (port 9021)
 - [x] **Processes page** - list running processes over shsrv (port 2323) **(v0.3)**
-- [x] **Stop a running payload** with a confirm step; system processes have no Stop button, and nexHEN services carry a warning **(v0.3)**
+- [x] **Stop a running payload** with a confirm step; system processes and core nexHEN payloads have no Stop button, and nexHEN services carry a warning **(v0.3; core payloads and system `.elf`/`.self` files protected in v1.9)**
 - [x] **Console command** box - run any shsrv command (`ps`, `ls /data`, `df`) **(v0.3)**
 - [x] **Search the payload library** **(v0.4)**
-- [x] **Stop all payloads you started, in one press** (nexHEN services and system processes stay) **(v0.4)**
+- [x] **Stop all payloads you started, in one press** (nexHEN services, core payloads and system processes stay) **(v0.4; live check 2026-12-24 failed: on nexHEN the button counted kstuff.elf, shadowmountplus.elf, nanodns.elf, pldmgr.elf and 5 system `.elf`/`.self` processes (AgcCompositor.elf, orbis_audiod.elf, mini-syscore.elf, webrtc_daemon.self, fs_cleaner.elf) as stoppable, 9 with no user payload and 10 with ps5-exporter.elf. It was not pressed. Fixed in v1.9: `ps5link/shell.py` labels each row `system`, `core`, `service` or `payload`, the server refuses protected PIDs in `POST /api/processes/stop`, the page shows **Protected** and no Stop button for system/core rows, and Stop all counts only payload rows; `tests/test_process_guard.py` (8 tests) and `node tests/process_guard_ui_test.mjs` cover the 9 real rows, the forged-button case and the Stop-all PID list. Real-PS5 recheck of the button still to run)**
 - [x] Start a saved payload from `/data/nexHEN/payloads` on the Processes page
 - [x] Tags, favorites and "last sent" time in the payload library
 - [x] Send a payload right after it is added (one step)
@@ -192,7 +193,7 @@ tested against local fake services and the read-only checks above.
 - [x] **Dump a game you own and copy it to the PC** - PS5 App Dumper plus a background FTP copy with a size check _(added after v0.4)_
 - [x] **Backup copy before a replacement** - old ELF payloads go to `data/backups/` on the PC; old app folders stay at `/data/ps5-aio-studio-backup/<title ID>` on the PS5 **(v0.6)**
 - [x] **Copy a whole save folder to this PC with one press** - **Back up to PC** on the Saves & Media page copies the save folder to `data/saves/<user>/<platform>/<title ID>` with `ps5-aio-studio-save.json` (built in v0.9; real PS5: PPSA21783 backed up, deleted, restored and checked over FTP; PS4 saves and other users still need a real PS5 check)
-- [x] USB drive helper: copy saves, screenshots, pkgs to and from a USB drive - **Copy to or from a USB drive** card on the Files page: lists mounted USB drives with free space, copies saved payloads, PC payload library, screenshots, clips, PKG packages and one save folder (user, platform, title ID) to `/mnt/usbN/ps5-aio-studio/<kind>`, and copies back to `data/usb/<usbN>/<kind>`; files are downloaded to a temp folder, uploaded and size-checked; never deletes; skips files over 64 MB and jobs over 256 MB **(v1.7; real PS5 2026-12-24: usb0 showed 57.3 GB free; 3 saved payloads (3.3 MB) copied to usb0 and back to the PC, SHA-256 matched on console, USB and PC; test folder removed from the USB drive)**
+- [x] USB drive helper: copy saves, screenshots, pkgs to and from a USB drive - **Copy to or from a USB drive** card on the Files page: lists mounted USB drives with free space, copies saved payloads, PC payload library, screenshots, clips, PKG packages and one save folder (user, platform, title ID) to `/mnt/usbN/ps5-aio-studio/<kind>`, and copies back to `data/usb/<usbN>/<kind>`; files are downloaded to a temp folder, uploaded and size-checked; never deletes; no file-count or size limit (v1.9 removed the old 64 MB per file, 256 MB per job and 400-file limits) **(v1.7; real PS5 2026-12-24: usb0 showed 57.3 GB free; 3 saved payloads (3.3 MB) copied to usb0 and back to the PC, SHA-256 matched on console, USB and PC; test folder removed from the USB drive; these tests ran with the old v1.7 limits)**
 
 ## 7b. Game dumps (added after v0.4)
 
@@ -211,7 +212,7 @@ tested against local fake services and the read-only checks above.
 - [x] **Guides** - PS5 App Dumper (with **Open in Store**), Alembic and PS5 Backup Center; the PS5Upload guide now has the port 9120 helper steps and no duplicate entry _(added after v0.4)_
 - [ ] More dump tools built in: Alembic dumps and image conversion, PS5 Backup Center transfers
 - [x] Copy a dump from the PC back to a USB drive or the console - **Copy to PS5** on the Game Dump page, game plus DLC folders _(added after v0.4)_
-- [x] Compare a PC dump with the copy on the PS5 file by file (hashes) - **Compare** button on each dump and a compare card with progress and **Stop** on the Game Dump page; checks path, size and SHA-256 for every file, finds the copy under the usual dump folders on `/data`, USB and extended storage over FTP; reads the PS5 file over FTP into SHA-256 on this PC (no `sha256sum` on the PS5 shell); skips hashes over 8 GB per run and lists them; never writes or deletes **(v1.8; real PS5 2026-12-24: 3-file 67 B test dump all hashes matched; after changing one local file to the same size, reported `Hash differs` with both prefixes; PS5 test folder removed)**
+- [x] Compare a PC dump with the copy on the PS5 file by file (hashes) - **Compare** button on each dump and a compare card with progress and **Stop** on the Game Dump page; checks path, size and SHA-256 for every file, finds the copy under the usual dump folders on `/data`, USB and extended storage over FTP; reads the PS5 file over FTP into SHA-256 on this PC (no `sha256sum` on the PS5 shell); hashes every file (no file-count or size limit since v1.9) and reads with up to 8 FTP connections at once; never writes or deletes **(v1.8; real PS5 2026-12-24: 3-file 67 B test dump all hashes matched; after changing one local file to the same size, reported `Hash differs` with both prefixes; PS5 test folder removed. Full-size compare 2026-12-24 on `PPSA19644-app0_Farming_Simulator_25` (82,778 files, 35,190,814,522 bytes / 32.8 GB): all 82,778 files and hashes matched, 0 missing, 0 extra, 0 different, 0 skipped, in 1,893 s with the temp data folder linked to the real dump; at that time the file limit was 500,000 and the hash limit was 64 GB with 8 FTP connections; v1.9 removed both limits and hashes every file (the first 1-connection run was too slow and was stopped))**
 - [ ] Dump saves (needs a save helper payload; game dumps do not include saves)
 
 ## 8. Logs and diagnostics
@@ -246,7 +247,7 @@ Everything a jailbroken PS5 user can do, and where the toolkit covers it today.
 - [ ] Remote loader / remote play helpers - guide link to `ps5-webkit-remote-loader` exists; built-in host helper
 - [ ] Game cheats and overlays - needs a console-side helper
 - [ ] Streaming and cloud gaming apps (psbox) - guide link exists; setup help in the app
-- [ ] App backup and restore to USB
+- [x] App backup and restore to USB **(v1.9 source: Files page card + `ps5link/appusb.py`, `GET /api/apps/usb`, `POST /api/apps/usb/backup`, `/restore`, `/cancel`, `GET /api/apps/usb/job`; backup copies `/data/homebrew/<title ID>` to `/mnt/usbN/ps5-aio-studio/apps/<title ID>` with an info file; restore stages to `/data/ps5-aio-studio-staging`, checks file count and bytes, moves the old app folder to `/data/ps5-aio-studio-backup/<title ID>` and swaps the restored folder in, with rollback; refuses while the app runs (when shsrv answers), refuses a folder without `eboot.bin` and `sce_sys/param.json`; job progress and Stop; 18 fake-FTP tests in `tests/test_features_v19.py`; read-only real PS5 run listed 8 installed apps; a real backup/restore job to USB still to run)**
 
 ## 10. Store and guides (how to get things)
 
@@ -273,7 +274,7 @@ Everything a jailbroken PS5 user can do, and where the toolkit covers it today.
 - [x] **Recent installs** card on the PKG Installer page (max 60) with Clear **(v0.4)**
 - [x] **Guides page** - 55 checked links in 8 categories (Jailbreak, Store, HEN, Tool, Server, Manager, Guide, App) with search, chips, Copy link and Open in Store **(v0.4)** + PS5 App Dumper (with Open in Store), Alembic, PS5 Backup Center and the PS5Upload port 9120 steps _(added after v0.4)_
 - [x] Remote catalog on GitHub so new items arrive without an app update (Store and Guides) - `catalogs/store.json` and `catalogs/guides.json` in the repository; `ps5link/remotecatalog.py` fetches them with a 6-hour cache in `data/cache`, validates every item, skips ids/apps/links/repos already in the app, and never blocks the pages when offline;   **Online catalog** buttons on Store and Guides refresh now **(v1.8; checked 2026-12-24 against the real GitHub raw URLs after the push: both files returned HTTP 200; browser buttons on Store and Guides loaded 2 items each into 398 Store items and 78 Guides with no console errors; the published `PS5-AIO-Studio-v1.8.exe` loaded the same catalog in server mode)**
-- [x] 30-50 checked Store items, with a way for users to submit new ones - 97 built-in Store items (5 added in v1.8: PS5 Unified Autoloader, Wamphyre Autoloader, WebKit Autoloader X, ftpsrv NG build, PS5-Tools) plus 2 in the online Store catalog file (PS5-Suite, PlayBridge); release asset names checked on the GitHub API; an online Guides entry links to GitHub issues for new item suggestions **(v1.8; new items not installed on a console yet)**
+- [x] 30-50 checked Store items, with a way for users to submit new ones - 97 built-in Store items (5 added in v1.8: PS5 Unified Autoloader, Wamphyre Autoloader, WebKit Autoloader X, ftpsrv NG build, PS5-Tools) plus 2 in the online Store catalog file (PS5-Suite, PlayBridge); release asset names checked on the GitHub API; an online Guides entry links to GitHub issues for new item suggestions **(v1.8; real PS5 2026-12-24: PS5-Tools v1.2.0 and v1.1.0 and WebKit Autoloader X x-v1.3.2 installed from the Store, checked on the console by SHA-256 and removed (the WebKit file already on the console was the same bytes); the other 2 new items were not installed yet)**
 - [x] Release notes and a download progress bar on each card
 - [x] Import or share custom Store items as a file between PCs
 - [x] Known checksum pinned in the catalog for files that have no GitHub digest
@@ -315,33 +316,33 @@ network, the **Run full test** button on the Dashboard checks most of them in on
 
 - [x] Dashboard: **Run full test** (address, 6 services, FTP files, nexHEN settings, PKG state, shell, kernel log, store updates) **(v1.0: real PS5 run, 1 warn for autoload.txt, 0 fail)**
 - [x] Dashboard: **Safe write test** (adds one small test file in its own folder under `/data`, reads it back, renames it, deletes it, removes the folder, and `/data` has the same entries as before) **(v1.0: real PS5 run, 9 pass, /data unchanged)**
-- [ ] Settings: Find my PS5 and Save and test
+- [x] Settings: Find my PS5 and Save and test **(2026-12-24: Find my PS5 scanned 506 addresses and found 1 console with all 7 ports; Save kept the same host and ports; 6/6 services on)**
 - [ ] Jailbreak: download the installer and host tool, start the host tool, set the PS5 DNS, open Settings > User's Guide, and check the console jailbreaks
 - [ ] Jailbreak: read and save `autoload.txt`, then reboot the PS5 and check the payloads start
-- [ ] Payloads: send `hello-world/hello_world.elf`, search the library, and stop all payloads
+- [ ] Payloads: send `hello-world/hello_world.elf`, search the library, and stop all payloads **(2026-12-24: `hello_world.elf` (72,984 bytes, from `john-tornblom/ps5-payload-sdk` v0.9 `Payload.binaries.zip`, SHA-256 `ddd8713ad64c...`) sent to port 9021; the kernel log showed a coredump flow and the old sample exited by itself, process count back to 92. Library search filtered 10 rows to 1 with "garlic". Stop all payloads was NOT pressed: it counts the nexHEN payloads and system processes as stoppable (see section 3); fixed in v1.9, real-PS5 recheck pending. One test payload (`ps5-exporter.elf`) was started and stopped in the Processes test below)**
 - [x] PKG Installer: one small `.pkg` (watch upload, install, done), Browse PS5, free-space check, and the history card **(v1.0: Farming Simulator 25 `.pkg` installed on the real PS5)**
-- [ ] Processes: list processes with shsrv on, then stop one test payload
-- [ ] HEN: read services and startup payloads, save, restart nexHEN
-- [ ] Logs: live kernel log lines and colored warnings/errors
-- [ ] Store: Check installed, install and SHA-256, backup in `data/backups/`
+- [x] Processes: list processes with shsrv on, then stop one test payload **(2026-12-24: 92 processes listed; started `ps5-exporter.elf` from `/data/nexHEN/payloads` (PID 1726, then 1957), Monitor read exporter v0.3.2 (CPU, fan 12.8 %, 35.2 W, hottest 40 C), stopped it by PID, port 9100 closed, process count back to 92)**
+- [ ] HEN: read services and startup payloads, save, restart nexHEN **(2026-12-24: read worked (nexHEN only; 5 of 7 services on; 5 payload files, none autoload; options form read); Save of the same services kept `config.ini` byte for byte (SHA-256 `47770d05...`); Save of the startup payloads listed all 5 files present, and the original 320-byte file was put back byte for byte (SHA-256 `61356326...`). nexHEN was not restarted)**
+- [x] Logs: live kernel log lines and colored warnings/errors **(2026-12-24 browser: 436 live lines; 24 WARNING lines shown in amber (rgb(255, 197, 107)) and 6 ERROR lines in the bad color; filter "WARNING" showed 27 of 473 lines; no browser console messages)**
+- [x] Store: Check installed, install and SHA-256, backup in `data/backups/` **(2026-12-24: Check installed in the browser found 13 installed store items and marked PS5 App Dumper "Installed" (one API run: 368 of 399 entries without error, 10 installed, 31 GitHub timeouts). `ps5-tools.elf` v1.2.0 (10,050,848 bytes, SHA-256 `a5250afd...`) installed with the pinned hash verified and the console file matched by SHA-256, then removed. WebKit Autoloader X x-v1.3.2 installed over the same file already on the console: old copy kept in `data/backups/20261223-213157-webkit-autoloader-x-installer_v1.3.2_ps5.elf` with the same SHA-256, console file unchanged. PS5-Tools v1.1.0 (6,890,328 bytes, SHA-256 `e2777037...`) installed and removed)**
 - [x] Store: install ProsperoStore (app ZIP) with ShadowMountPlus on, open it on the PS5, then Install + Run RecompStore and Omega, and install Ghost Launcher and JB Store **(v1.0: apps installed from the Store on the real PS5)**
-- [ ] Files: preview an image, bookmark a folder, zip a folder, download it
-- [ ] Guides: search, category chips, Copy link, Open in Store, and a few links open
-- [ ] Game Dump: Start App Dumper (SHA-256 check, sent to 9021), and the page finds it on port 8081
-- [ ] Game Dump: access code prompt, Show code on TV, and Unlock with the code from the PS5 screen
+- [x] Files: preview an image, bookmark a folder, zip a folder, download it **(2026-12-24: JPG preview returned 1,344,905 bytes with the JPEG header; text preview read `payloads.ini` (320 chars); bookmark of `/data/nexHEN/payloads` showed a chip that stayed after reload and opened the folder, then was removed; a test folder with 2 files zipped (319 bytes, both names and contents correct), single file download matched, test files and folder removed)**
+- [x] Guides: search, category chips, Copy link, Open in Store, and a few links open **(2026-12-24 browser: 78 entries and 10 chips; search "dumper" showed 2 of 78; the Jailbreak chip showed 15 of 78; Copy link showed "Link copied."; Open in Store for PS5 App Dumper opened the Store with search "PS5 App Dumper" and 1 card; Check links: 78 checked, 76 OK, 1 blocked (onejailbreak.com HTTP 403), 1 broken (ps5-jb-guide.vercel.app HTTP 402))**
+- [x] Game Dump: Start App Dumper (SHA-256 check, sent to 9021), and the page finds it on port 8081 **(2026-12-24: PS5 App Dumper v2.10 sent to 9021; the page found it on port 8081 with 19 titles and targets `/mnt/usb0` and `/data`; the old copy was kept in `data/backups/`; stopped by PID 2004 after the checks, port 8081 closed, process count back to 92)**
+- [ ] Game Dump: access code prompt, Show code on TV, and Unlock with the code from the PS5 screen **(2026-12-24: the dumper unlocked itself from its `config.ini` token (needsCode false); Show code on TV returned ok. A typed code from the screen was not checked)**
 - [x] Game Dump: dump one small running game to a USB drive, watch the progress, then Save to PC and check the sizes **(v1.0: a disc game was dumped and copied to the PC)**
-- [ ] Game Dump: dump a game that is not running to console storage, then a queue of two titles
+- [x] Game Dump: dump a game that is not running to console storage, then a queue of two titles **(2026-12-24: Minecraft (`PPSA17221`, not running) dumped to `/data/homebrew/ps5-app-dumper/dumps/PPSA17221-app0_Minecraft`, 1,202,339,039 bytes, after App Dumper started the game and waited 30 s; then a queue of two titles `CUSA03817` Tales from the Borderlands (7,944,764,058 bytes) and `PPSA03499` New Tales from the Borderlands (48,835,632,100 bytes) dumped in order to the same `/data` folder, both done. An earlier queue try failed on the console: The Sims 4 (`CUSA09209`) launch rejected (0x80020060), then Minecraft relaunch refused (0x80a40044, required patch downloading). All three test dumps removed afterwards; timings: ~105 s for `CUSA03817`, ~15 min for `PPSA03499`)**
 - [ ] Game Dump: Stop dump, Cancel copy, Copy again (resume), Open folder and Remove on the PC copy
-- [ ] Game Dump: Save to PC on a game with DLC copies the game folder and all its DLC folders in one click, with their `.dump-info.json` files
-- [ ] Game Dump: Copy to PS5 puts the group back (game in `homebrew/`, DLC in `homebrew/ps5-app-dumper/dumps/`), asks before replacing folders that are still on the PS5, and the game starts from its folder with ShadowMountPlus
-- [ ] Game Dump: Copy to PS5 over FTP with the App Dumper off (drives listed, no free-space check)
-- [ ] Store: Check latest versions fills the version badges, Versions lists older releases, and one older ELF installs
+- [ ] Game Dump: Save to PC on a game with DLC copies the game folder and all its DLC folders in one click, with their `.dump-info.json` files **(2026-12-24: DLC part could not be run on this console. Installed DLC are listed for Borderlands 3 (`PPSA01462`, 6), Handsome Collection (`CUSA01401`, 2) and The Sims 4 (`CUSA09209`, 7), but while Borderlands 3 and Handsome Collection ran, App Dumper `POST /api/dump-dlc` answered `no DLC is mounted with this title - DLC that only unlock content are never mounted`, so no DLC dump folder could be made; The Sims 4 launch was rejected by the console (0x80020060). Save to PC itself was checked with a single game folder: Tales from the Borderlands `CUSA03817-app0_Tales_from_the_Borderlands`, 100 files, 7.4 GB, copied in 256 s with its `.dump-info.json` (398 bytes) and the sizes matched; still to verify with a real DLC folder)**
+- [ ] Game Dump: Copy to PS5 puts the group back (game in `homebrew/`, DLC in `homebrew/ps5-app-dumper/dumps/`), asks before replacing folders that are still on the PS5, and the game starts from its folder with ShadowMountPlus **(2026-12-24 partial: `CUSA03817-app0_Tales_from_the_Borderlands` went back to `/data/homebrew/CUSA03817-app0_Tales_from_the_Borderlands` (100 files, 7.4 GB, 241 s, sizes matched). Copying it again without Replace returned 409 `This folder is already on the PS5 (/data/homebrew/CUSA03817-app0_Tales_from_the_Borderlands). Press Copy to PS5 again to replace it...` with `exists: true`; with Replace it kept all 100 same-size files. ShadowMountPlus then showed the title mounted from that folder (`mountedFrom /data/homebrew/CUSA03817-app0_Tales_from_the_Borderlands`), but App Dumper launch of the PS4 title from the folder failed with `lnc 0x80551618` (trophy registration error), so the start from folder was not verified; DLC folder placement in `homebrew/ps5-app-dumper/dumps/` was not tested because no DLC dump folder could be made. The test folder was unlinked and removed)**
+- [ ] Game Dump: Copy to PS5 over FTP with the App Dumper off (drives listed, no free-space check) **(not run 2026-12-24; still to do)**
+- [x] Store: Check latest versions fills the version badges, Versions lists older releases, and one older ELF installs **(2026-12-24: refresh returned tags for 399 of 399 items; the release list for the 5 new items showed older versions; PS5-Tools v1.1.0 installed from the tag, SHA-256 `e2777037...` matched on the console, then removed)**
 - [x] Store: Padrino Store version check (v1.60 shown, update needed) and safe update to v1.73 on the real console, with staging check, swap, backup at `/data/ps5-aio-studio-backup/PPSA99059`, and the new version confirmed over FTP and the Store API
 - [x] Settings: PS5 backup list (real Padrino v1.60 backup), Delete on a test backup folder, Delete all clears the folder, bad/missing names are refused, and the keep-backup/auto-update checkboxes save and stay after reload; fake app update on the real console removes the old copy with **Keep the old app folder** off and keeps it on
 - [ ] Settings: turn **Auto-update installed apps when the Store opens** on while an app has a real newer release, and check that the Store updates it with no button press
-- [ ] Game Dump: a title served from a dump folder shows MOUNT, and its Dump button is off
+- [x] Game Dump: a title served from a dump folder shows MOUNT, and its Dump button is off **(2026-12-24 browser: 9 MOUNT badges on the Game Dump page; those Dump buttons were disabled with the note that the title runs from `/data/homebrew/...`, `/mnt/usb0/homebrew/...` or `/mnt/shadowmnt/...` instead of its package)**
 - [ ] Game Dump: the confirm before starting a game that closes the running game
-- [ ] Game Dump: dumps found over FTP when the App Dumper payload is off
+- [x] Game Dump: dumps found over FTP when the App Dumper payload is off **(2026-12-24: with the payload off, `/api/games` listed `PPSA19644-app0_Farming_Simulator_25`, state done, `/data`, title Farming Simulator 25)**
 
 ## v0.9 features (built, need a real PS5 test)
 
@@ -502,15 +503,16 @@ features that do not need a HEN switch or a console reboot.
 ## v1.7 - USB drive copy helper (source; included in the v1.8 release)
 
 - [x] **USB drive copy helper** on the Files page: `GET /api/usb/drives` lists USB drives
-  mounted on the PS5 with free space from shsrv `df`; `POST /api/usb/copy` copies small
-  files over FTP (to USB: saved payloads, PC payload library, screenshots, clips, PKGs, one
-  save folder; from USB: payloads, saves, screenshots, clips, PKGs to
-  `data/usb/<usbN>/<kind>`). Files over 64 MB and jobs over 256 MB are skipped; temp files
-  are removed; nothing is deleted on the console or the USB drive; mount, kind, user and
-  title ID values are checked
+  mounted on the PS5 with free space from shsrv `df`; `POST /api/usb/copy` copies files over
+  FTP (to USB: saved payloads, PC payload library, screenshots, clips, PKGs, one save
+  folder; from USB: payloads, saves, screenshots, clips, PKGs to
+  `data/usb/<usbN>/<kind>`). No file-count or size limit (v1.9 removed the old 64 MB per file,
+  256 MB per job and 400-file limits); temp files are removed; nothing is deleted on the
+  console or the USB drive; mount, kind, user and title ID values are checked
 - [x] Tests: `tests/test_features_v17.py` with a fake FTP client covers `df` parsing, mounted
   drive list with and without shsrv, copy PS5 payloads to USB and back, PC payload library
-  to USB, save folder to USB and back, large-file skip, bad mount/kind/user/title inputs and
+  to USB, save folder to USB and back, large-file copy (no size limit since v1.9), bad
+  mount/kind/user/title inputs and
   missing folders; 73 unit tests pass, plus `node tests/store_ui_test.mjs` and
   `node --check web/app.js`
 - [x] Browser preview on temp data with the real PS5: Files page showed `usb0: 57.3 GB free`
@@ -520,9 +522,8 @@ features that do not need a HEN switch or a console reboot.
   `data/usb/usb0/payloads`; all 3 files matched the console and the PC copies by SHA-256;
   the test folder on the USB drive was removed and `usb0` free space was unchanged
   (57.3 GB of 57.9 GB)
-- [ ] Still to run on a real PS5 for this helper: copy screenshots, clips, a PKG package and a
-  save folder from the PS5 to USB, and the PC payload library to USB (live run used the saved
-  payloads and USB-to-PC copy)
+- [x] Real PS5 2026-12-24: copied screenshots (26 files, 3,374,647 bytes), clips (22 files, 89,009,900 bytes), the PS5 save folder PPSA19644 (1 file, 6,291,456 bytes) and the PC payload library (8 files, 57,507,080 bytes; `BrowserPS5.elf` 115,956,736 bytes skipped as larger than 64 MB) to `/mnt/usb0/ps5-aio-studio/...`; every file matched the source by SHA-256; the USB test folders were removed and usb0 free space was back to the same bytes (61,525,406,515 free)
+- [ ] Still to run on a real PS5 for this helper: copy a PKG package from the PS5 to USB
 - [x] Next open additions (done in v1.8): remote catalog on GitHub, more Store items,
   compare a PC dump with the PS5 copy file by file, USB autoload helper
 
@@ -569,5 +570,71 @@ features that do not need a HEN switch or a console reboot.
   is public (`PS5-AIO-Studio v1.8 - Windows app`) and the asset digest from GitHub matches;
   commit `75488e8` and tag `v1.8` pushed; README and CHECKLIST hold no PS5 address or PC
   user name
-- [ ] Still to run on a real PS5: install one of the 5 new Store items; compare a full-size
-  game dump; save an autoload list with several payloads and wait lines to USB
+- [x] Real PS5 2026-12-24: PS5-Tools v1.2.0 and v1.1.0 installed and removed, and WebKit
+  Autoloader X x-v1.3.2 installed over the same file already on the console (SHA-256 stayed
+  the same); all three checked on the console by SHA-256; the payload folder is back to its
+  5 original files
+- [x] Real PS5 2026-12-24: autoload list with 4 payloads and wait lines (!1500, !500, !2000)
+  saved to `/mnt/usb0/ps5_autoloader/autoload.txt` (346 bytes) with the 4 payload ELFs
+  (3,604,776 bytes); every payload matched the PC library by SHA-256; `/data/ps5_autoloader`
+  was not created; the USB test folder was removed
+- [x] Real PS5 2026-12-24: compare a full-size game dump (Farming Simulator 25:
+  `PPSA19644-app0_Farming_Simulator_25`, 82,778 files, 35,190,814,522 bytes / 32.8 GB) with
+  the temp data folder linked to the real `data/dumps`; all 82,778 files and hashes matched
+  (0 missing, 0 extra, 0 different, 0 skipped) in 1,893 s (`ps5link/dumpcompare.py` reads with
+  up to 8 FTP connections at once; the 500,000-file and 64 GB limits were removed after this
+  test, so v1.9 hashes every file with no file-count or size limit)
+
+## v1.9 - Stop-all safety fix, app backup/restore to USB, big-game limits removed (released: GitHub release v1.9 with `PS5-AIO-Studio-v1.9.exe`)
+
+- [x] **Stop-all safety fix**: `ps5link/shell.py` has `classify_process`, `annotate_processes`
+  and `stop_process`; `/api/processes` returns `guard` (`system`, `core`, `service`,
+  `payload`), `stoppable` and `guardReason`; `POST /api/processes/stop` re-reads the live
+  process list and refuses protected PIDs with no `kill` sent. Core payloads: nexHEN, etaHEN,
+  OnionHEN, kstuff (and lite/ng), ShadowMountPlus, nanoDNS, Payload Manager (`pldmgr`,
+  `pldmgrx`, `payload-manager`), Elf Arsenal. System: `.elf`/`.self` names such as
+  `AgcCompositor.elf`, `orbis_audiod.elf`, `mini-syscore.elf`, `webrtc_daemon.self`,
+  `fs_cleaner.elf`, `eboot.bin`, and any command with a path outside `/data/` and the
+  USB/extended-storage folders. The page shows **Protected** for system/core rows and counts
+  only payload rows in **Stop all my payloads**; nexHEN services keep a warned Stop button
+- [x] **App backup and restore to USB**: `ps5link/appusb.py`, routes `GET /api/apps/usb`,
+  `POST /api/apps/usb/backup`, `POST /api/apps/usb/restore`, `POST /api/apps/usb/cancel`,
+  `GET /api/apps/usb/job`, and the Files page card **Back up an app to USB, or restore one**
+  (USB drive, installed app folder, Replace checkbox, backup list, status line, Stop).
+  Backup requires `eboot.bin` and `sce_sys/param.json`, checks free space when shsrv `df`
+  answers, copies every file through a temp folder one at a time and size-checks it, writes
+  the app and a `*.ps5-aio-studio-app.json` info file, and replaces an existing USB backup
+  only with Replace (new copy staged and checked first). Restore refuses while the app runs
+  (when shsrv answers), requires the same two files, stages to `/data/ps5-aio-studio-staging`
+  with the same count and byte checks, moves the old app folder to
+  `/data/ps5-aio-studio-backup/<title ID>`, swaps the staged folder in with rollback on
+  error, and refreshes existing `/user/appmeta` and `/user/app` metadata copies. Cancel or
+  error removes only the staging folder; the USB backup is never changed by a restore
+- [x] Tests: `tests/test_process_guard.py` (8 tests), `tests/process_guard_ui_test.mjs`,
+  `tests/test_features_v19.py` (18 tests with a fake FTP client: overview, backup, Replace,
+  free space, bad folder, upload failure and cancel cleanup, restore to empty console and
+  over an existing app, rollback on swap failure, running-app refusal, metadata refresh, job
+  lock and bad inputs); 117 unit tests pass, plus `node --check web/app.js`,
+  `node tests/store_ui_test.mjs` and Python compile. `tests/test_features_v17.py` checks that
+  large files are copied, and `tests/test_features_v18.py` checks that every compare file is
+  hashed with no size or count limit
+- [x] Real PS5 read-only check 2026-12-24: the Files page card showed 8 installed apps from
+  `/data/homebrew` with titles and versions (`/api/apps/usb`), `/api/apps/usb/job` returned
+  idle, and the browser console had no errors; no console file was changed. The shell server
+  did not answer in this pass, so the Processes page buttons and a real backup/restore job to
+  USB still need a live run
+- [x] Big-game limits removed (GTA-sized dumps, uploads and copies): `ps5link/dumpcompare.py`
+  hashes every file (no file-count or size limit; `HASH_WORKERS = 8` parallel FTP connections);
+  `ps5link/dumper.py` Save to PC / Copy to PS5 plans and uploads have no file-count cap (old
+  2,000,000-file cap removed); `ps5link/appusb.py` has no file-count cap (old 200,000-file
+  cap removed); `ps5link/usbcopy.py` copies files of any size (old 64 MB, 256 MB and 400-file
+  limits removed); `app.py` has no 1 GB cap for a Store app ZIP at a link and no 64 GB cap
+  for a PKG at a link without a Content-Length. `web/index.html`, README and CHECKLIST are
+  updated; local checks pass (117 unit tests, node checks, Python compile)
+- [x] v1.9 Windows `.exe` and GitHub release: `build_windows.py` built
+  `dist/PS5-AIO-Studio-v1.9.exe` (14,999,702 bytes, SHA-256
+  `c27413634a1ec55ee4a33310099d025240a4c35e40f22fe46944d87d1689d875`); the `.exe` was
+  started with temp data and the server mode (`--run-app --no-browser`): `/api/config`
+  returned version 1.9 and the page showed the new no-limit compare text; GitHub release
+  `v1.9` (`PS5-AIO-Studio v1.9 - Windows app`) with the `.exe` asset, tag `v1.9`; README and
+  CHECKLIST hold no PS5 address or PC user name

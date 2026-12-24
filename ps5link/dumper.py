@@ -38,7 +38,6 @@ PORT_COUNT = 10            # 8081 to 8090, as the payload walks up
 PROBE_TIMEOUT = 0.9
 CALL_TIMEOUT = 8.0
 
-MAX_COPY_FILES = 2000000
 MAX_COPY_DEPTH = 32
 MIN_FREE_SPACE = 512 * 1024 * 1024  # keep this much free on the PC drive
 
@@ -577,7 +576,6 @@ class _CopyCancelled(Exception):
 
 
 MAX_COPY_FOLDERS = 1024
-MAX_UPLOAD_FILES = 2000000
 
 _copy_lock = threading.Lock()
 _copy = {
@@ -688,8 +686,6 @@ def _plan_tree(client, remote):
                 walk(entry["path"], child, depth + 1)
             else:
                 files.append((entry["path"], child, int(entry.get("size") or 0)))
-                if len(files) > MAX_COPY_FILES:
-                    raise DumperError("The dump folder has more than %d files." % MAX_COPY_FILES)
 
     walk(remote, "", 0)
     return dirs, files
@@ -721,8 +717,6 @@ def _plan_local_tree(local):
                     walk(entry.path, child, depth + 1)
                 elif entry.is_file(follow_symlinks=False):
                     files.append((entry.path, child, int(entry.stat(follow_symlinks=False).st_size)))
-                    if len(files) > MAX_UPLOAD_FILES:
-                        raise DumperError("The folder has more than %d files." % MAX_UPLOAD_FILES)
             except OSError:
                 continue
 
@@ -787,8 +781,6 @@ def _remote_size_map(client, remote):
                 walk(entry["path"], child, depth + 1)
             else:
                 sizes[child] = int(entry.get("size") or 0)
-                if len(sizes) > MAX_UPLOAD_FILES:
-                    raise DumperError("The folder on the PS5 has more than %d files." % MAX_UPLOAD_FILES)
 
     walk(remote, "", 0)
     return sizes
