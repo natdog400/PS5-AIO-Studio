@@ -6,9 +6,113 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.10 released)
+## What it does today (v1.11 released)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+New in v1.11:
+
+- **Leftover temp files and `.part` files are removed on start**: when the app closes,
+  crashes or the PC loses power during a copy, upload or download, temp files and `.part`
+  files can stay on the PC. Before the server takes requests on the next start it removes
+  everything in `data/tmp` (work folders and resumable upload files), `*.part` files in
+  `data/payloads`, `data/dumps` and `data/cache`, and hidden `.ps5aio-*.part` files in
+  `data/usb` (`ps5link/cleanup.py`). The cleanup runs only after the port is bound, so a
+  second app that cannot start never deletes files of a running one. Files outside the
+  app data folder are not touched, a link is removed and not followed, and a missing or
+  locked file never stops the start. The server prints one line with the number of files
+  removed when it removed any.
+- **Copy from USB and Copy to USB leave no old `.part` files**: **Copy from USB** now
+  downloads each file to a hidden `.ps5aio-<id>.part` name in the target folder, so a real
+  file named `*.part` copied from the USB drive is never removed by the start cleanup.
+  **Copy to USB** removes old `*.part` files under `<usb>/ps5-aio-studio` on the USB drive
+  when a copy job starts (the game dump **Copy to PS5** already did this); a real file that
+  ends in `.part` is copied again if it is still in the source folder. Local checks for
+  these changes: Python compile, `node --check web/app.js`, `node tests/store_ui_test.mjs`,
+  `node tests/process_guard_ui_test.mjs` and 135 unit tests pass (`tests/test_cleanup.py`
+  has 4 tests; `tests/test_features_v17.py` has 23 tests). Real PS5 run on 2026-12-24
+  with a temp data folder: start removed 9 leftover temp and `.part` files and printed
+  the count, kept normal files and a real `.part` file in `data/usb`; a **Copy to USB**
+  job removed 2 stale `.part` files under `/mnt/usb0/ps5-aio-studio` and kept a
+  non-`.part` file; **Copy from USB** copied the test file back with matching bytes and
+  left no `.part` file. All test files were removed from the USB drive and the temp
+  data folder was removed.
+- **Copy to PS5 makes the game files FSELF files**: after **Copy to PS5** copies a game
+  folder and checks the file sizes, the app asks the App Dumper on the PS5 to turn the game
+  folder's plain ELF files into FSELF files (`POST /api/dumps/fself`, the same as the
+  **FSELF** button on the App Dumper's Dumps page). ShadowMountPlus starts a game from its
+  folder only with FSELF files. The plain copies stay in `<folder>/decrypted/` on the PS5
+  and the dump info gets `"fself": 1`; DLC folders are not changed. When the App Dumper is
+  off or busy, the copy still finishes, and the message says that the FSELF step did not
+  run and how to run it again. Real PS5 check 2026-12-24: the PS5 dump
+  `PPSA19644-app0_Farming_Simulator_25` (made with FSELF off) failed to start from
+  `/data/homebrew/...` with `lnc 0x80020008` (SELF auth); after FSELF (4 files) it launched
+  and the App Dumper showed it running from that folder. A new PS4 dump of `CUSA03817`
+  (`fself: 0`) was saved to this PC, copied to
+  `/data/homebrew/CUSA03817-app0_Tales_from_the_Borderlands` (100 files, 7.4 GB, 285 s),
+  and the new step made 4 files FSELF, but the launch still failed with the trophy error
+  (`0x80551618`), so PS4 folder dumps do not start on this console (firmware 13.40,
+  kstuff-ng; the upstream fixes in kstuff-lite PR #107 and #108 are not in a release and
+  cover 13.60 only). All test dumps, info files and the new dump log were removed;
+  `/data/homebrew`, `/data/homebrew/ps5-app-dumper/dumps`, `/mnt/usb0`,
+  `/user/app/CUSA03817` and `/system_data/priv/appmeta/CUSA03817` match their state before
+  the test. Local checks: Python compile, `node --check web/app.js`, the two Node UI tests
+  and 143 unit tests pass (`tests/test_dumper_fself.py` has 8 tests).
+- **Copy to PS5 over FTP with the App Dumper off**: with the App Dumper off, the Copy to PS5
+  panel lists the drives it can open over FTP (`/data` and the mounted USB or extended
+  drives; empty `/mnt/usbN` and `/mnt/extN` mount folders are no longer shown, like the
+  Files page drive list), with no free-space value, and the copy does not check free space.
+  The Copy to PS5 panel and the copy messages no longer say that a game starts from its
+  folder: after FSELF a **PS5** game folder starts from its folder, and a **PS4** game
+  folder still stops with the trophy error (`0x80551618`) on the tested console. Real PS5
+  run 2026-12-24 with the App Dumper stopped (port 8081 closed) through the app server with
+  a temp data folder: `GET /api/games/restore/targets` returned `source: "ftp"` and only
+  `/data` and `/mnt/usb0` in 1.4 s (`freeBytes` 0), where it first also listed empty
+  `/mnt/usb1` to `/mnt/usb7` and `/mnt/ext0` (ShadowMountPlus storage showed only `/mnt/usb0`
+  mounted; `restore_targets_ftp` was fixed and has a test). A 64 B test dump
+  `PPSA99999-app0_Test` went to `/mnt/usb0/homebrew/PPSA99999-app0_Test`: copy `done`,
+  `verified: true`, message `Copied 1 files (64 B) from 1 folder to the PS5. The sizes match
+  the files on this PC. The App Dumper is off, so the game files were left as plain ELF
+  files. Start App Dumper, then press Copy to PS5 again to turn them into FSELF files.`,
+  history entry `To PS5` ok. The test folder on the USB drive and the temp data folder were
+  removed; App Dumper was started again (port 8081) and the `PPSA19644` dump info is
+  unchanged. Local checks: Python compile, `node --check web/app.js`, the two Node UI tests
+  and 144 unit tests pass (`tests/test_dumper_fself.py` has 9 tests).
+- **Stop dump, Cancel copy, Copy again, Open folder and Remove**: real PS5 check 2026-12-24 with
+  a temp data folder and the app server (API, not the page buttons). Minecraft (`PPSA17221`)
+  was refused by the console (`0x80a40044`), so Tales from the Borderlands (`CUSA03817`,
+  7.4 GB) was used. **Stop dump** during a running dump (315,882,327 bytes copied of
+  7,943,239,834) answered `Stopping the dump. What was copied so far stays on the PS5 as an
+  unfinished dump.`; the dump job went to `aborted` (`Dump stopped,
+  /data/homebrew/ps5-app-dumper/dumps is incomplete`), the game stayed running, and the
+  unfinished folder and info file stayed on the PS5. A full dump of the running game took
+  84 s (100 files, 7,953,267,845 bytes). **Save to PC** was cancelled after 5 files
+  (4,806 bytes): state `cancelled`, the 5 files stayed on the PC and no `.part` file stayed.
+  **Copy again** skipped the 5 files, copied the other 95 and finished `done`, `verified: true`,
+  `Copied 100 files (7.4 GB) from 1 folder to this PC. The sizes match the files on the PS5.`;
+  the dump info file was copied next to the folder (same JSON, CRLF line endings on Windows).
+  **Open folder** opened Windows Explorer at the temp `data/dumps` folder (seen on screen, then
+  closed). **Remove** answered `Removed CUSA03817-app0_Tales_from_the_Borderlands from this
+  PC.` and the folder and info file were gone from `data/dumps`. Cleanup: the game was closed
+  (no title running), the test dump folder, its info file and the 2 new dump logs were removed,
+  `log.txt` and `dumper.log` were restored to their bytes before the test, and App Dumper was
+  started again (port 8081): the console matched the state before the test (`dumper.log` has
+  only the 2 start lines added), the `PPSA19644` dump info is unchanged, and the temp data
+  folder was removed.
+
+- **Local checks for v1.11**: Python compile (`app.py`, `ps5link/*.py`, `tests/*.py`),
+  `node --check web/app.js`, `node tests/store_ui_test.mjs`,
+  `node tests/process_guard_ui_test.mjs` and 144 unit tests pass (`tests/test_cleanup.py`
+  has 4 tests, `tests/test_dumper_fself.py` has 9 tests, `tests/test_features_v17.py` has
+  23 tests). The v1.11 `.exe` was started with temp data and the server mode
+  (`--run-app --no-browser`): `/api/config` returned version 1.11, the page showed the new
+  Copy to PS5 and FSELF text, and a start with a leftover file in `data/tmp` removed it and
+  printed `Removed 2 temp or .part files left by an earlier run.` v1.11 is published:
+  `dist/PS5-AIO-Studio-v1.11.exe` (15,014,225 bytes, SHA-256
+  `3502cf733c0ab811bcfaf6df09ac02e186788d88765c44d7b7cb2e89436596b6`) is attached to the
+  GitHub release `v1.11` and the GitHub asset digest matches. Latest published release:
+  v1.11. Still to run on the real PS5: press the Processes page buttons and the Game Dump
+  page buttons in a browser.
 
 New in v1.10:
 
@@ -51,8 +155,7 @@ New in v1.10:
   `/api/config` returned version 1.10 and the page showed the new USB copy card text. v1.10
   is published: `dist/PS5-AIO-Studio-v1.10.exe` (15,006,988 bytes, SHA-256
   `7e6a4f3c76f50668ec24aac9288ecc3e9ac1646ce7b77948978512aff2302290`) is attached to the
-  GitHub release `v1.10` and the GitHub asset digest matches. Latest published release: v1.10.
-  The Processes page buttons still need a real run: shsrv did not answer in this pass.
+  GitHub release `v1.10` and the GitHub asset digest matches. The Processes page buttons still need a real run: shsrv did not answer in this pass.
 
 New in v1.9:
 
@@ -663,7 +766,9 @@ result to this PC.
   close ShadowMountPlus or move that dump away first. DLC with content of its own is dumped
   with the game, each as its own folder next to the game's.
   Decryption, FSELF and backport stay at the payload's defaults; use **Open App Dumper
-  page** to change them or to move, rename or delete dumps on the PS5.
+  page** to change them or to move, rename or delete dumps on the PS5. **Copy to PS5**
+  makes the game files FSELF files afterwards, so a PS5 dump made with FSELF off can start
+  from its folder.
 - **Convert on the PC**: the **Convert a PC dump to FPKG** card builds a `.pkg` (FPKG), a
   `.ffpkg` or an `.exfat` image in `data/dumps` next to the dump folder, with live progress
   (stage, percentage, size, speed, ETA). A 100 GB game needs about 100 GB free on this PC.
@@ -685,22 +790,37 @@ result to this PC.
   keeps files on the PS5 that have the same size (also after a cancel), sends the other files,
   replaces files whose size differs, and removes files in that folder on the PS5 that are not
   in the copy on this PC. Every size is checked at the end, and the history card shows a
-  **To PS5** entry.
-- **Playing DLC from folders**: a game copied back starts from its folder with ShadowMountPlus.
+  **To PS5** entry. After that check, when the App Dumper is on, the app asks it to turn the
+  game folder's plain ELF files into FSELF files (`POST /api/dumps/fself`, the same as the
+  **FSELF** button on its Dumps page), because ShadowMountPlus starts a game from a folder
+  only with FSELF files. The plain copies stay in `<folder>/decrypted/` and the dump info
+  gets `"fself": 1`. DLC folders are not changed. If the App Dumper is off or busy, the copy
+  still finishes and the message says that the FSELF step did not run. A **PS5** game folder
+  then starts from its folder. A **PS4** game folder on the tested console (firmware 13.40,
+  kstuff-ng) mounts but stops before it starts with a trophy error (`0x80551618`), also
+  after FSELF (upstream ShadowMountPlus issue #252 and kstuff-lite PR #107 and #108, no
+  release with the fix yet), so the Copy to PS5 panel and the copy messages do not say
+  that a game starts from its folder after FSELF.
+- **Playing DLC from folders**: a PS5 game copied back starts from its folder with
+  ShadowMountPlus; a PS4 game folder still stops with the trophy error on the tested console.
   DLC folders are copied with it and are found by the App Dumper again, but a game started from
   a folder does not load DLC by itself. To play DLC from dumps, the PS5 needs dlc_emu (not set
   up by this app, not tested yet).
 - **When the payload is off**: the page looks for dumps in the default dump folders over FTP
   (`/data/homebrew/ps5-app-dumper/dumps`, `/mnt/usb*/homebrew/ps5-app-dumper/dumps`), grouped by
   game, so a dump can still be copied to the PC. **Copy to PS5** also works over FTP; then the
-  page lists the drives it can see (`/data`, `/mnt/usb*`, `/mnt/ext*`) and free space is not
-  known or checked.
+  page lists the drives it can open (`/data` and mounted `/mnt/usb*` or `/mnt/ext*` drives;
+  empty mount folders are not shown) and free space is not known or checked, and the game
+  files stay plain ELF files. Start the App Dumper and press
+  Copy to PS5 again (or **FSELF** on its Dumps page) to turn the game files into FSELF
+  files; a PS5 game folder then starts from its folder, and a PS4 game folder still stops
+  with the trophy error on the tested console.
 - **Only your own games**: dump only games you own, for your personal backup. Do not share or
   sell dumps.
 
 ## Requirements
 
-- **Windows (no Python needed)**: download `PS5-AIO-Studio-v1.10.exe` from the Releases page
+- **Windows (no Python needed)**: download `PS5-AIO-Studio-v1.11.exe` from the Releases page
   on GitHub and double-click it. Windows may show a SmartScreen warning because the file has
   no paid publisher signature: press **More info**, then **Run anyway**. The app keeps its
   `data` folder next to the `.exe` (or in `%LOCALAPPDATA%\PS5-AIO-Studio\data` when that
@@ -726,7 +846,7 @@ The server listens on localhost only. All paths are relative to the folder that 
 
 ### Launcher
 
-With the Windows `.exe`, double-click `PS5-AIO-Studio-v1.10.exe`. From source,
+With the Windows `.exe`, double-click `PS5-AIO-Studio-v1.11.exe`. From source,
 double-click `launcher.cmd` on Windows, run `./launcher.sh` on macOS or Linux, or run
 `python launcher.py` to open the launcher window. It
 has one place to start and stop PS5-AIO-Studio on this PC, open the app in the browser, and

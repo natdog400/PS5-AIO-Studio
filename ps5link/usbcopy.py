@@ -10,6 +10,10 @@ before the copy starts: the USB drive space when the PS5 shell server (shsrv)
 answers, and the PC space always.
 USB targets live in /mnt/usbN/ps5-aio-studio/<kind>/; USB files copied back
 go to data/usb/<usbN>/<kind>/.
+Old .part files under /mnt/usbN/ps5-aio-studio on the USB drive, left by a
+closed app, are removed when a copy job starts. Files copied from the USB
+drive download to a hidden .ps5aio-<id>.part name first, so a real file named
+*.part is not touched by the start cleanup.
 
 The Files page runs a copy as a background job with progress and a Stop
 button. copy() runs the same work now and returns the result.
@@ -139,6 +143,37 @@ def _delete_quietly(client, path):
         client.delete(path)
     except ftpclient.FTPError:
         pass
+
+
+def _clean_remote_parts(client, root):
+    """Remove .part files under the app folder on the USB drive left by a closed app.
+
+    Only the app folder <usb>/ps5-aio-studio is read. A real file that ends in
+    .part is copied again if it is still in the source folder.
+    """
+    removed = 0
+
+    def walk(folder, depth):
+        nonlocal removed
+        try:
+            entries = client.listdir(folder)
+        except ftpclient.FTPError:
+            return
+        for entry in entries:
+            name = str(entry.get("name") or "")
+            path = entry.get("path") or posixpath.join(folder, name)
+            if entry.get("dir"):
+                if depth < 6:
+                    walk(path, depth + 1)
+            elif name.lower().endswith(".part"):
+                try:
+                    client.delete(path)
+                    removed += 1
+                except ftpclient.FTPError:
+                    pass
+
+    walk(root, 0)
+    return removed
 
 
 def _free_bytes(cfg, mount):
@@ -422,6 +457,7 @@ def _run_copy(cfg, spec, update=None, add=None, cancelled=None):
                 client.listdir(mount)
             except ftpclient.FTPError:
                 raise UsbCopyError("The USB drive %s is not mounted on the PS5 now." % mount)
+            _clean_remote_parts(client, posixpath.join(mount, USB_ROOT))
             if direction == "to_usb":
                 if kind == "pc_payloads":
                     target_root = posixpath.join(mount, USB_ROOT, "payloads")
@@ -550,7 +586,9 @@ def _run_copy(cfg, spec, update=None, add=None, cancelled=None):
                     update(currentFile=rel)
                     local = os.path.join(target_root, rel.replace("/", os.sep))
                     os.makedirs(os.path.dirname(local), exist_ok=True)
-                    part = local + ".part"
+                    part = os.path.join(
+                        os.path.dirname(local), ".ps5aio-" + uuid.uuid4().hex[:12] + ".part"
+                    )
                     try:
                         client.download(remote_path, part, progress=add, should_cancel=cancelled)
                     except ftpclient.FTPCancelled:

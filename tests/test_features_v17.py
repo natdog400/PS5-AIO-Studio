@@ -332,7 +332,18 @@ class UsbCopyTests(unittest.TestCase):
         self.assertEqual(st["target"], "data/usb/usb0/payloads")
         with open(os.path.join(self.temp, "usb", "usb0", "payloads", "one.elf"), "rb") as f:
             self.assertEqual(f.read(), b"1" * 30)
+        self.assertEqual(os.listdir(os.path.join(self.temp, "usb", "usb0", "payloads")), ["one.elf"])
         self.assertEqual(os.listdir(os.path.join(self.temp, "tmp")), [])
+
+    def test_copy_removes_old_part_files_on_usb(self):
+        self.ftp.add_file("/mnt/usb0/ps5-aio-studio/payloads/old.elf.part", b"old")
+        self.ftp.add_file("/mnt/usb0/ps5-aio-studio/payloads/sub/stale.bin.part", b"stale")
+        self.ftp.add_file("/mnt/usb0/ps5-aio-studio/payloads/keep.elf", b"k" * 4)
+        res = usbcopy.copy(CFG, {"mount": "/mnt/usb0", "direction": "from_usb", "kind": "payloads"})
+        self.assertNotIn("/mnt/usb0/ps5-aio-studio/payloads/old.elf.part", self.ftp.files)
+        self.assertNotIn("/mnt/usb0/ps5-aio-studio/payloads/sub/stale.bin.part", self.ftp.files)
+        self.assertEqual([c["name"] for c in res["copied"]], ["keep.elf"])
+        self.assertEqual(os.listdir(os.path.join(self.temp, "usb", "usb0", "payloads")), ["keep.elf"])
 
     def test_job_stop_mid_file_removes_part_file(self):
         self.ftp.add_dir("/mnt/usb0")

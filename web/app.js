@@ -4700,7 +4700,7 @@ function renderRestorePanel(d, g, copyActive) {
       + '<label class="check" title="Delete the old folder on the PS5 before the copy. Leave it off to be asked before anything is replaced."><input id="games-restore-replace" type="checkbox"' + (r.overwrite ? " checked" : "") + (lock ? " disabled" : "") + "> Replace folders that are already on the PS5</label>"
       + '<button class="btn btn-primary btn-sm" id="games-restore-go" type="button"' + (disabled ? " disabled" : "") + ">" + icon("upload") + "<span>" + (r.busy ? "Starting..." : (copyActive ? "Copy running..." : "Copy to PS5")) + "</span></button>";
     if (r.source === "ftp") {
-      body += '<span class="games-dest-note">The App Dumper is off, so the free space on the PS5 is not known and is not checked. Start the App Dumper to see free space.</span>';
+      body += '<span class="games-dest-note">The App Dumper is off, so the free space on the PS5 is not known and is not checked, and the game files stay plain ELF files. Start the App Dumper before the copy to see free space and turn the game files into FSELF files.</span>';
     }
   }
   const html = `<div class="games-restore">
@@ -4708,7 +4708,7 @@ function renderRestorePanel(d, g, copyActive) {
       <div class="head-icon tint-blue">${icon("upload")}</div>
       <div class="head-text">
         <h2>Copy ${esc(r.title || r.folder)} to the PS5 <span class="badge b-blue">${esc(bits.join(" + ") || "1 folder")}</span></h2>
-        <p class="muted small">Game folders go to <code>homebrew/</code>, where ShadowMountPlus finds them. DLC folders go to <code>homebrew/ps5-app-dumper/dumps/</code>, out of the game scan paths. Close the game on the PS5 before you replace a folder.</p>
+        <p class="muted small">Game folders go to <code>homebrew/</code>, where ShadowMountPlus finds them. The App Dumper then turns their executables into FSELF files, so a PS5 game folder starts from its folder. A PS4 game folder still stops before it starts with a trophy error on the tested console. DLC folders go to <code>homebrew/ps5-app-dumper/dumps/</code>, out of the game scan paths. Close the game on the PS5 before you replace a folder.</p>
       </div>
       <div class="queue-head-actions"><button class="btn btn-soft btn-sm" type="button" data-game-restore-cancel>${icon("x")}<span>Hide</span></button></div>
     </div>

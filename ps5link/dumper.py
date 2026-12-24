@@ -37,6 +37,7 @@ DEFAULT_PORT = 8081
 PORT_COUNT = 10            # 8081 to 8090, as the payload walks up
 PROBE_TIMEOUT = 0.9
 CALL_TIMEOUT = 8.0
+FSELF_TIMEOUT = 300.0   # turning a big game folder's executables into FSELF files
 
 MAX_COPY_DEPTH = 32
 MIN_FREE_SPACE = 512 * 1024 * 1024  # keep this much free on the PC drive
@@ -389,10 +390,10 @@ def unlock_with_code(host, port, code):
     return token
 
 
-def _post(host, port, ftp_cfg, path, params):
+def _post(host, port, ftp_cfg, path, params, timeout=CALL_TIMEOUT):
     token = ensure_token(host, port, ftp_cfg)
     try:
-        return _http(host, port, "POST", path, dict(params, token=token))
+        return _http(host, port, "POST", path, dict(params, token=token), timeout=timeout)
     except DumperError as exc:
         if exc.status not in (401, 403):
             raise
@@ -402,7 +403,7 @@ def _post(host, port, ftp_cfg, path, params):
     forget_token(host, port)
     try:
         token = ensure_token(host, port, ftp_cfg, force=True)
-        return _http(host, port, "POST", path, dict(params, token=token))
+        return _http(host, port, "POST", path, dict(params, token=token), timeout=timeout)
     except DumperError:
         forget_token(host, port)
         raise
@@ -437,6 +438,22 @@ def launch_title(host, port, ftp_cfg, title_id, force=True):
     if force:
         params["force"] = "1"
     return _post(host, port, ftp_cfg, "/api/launch", params)
+
+
+def fself_dump(host, port, ftp_cfg, mount, dir_name, folder):
+    """Turn the plain ELF files of a dump on the PS5 into FSELF files.
+
+    POST /api/dumps/fself (App Dumper 2.10): ShadowMountPlus starts a game from
+    its folder only when its executables are FSELF files. A dump made with the
+    FSELF option off (the default) keeps plain ELF files; the App Dumper then
+    saves the plain copies under <folder>/decrypted/ and sets "fself": 1 in the
+    dump info.
+    """
+    return _post(host, port, ftp_cfg, "/api/dumps/fself", {
+        "mount": safe_mount(mount),
+        "dir": safe_rel(dir_name),
+        "folder": safe_folder(folder),
+    }, timeout=FSELF_TIMEOUT)
 
 
 def start_queue(host, port, ftp_cfg, title_ids, disc_ids, target, replace=False):
@@ -805,8 +822,11 @@ def restore_targets_ftp(ftp_cfg):
     with ftpclient.PS5FTP(ftp_cfg) as client:
         for mount in mounts:
             try:
-                client.listdir(mount)
+                entries = client.listdir(mount)
             except ftpclient.FTPError:
+                continue
+            if mount != "/data" and not entries:
+                # An empty /mnt/usbN or /mnt/extN folder is not a mounted drive.
                 continue
             found.append({
                 "mount": mount, "internal": mount == "/data", "writable": True,
@@ -1116,6 +1136,54 @@ def _upload_worker(ftp_cfg, items, title):
                 _copy_folder_set(index, state="done" if not folder_missing else "error")
             if missing:
                 raise ftpclient.FTPError("%d files on the PS5 do not match the sizes on this PC." % missing)
+
+            # ShadowMountPlus starts a game from its folder only when its executables
+            # are FSELF files. A dump made with the FSELF option off keeps plain ELF
+            # files, so the App Dumper turns them into FSELF files now (POST
+            # /api/dumps/fself, the same as its FSELF button). This needs the App
+            # Dumper on; without it the files are still copied, with a note.
+            game_items = [item for item in items if item.get("kind") == "game"]
+            fself_files = 0
+            if game_items:
+                _copy_set(message="Making the game files start from their folder...")
+                host = str((ftp_cfg or {}).get("host") or "").strip()
+                port = find(host, cached_port(host)) if host else None
+                if not port:
+                    notes.append(
+                        "The App Dumper is off, so the game files were left as plain ELF files. Start App "
+                        "Dumper, then press Copy to PS5 again to turn them into FSELF files"
+                    )
+                for item in game_items:
+                    if _copy_cancel.is_set():
+                        raise _CopyCancelled()
+                    if not port:
+                        break
+                    dir_name = posixpath.dirname(item["remote"])[len(item["mount"]):].strip("/")
+                    _copy_set(message="Turning the files of %s into FSELF files..." % item["folder"])
+                    try:
+                        result = fself_dump(host, port, ftp_cfg, item["mount"], dir_name, item["folder"])
+                    except DumperError as exc:
+                        if exc.status in (404, 405):
+                            reason = "this App Dumper version has no FSELF option; update the App Dumper"
+                        else:
+                            reason = str(exc)
+                        notes.append(
+                            "%s was not turned into FSELF files (%s). "
+                            "Press Copy to PS5 again later, or press FSELF on its Dumps page in the App Dumper"
+                            % (item["folder"], reason)
+                        )
+                        continue
+                    try:
+                        converted = max(0, int(result.get("converted") or 0))
+                    except (TypeError, ValueError):
+                        converted = 0
+                    fself_files += converted
+                if fself_files:
+                    notes.append(
+                        "%d file%s in the game folder %s became FSELF file%s"
+                        % (fself_files, "" if fself_files == 1 else "s", game_items[0]["folder"],
+                           "" if fself_files == 1 else "s")
+                    )
             note = (" " + "; ".join(notes) + ".") if notes else ""
 
         _copy_set(
@@ -1124,8 +1192,8 @@ def _upload_worker(ftp_cfg, items, title):
                 total_files, _fmt_size(total_bytes), _folders_label(items), note,
             ),
         )
-        message = "Copied the dump %s to the PS5 (%s, %s)." % (
-            title or items[0]["folder"], _folders_label(items), _fmt_size(total_bytes),
+        message = "Copied the dump %s to the PS5 (%s, %s).%s" % (
+            title or items[0]["folder"], _folders_label(items), _fmt_size(total_bytes), note,
         )
         history.add(
             "restore", title or items[0]["folder"], target=items[0].get("mount") or items[0]["remote"],

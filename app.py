@@ -28,7 +28,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ps5link import (
-    __version__, appupdate, appusb, autoloader, console, discover, dumpcheck, dumpcompare, dumper, forge, ftpclient, guidemeta, hens, hexview,
+    __version__, appupdate, appusb, autoloader, cleanup, console, discover, dumpcheck, dumpcompare, dumper, forge, ftpclient, guidemeta, hens, hexview,
     history, klog, linkcheck, media, mediapreview, monitor, nexhen, payloadmeta, payloads, pkg, remotecatalog, saves, selftest, services,
     settings, shell, snapshots, store, usbcopy,
 )
@@ -4036,6 +4036,17 @@ def main(argv=None):
         print("Cannot listen on %s:%d. %s" % (args.bind, args.port, exc), file=sys.stderr)
         print("The port may be in use. Try another port: python app.py --port 9000", file=sys.stderr)
         return 1
+    # The port is ours now, so no job runs here: remove temp and .part files from an earlier run.
+    try:
+        cleaned = cleanup.clean_local()
+        removed = int(cleaned.get("files") or 0)
+        if removed:
+            print(
+                "Removed %d temp or .part file%s left by an earlier run." % (removed, "" if removed == 1 else "s"),
+                flush=True,
+            )
+    except Exception:
+        pass
     allowed = {"127.0.0.1", "localhost", "::1"}
     bind_name = (args.bind or "").strip().lower().strip("[]")
     if bind_name and bind_name not in ("0.0.0.0", "::"):
