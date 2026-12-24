@@ -59,6 +59,7 @@ const state = {
   updates: { items: [], loaded: false, loading: false, applying: false, error: "", time: 0 },
   repos: { items: [], loaded: false, open: null, releases: {}, busy: "" },
   dumpcheck: { timer: null, active: false, state: "idle", result: null },
+  dumpcompare: { timer: null, active: false, state: "idle", result: null, folder: "" },
   forge: { data: null, timer: null, folder: "", format: "pkg" },
   page: "dashboard",
   storeFilter: { q: "", cat: "All" },
@@ -405,6 +406,38 @@ async function loadStoreLatest(refresh) {
     if (btn.dataset.old) btn.innerHTML = btn.dataset.old;
   }
   renderStore();
+}
+
+async function refreshRemoteCatalog(kind, btn) {
+  if (btn && btn.disabled) return;
+  const old = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span><span>Checking...</span>';
+  }
+  try {
+    const res = await api("/api/catalog/remote?kind=" + encodeURIComponent(kind) + "&refresh=1");
+    if (kind === "store") {
+      const data = await api("/api/store");
+      state.catalog = data.items || [];
+      renderStoreCats();
+      renderStore();
+    } else {
+      const data = await api("/api/resources");
+      state.guides.items = data.items || [];
+      state.guides.loaded = true;
+      renderGuideCats();
+      renderGuides();
+    }
+    toast(res.message || "Online catalog checked.", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = old;
+    }
+  }
 }
 
 async function toggleVersions(btn) {
@@ -3606,6 +3639,35 @@ async function jailHostAction(action) {
   renderJailHost();
 }
 
+async function loadAutoUsbDrives() {
+  const sel = $("#auto-usb-mount");
+  if (!sel) return;
+  const old = sel.value;
+  sel.innerHTML = '<option value="">Looking for USB drives...</option>';
+  try {
+    const data = await api("/api/usb/drives");
+    const drives = data.drives || [];
+    sel.innerHTML = drives.length
+      ? drives.map((d) => `<option value="${esc(d.mount)}">${esc(d.name)}${d.space_known ? " - " + fmtBytes(d.free) + " free" : ""}</option>`).join("")
+      : '<option value="">No USB drive seen</option>';
+    if (drives.some((d) => d.mount === old)) sel.value = old;
+  } catch (e) {
+    sel.innerHTML = '<option value="">' + esc(e.message) + "</option>";
+  }
+}
+
+function updateAutoDest() {
+  const dest = ($("#auto-dest") && $("#auto-dest").value) || "ps5";
+  const sel = $("#auto-usb-mount");
+  const btn = $("#auto-save");
+  if (sel) sel.hidden = dest !== "usb";
+  if (btn) {
+    const span = btn.querySelector("span");
+    if (span) span.textContent = dest === "usb" ? "Save autoload.txt to USB" : "Save autoload.txt to PS5";
+  }
+  if (dest === "usb") loadAutoUsbDrives();
+}
+
 function renderAutoload() {
   const auto = state.jail.autoload;
   const statePill = $("#auto-state");
@@ -3714,15 +3776,22 @@ function applyBootPreset() {
 async function saveAutoload() {
   const btn = $("#auto-save");
   if (!btn || btn.disabled) return;
+  const dest = ($("#auto-dest") && $("#auto-dest").value) || "ps5";
+  const mount = ($("#auto-usb-mount") && $("#auto-usb-mount").value) || "";
+  if (dest === "usb" && !mount) {
+    toast("No USB drive is selected. Plug in a drive and pick it in the USB list.", "err");
+    return;
+  }
   const old = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span><span>Saving...</span>';
   try {
     const entries = (state.jail.entries || []).map((e) => ({ name: e.name, wait: Number(e.wait) || 0 }));
+    const body = dest === "usb" ? { entries, destination: "usb", mount } : { entries };
     const res = await api("/api/autoloader/autoload", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ entries }),
+      body: JSON.stringify(body),
     });
     toast(res.message || "autoload.txt saved.", "ok");
     await loadAutoload();
@@ -4506,6 +4575,7 @@ function renderPcDumps(d, g, copyActive) {
       const rWhy = copyActive ? "A copy is running. Wait for it to finish or cancel it." : (restoreOn ? "The copy panel for this group is open above." : "Copy this game and its DLC folders back to the PS5 for playing.");
       restoreBtn = '<button class="btn btn-primary btn-sm" type="button" data-game-restore="' + esc(openFolder) + '"' + (copyActive ? " disabled" : "") + ' title="' + esc(rWhy) + '">' + icon("upload") + "<span>Copy to PS5</span></button>";
     }
+    const compareBtn = '<button class="btn btn-soft btn-sm" type="button" data-game-compare="' + esc(openFolder) + '" title="Compare this folder with its copy on the PS5 file by file by SHA-256.">' + icon("shield") + "<span>Compare</span></button>";
     const removeBtn = grp.loose
       ? '<button class="btn btn-soft btn-sm danger" type="button" data-game-delete="' + esc(head.folder) + '" title="Delete this folder from this PC">' + icon("trash") + "<span>Remove</span></button>"
       : '<button class="btn btn-soft btn-sm danger" type="button" data-game-delete-group="' + esc(grp.titleId) + '" title="Delete this group from this PC">' + icon("trash") + "<span>Remove</span></button>";
@@ -4519,6 +4589,7 @@ function renderPcDumps(d, g, copyActive) {
         </div>
         <div class="games-row-side">
           <button class="btn btn-ghost btn-sm" type="button" data-game-open="${esc(x.folder)}" title="Open this folder on this PC">${icon("folder")}<span>Open</span></button>
+          <button class="btn btn-soft btn-sm" type="button" data-game-compare="${esc(x.folder)}" title="Compare this folder with its copy on the PS5 file by file by SHA-256.">${icon("shield")}<span>Compare</span></button>
         </div>
       </div>`;
     }).join("");
@@ -4532,6 +4603,7 @@ function renderPcDumps(d, g, copyActive) {
           </div>
           <div class="games-row-side">
             <button class="btn btn-soft btn-sm" type="button" data-game-open="${esc(openFolder)}">${icon("folder")}<span>Open</span></button>
+            ${compareBtn}
             ${restoreBtn}
             ${removeBtn}
           </div>
@@ -6139,6 +6211,118 @@ async function startDumpCheck(btn) {
   }
 }
 
+const DUMPCOMPARE_KIND = { size: "Size differs", hash: "Hash differs", missing_on_ps5: "Missing on PS5", extra_on_ps5: "Extra on PS5" };
+
+function renderDumpCompare() {
+  const box = $("#dumpcompare-result");
+  if (!box) return;
+  const c = state.dumpcompare || {};
+  const running = !!c.active || c.state === "running" || c.state === "starting";
+  const cancel = $("#dumpcompare-cancel");
+  if (cancel) cancel.hidden = !running;
+  if (running) {
+    const total = Number(c.total || 0), done = Number(c.done || 0);
+    const pct = total > 0 ? Math.min(100, Math.round(done / total * 100)) : 35;
+    const p = Number(c.bytesDone || 0), pt = Number(c.bytesTotal || 0);
+    box.innerHTML = '<div><b>' + esc(c.folder || "Dump") + '</b> &middot; ' + esc(c.message || "Comparing...") + (c.currentFile ? ' <span class="muted small">' + esc(c.currentFile) + '</span>' : "") + '</div>'
+      + '<div class="bar" style="margin-top:8px"><div class="bar-fill' + (total > 0 ? "" : " indeterminate") + '" style="width:' + pct + '%"></div></div>'
+      + '<div class="muted small" style="margin-top:6px">' + done + ' of ' + total + ' files' + (pt ? ' &middot; ' + fmtBytes(p) + ' of ' + fmtBytes(pt) : '') + '</div>';
+    return;
+  }
+  if (!c.result && c.state !== "error" && c.state !== "cancelled") {
+    box.innerHTML = '<span class="muted small">No compare run yet. The PC dump and its copy on the PS5 must both exist.</span>';
+    return;
+  }
+  if (c.state === "cancelled") {
+    box.innerHTML = '<span class="muted small">' + esc(c.message || "Compare stopped.") + '</span>';
+    return;
+  }
+  if (c.state === "error") {
+    box.innerHTML = '<div class="notice err" style="margin:0">' + icon("alert") + '<div><b>Compare failed.</b><span>' + esc(c.error || c.message || "") + '</span></div></div>';
+    return;
+  }
+  const r = c.result || {};
+  const badge = r.ok
+    ? '<span class="badge b-green">All match</span>'
+    : (Number(r.mismatches || 0) === 0 && Number(r.hashSkipped || 0) > 0
+      ? '<span class="badge b-amber">Hashes skipped</span>'
+      : '<span class="badge b-amber">Differences found</span>');
+  const rows = (r.mismatchRows || []).map((m) => '<div class="dc-row"><div class="qi-title"><b>' + esc(m.file) + ' <span class="badge b-amber">' + esc(DUMPCOMPARE_KIND[m.kind] || m.kind) + '</span></b><span>' + esc(m.detail || "") + '</span></div></div>').join("");
+  const skipped = (r.skippedRows || []).map((s) => '<div class="dc-row"><div class="qi-title"><b>' + esc(s.file) + ' <span class="badge b-gray">Hash skipped</span></b><span>' + esc(s.reason || "") + '</span></div></div>').join("");
+  const where = r.ps5Path ? ' <span class="muted small">PS5: ' + esc(r.ps5Path) + '</span>' : "";
+  box.innerHTML = '<div class="dc-summary"><b>' + esc(c.message || "") + '</b> ' + badge + where + '</div>'
+    + '<div class="muted small" style="margin-top:6px">PC files: ' + Number(r.pcFiles || 0) + ' &middot; PS5 files: ' + Number(r.ps5Files || 0) + ' &middot; hash matches: ' + Number(r.matches || 0) + '</div>'
+    + rows + skipped;
+}
+
+async function refreshDumpCompare() {
+  let c;
+  try {
+    c = await api("/api/games/compare");
+  } catch (e) {
+    return;
+  }
+  state.dumpcompare = Object.assign({}, state.dumpcompare, c);
+  renderDumpCompare();
+  if (c.active || c.state === "running" || c.state === "starting") startDumpComparePolling();
+  else stopDumpComparePolling();
+}
+
+function startDumpComparePolling() {
+  if (state.dumpcompare.timer) return;
+  state.dumpcompare.timer = setInterval(async () => {
+    if (state.page !== "games") {
+      stopDumpComparePolling();
+      return;
+    }
+    let c;
+    try {
+      c = await api("/api/games/compare");
+    } catch (e) {
+      return;
+    }
+    state.dumpcompare = Object.assign({}, state.dumpcompare, c);
+    renderDumpCompare();
+    if (!c.active && c.state !== "running" && c.state !== "starting") stopDumpComparePolling();
+  }, 900);
+}
+
+function stopDumpComparePolling() {
+  if (state.dumpcompare && state.dumpcompare.timer) {
+    clearInterval(state.dumpcompare.timer);
+    state.dumpcompare.timer = null;
+  }
+}
+
+async function startGameCompare(folder) {
+  state.dumpcompare = Object.assign({}, state.dumpcompare, {
+    folder, active: true, state: "starting", result: null, error: "", message: "Starting the compare...", total: 0, done: 0,
+  });
+  renderDumpCompare();
+  const box = $("#dumpcompare-result");
+  if (box && box.scrollIntoView) box.scrollIntoView({ block: "nearest" });
+  try {
+    const res = await postJSON("/api/games/compare", { folder });
+    state.dumpcompare = Object.assign({}, state.dumpcompare, res);
+    renderDumpCompare();
+    startDumpComparePolling();
+  } catch (e) {
+    toast(e.message, "err");
+    state.dumpcompare = Object.assign({}, state.dumpcompare, { active: false, state: "error", error: e.message });
+    renderDumpCompare();
+  }
+}
+
+async function cancelGameCompare() {
+  try {
+    const res = await postJSON("/api/games/compare/cancel", {});
+    state.dumpcompare = Object.assign({}, state.dumpcompare, res);
+    renderDumpCompare();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+}
+
 async function startDlcDump(titleId, btn) {
   const g = state.games;
   const d = g.data || {};
@@ -6560,19 +6744,92 @@ function showPage(name) {
   loadPage(name);
 }
 
+function updateUsbFields() {
+  const box = $("#usb-save-fields");
+  if (!box) return;
+  box.hidden = !($("#usb-kind").value === "saves" && $("#usb-direction").value === "to_usb");
+}
+
+async function loadUsbDrives() {
+  const box = $("#usb-drives");
+  const sel = $("#usb-mount");
+  if (!box || !sel) return;
+  box.innerHTML = "<span class=\"muted small\">Reading USB drives...</span>";
+  try {
+    const data = await api("/api/usb/drives");
+    const drives = data.drives || [];
+    const old = sel.value;
+    sel.innerHTML = "";
+    box.innerHTML = "";
+    if (!drives.length) {
+      box.innerHTML = "<span class=\"muted small\">No USB drive is mounted on the PS5 (looked at /mnt/usb0 to /mnt/usb7).</span>";
+      return;
+    }
+    drives.forEach((drive) => {
+      const opt = document.createElement("option");
+      opt.value = drive.mount;
+      opt.textContent = drive.name + (drive.space_known ? " - " + fmtBytes(drive.free) + " free of " + fmtBytes(drive.total) : " - free space unknown");
+      sel.appendChild(opt);
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.textContent = drive.name + (drive.space_known ? ": " + fmtBytes(drive.free) + " free" : ": mounted");
+      box.appendChild(chip);
+    });
+    if (drives.some((drive) => drive.mount === old)) sel.value = old;
+  } catch (e) {
+    box.innerHTML = "<span class=\"muted small\"></span>";
+    box.firstChild.textContent = e.message;
+  }
+}
+
+async function usbCopy() {
+  const mount = $("#usb-mount").value;
+  const direction = $("#usb-direction").value;
+  const kind = $("#usb-kind").value;
+  if (!mount) {
+    toast("No USB drive is selected. Plug in a drive and press Refresh drives.", "err");
+    return;
+  }
+  const body = { mount, direction, kind };
+  if (kind === "saves" && direction === "to_usb") {
+    body.user = $("#usb-save-user").value.trim();
+    body.platform = $("#usb-save-platform").value;
+    body.titleId = $("#usb-save-title").value.trim().toUpperCase();
+    if (!body.user || !body.titleId) {
+      toast("Enter the console user and the save title ID.", "err");
+      return;
+    }
+  }
+  const btn = $("#usb-copy");
+  const result = $("#usb-result");
+  btn.disabled = true;
+  result.textContent = "Copying files over FTP. Keep the PS5 and the USB drive connected...";
+  try {
+    const data = await postJSON("/api/usb/copy", body);
+    result.textContent = data.message;
+    toast(data.message, "ok");
+    await loadUsbDrives();
+  } catch (e) {
+    result.textContent = e.message;
+    toast(e.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function loadPage(name) {
   try {
     if (name === "dashboard") await loadDashboard();
     else if (name === "jailbreak") await loadJailbreak();
     else if (name === "store") await loadStore();
-    else if (name === "games") { await loadGames(); refreshDumpCheck(); refreshForge(); }
+    else if (name === "games") { await loadGames(); refreshDumpCheck(); refreshForge(); refreshDumpCompare(); }
     else if (name === "installer") { await refreshPkgStatus(); await loadHistory(); }
     else if (name === "payloads") { await loadPayloads(); loadRepos(); }
     else if (name === "processes") { await loadProcesses(); loadLaunch(); }
     else if (name === "hen") await loadHen();
     else if (name === "services") await loadServices();
     else if (name === "logs") { renderLogsStatus(); await refreshLogs(); }
-    else if (name === "files") await loadFiles(state.files.path || "/");
+    else if (name === "files") { await loadFiles(state.files.path || "/"); updateUsbFields(); loadUsbDrives(); }
     else if (name === "monitor") await loadMonitor();
     else if (name === "media") { await loadSaves(); await loadMedia(); }
     else if (name === "guides") await loadGuides();
@@ -6758,6 +7015,12 @@ document.addEventListener("click", async (ev) => {
   const gOpen = ev.target.closest("[data-game-open]");
   if (gOpen) {
     openLocalFolder(gOpen.dataset.gameOpen);
+    return;
+  }
+
+  const gCompare = ev.target.closest("[data-game-compare]");
+  if (gCompare) {
+    startGameCompare(gCompare.dataset.gameCompare);
     return;
   }
 
@@ -7420,6 +7683,10 @@ function bindInputs() {
     if (files.length) await uploadToPs5(files);
   });
   $("#file-newfolder").addEventListener("click", makeFolder);
+  $("#usb-refresh").addEventListener("click", loadUsbDrives);
+  $("#usb-copy").addEventListener("click", usbCopy);
+  $("#usb-kind").addEventListener("change", updateUsbFields);
+  $("#usb-direction").addEventListener("change", updateUsbFields);
   $("#file-bookmark").addEventListener("click", toggleBookmark);
   $("#file-zip").addEventListener("click", downloadFolderZip);
   $("#preview-close").addEventListener("click", closePreview);
@@ -7459,6 +7726,15 @@ function bindInputs() {
   });
   const guidesCheck = $("#guides-check");
   if (guidesCheck) guidesCheck.addEventListener("click", checkGuideLinks);
+  const guidesRemote = $("#guides-remote");
+  if (guidesRemote) guidesRemote.addEventListener("click", () => refreshRemoteCatalog("guides", guidesRemote));
+  const storeRemote = $("#store-remote");
+  if (storeRemote) storeRemote.addEventListener("click", () => refreshRemoteCatalog("store", storeRemote));
+  const dumpCompareCancel = $("#dumpcompare-cancel");
+  if (dumpCompareCancel) dumpCompareCancel.addEventListener("click", cancelGameCompare);
+  const autoDest = $("#auto-dest");
+  if (autoDest) autoDest.addEventListener("change", updateAutoDest);
+  updateAutoDest();
   $("#pkg-pick").addEventListener("click", pickPkg);
   $("#pkg-space-btn").addEventListener("click", checkSpace);
   $("#history-clear").addEventListener("click", clearHistory);

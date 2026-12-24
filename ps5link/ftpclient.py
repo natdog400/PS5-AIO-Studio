@@ -1,6 +1,7 @@
 """FTP client for the PS5 FTP server (nexHEN default: port 2121)."""
 
 import ftplib
+import hashlib
 import io
 import os
 import posixpath
@@ -176,6 +177,24 @@ class PS5FTP:
         except ftplib.all_errors as exc:
             raise _wrap(exc) from exc
         return buf.getvalue()[:limit]
+
+    def stream_sha256(self, remote_path, progress=None, should_cancel=None):
+        """Read a remote file over FTP into SHA-256 without saving it to disk."""
+        target = norm(remote_path)
+        digest = hashlib.sha256()
+
+        def on_chunk(chunk):
+            if should_cancel and should_cancel():
+                raise FTPError("The compare was cancelled.")
+            digest.update(chunk)
+            if progress:
+                progress(len(chunk))
+
+        try:
+            self.ftp.retrbinary("RETR " + target, on_chunk, blocksize=256 * 1024)
+        except ftplib.all_errors as exc:
+            raise _wrap(exc) from exc
+        return digest.hexdigest()
 
     def download_tree(self, remote_dir, local_dir, max_files=MAX_TREE_FILES, max_depth=MAX_TREE_DEPTH):
         """Copy a remote folder (and its subfolders) to a local folder. Returns the file count."""

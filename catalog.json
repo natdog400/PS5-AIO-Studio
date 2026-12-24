@@ -938,6 +938,56 @@
       "install_dir": "/data/homebrew",
       "kind": "app",
       "app_id": "PPSA98520"
+    },
+    {
+      "id": "unified-autoloader",
+      "name": "PS5 Unified Autoloader",
+      "author": "itsPLK",
+      "category": "Jailbreak",
+      "description": "Shared payload loader used by the autoloaders. It bundles Payload Manager so you can add payloads from a browser.",
+      "repo": "itsPLK/ps5-unified-autoloader",
+      "asset": "^ps5-unified-autoloader-v.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "wamphyre-autoloader",
+      "name": "Wamphyre Autoloader",
+      "author": "Wamphyre",
+      "category": "Jailbreak",
+      "description": "WebKit autoloader fork for firmware 7.00 to 13.60 with extra anti-crash checks. With no autoload.txt it starts a built-in payload chain.",
+      "repo": "Wamphyre/wamphyre-autoloader",
+      "asset": "^installer\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "webkit-autoloader-x",
+      "name": "WebKit Autoloader X",
+      "author": "bsk193",
+      "category": "Jailbreak",
+      "description": "Fork of the WebKit Autoloader that starts Payload Manager X on port 8084 at every launch. It installs as a separate Jailbreak app.",
+      "repo": "bsk193/ps5-webkit-autoloader-x",
+      "asset": "^webkit-autoloader-x-installer_.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ftpsrv-ng",
+      "name": "ftpsrv NG build",
+      "author": "drakmor",
+      "category": "Server",
+      "description": "Alternative FTP server build used by some newer setups.",
+      "repo": "drakmor/ftpsrv",
+      "asset": "^ftpsrv-ps5\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "ps5-tools",
+      "name": "PS5-Tools",
+      "author": "maxjivi05",
+      "category": "Tool",
+      "description": "Guided setup tool that helps pick the right kstuff and game mounter for your firmware and puts them in the right order.",
+      "repo": "maxjivi05/PS5-Tools",
+      "asset": "^ps5-tools\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
     }
   ]
 }

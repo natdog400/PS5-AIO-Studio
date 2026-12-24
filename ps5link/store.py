@@ -390,6 +390,26 @@ def load_catalog():
         merged.append(item)
         used_ids.add(item["id"])
         used_apps.add(app_key)
+    used_repos = {
+        str(item.get("repo") or "").strip().lower()
+        for item in merged if item.get("repo")
+    }
+    try:
+        from . import remotecatalog
+        github_items = remotecatalog.items("store")
+    except Exception:
+        github_items = []
+    for item in github_items:
+        app_key = str(item.get("app_id") or "").strip().lower()
+        repo_key = str(item.get("repo") or "").strip().lower()
+        if item["id"] in used_ids or (app_key and app_key in used_apps) or (repo_key and repo_key in used_repos):
+            continue
+        merged.append(item)
+        used_ids.add(item["id"])
+        if app_key:
+            used_apps.add(app_key)
+        if repo_key:
+            used_repos.add(repo_key)
     return merged
 
 
@@ -583,6 +603,20 @@ def load_resources():
         if not item.get("name") or not (url.startswith("https://") or url.startswith("http://")):
             continue
         out.append(item)
+    seen_ids = {str(item.get("id") or "") for item in out}
+    seen_urls = {str(item.get("url") or "").strip().lower() for item in out}
+    try:
+        from . import remotecatalog
+        github_items = remotecatalog.items("guides")
+    except Exception:
+        github_items = []
+    for item in github_items:
+        url_key = str(item.get("url") or "").strip().lower()
+        if item.get("id") in seen_ids or url_key in seen_urls:
+            continue
+        out.append(item)
+        seen_ids.add(item.get("id"))
+        seen_urls.add(url_key)
     return out
 
 

@@ -93,7 +93,7 @@
       <div id="side-host" class="side-host">Not set</div>
       <div id="side-dots" class="side-dots"></div>
     </div>
-    <div class="side-foot" id="side-foot">v1.6 &middot; PS5 only</div>
+    <div class="side-foot" id="side-foot">v1.8 &middot; PS5 only</div>
   </aside>
 
   <main class="main">
@@ -270,6 +270,7 @@
           <input id="store-search" class="input input-search" type="search" placeholder="Search homebrew, authors, tools...">
         </div>
         <button id="store-latest" class="btn btn-soft" type="button" title="Check the newest release of every item with GitHub release feeds and saved results. It does not use the GitHub API limit. The answer is cached for 30 minutes."><svg class="icon"><use href="#i-refresh"/></svg><span>Check latest versions</span></button>
+        <button id="store-remote" class="btn btn-soft" type="button" title="Ask GitHub for the online Store catalog and show new items without an app update. Read-only."><svg class="icon"><use href="#i-download"/></svg><span>Online catalog</span></button>
         <button id="store-check" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-shield"/></svg><span>Check installed</span></button>
         <button id="store-add" class="btn btn-primary" type="button" title="Add your own item from any GitHub repository. It gets the same card and version picker as the built-in items."><svg class="icon"><use href="#i-plus"/></svg><span>Add item</span></button>
         <button id="store-export" class="btn btn-soft" type="button" title="Download your custom Store items as a JSON file to share."><svg class="icon"><use href="#i-download"/></svg><span>Export custom</span></button>
@@ -424,6 +425,20 @@
           </div>
         </div>
         <div id="dumpcheck-result" class="dumpcheck-result muted small">No check run yet. Press Check dumps to look at the dumps saved on this PC.</div>
+      </div>
+
+      <div class="card pop" style="--d:240ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-shield"/></svg></div>
+          <div class="head-text">
+            <h2>Compare a PC dump with the PS5 copy</h2>
+            <p class="muted small">Checks both copies file by file: path, size and SHA-256 hash. The PS5 side is read over FTP; files come over the network, so a large dump takes time. Up to 8 GB of hashes are checked per run. No files are changed. Press <b>Compare</b> on a dump under <b>Dumps on the PC</b> below.</p>
+          </div>
+          <div class="queue-head-actions">
+            <button id="dumpcompare-cancel" class="btn btn-soft danger btn-sm" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg><span>Stop</span></button>
+          </div>
+        </div>
+        <div id="dumpcompare-result" class="dumpcompare-result muted small">No compare run yet. The PC dump and its copy on the PS5 must both exist.</div>
       </div>
     </section>
 
@@ -879,6 +894,39 @@
           </table>
         </div>
       </div>
+      <div class="card pop" style="--d:40ms">
+        <div class="card-head">
+          <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-server"/></svg></div>
+          <div class="head-text">
+            <h2>Copy to or from a USB drive</h2>
+            <p class="muted small">Copies small files over FTP between the PS5 and a USB drive in <code>/mnt/usb0</code> to <code>/mnt/usb7</code>. Files go to <code>ps5-aio-studio</code> on the drive and to <code>data/usb</code> on this PC. It never deletes files. Files over 64 MB and jobs over 256 MB are skipped.</p>
+          </div>
+          <button id="usb-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh drives</span></button>
+        </div>
+        <div id="usb-drives" class="chips"></div>
+        <div class="alt-row">
+          <select id="usb-mount" class="input" title="USB drive on the PS5"></select>
+          <select id="usb-direction" class="input" title="Copy direction">
+            <option value="to_usb">PS5 or PC to USB</option>
+            <option value="from_usb">USB to PC</option>
+          </select>
+          <select id="usb-kind" class="input" title="What to copy">
+            <option value="payloads">Saved payloads (/data/nexHEN/payloads)</option>
+            <option value="pc_payloads">Payload library on this PC</option>
+            <option value="screenshots">Screenshots (/user/av_contents/photo)</option>
+            <option value="clips">Video clips (/user/av_contents/video)</option>
+            <option value="pkgs">PKG packages (/data/nexHEN/pkgs)</option>
+            <option value="saves">A save folder</option>
+          </select>
+          <button id="usb-copy" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-file"/></svg><span>Copy</span></button>
+        </div>
+        <div id="usb-save-fields" class="form-row three" hidden>
+          <input id="usb-save-user" class="input" placeholder="Console user ID" spellcheck="false" autocomplete="off">
+          <select id="usb-save-platform" class="input" title="Save platform"><option value="ps5">PS5 save</option><option value="ps4">PS4 save</option></select>
+          <input id="usb-save-title" class="input" placeholder="Title ID (PPSA01234)" spellcheck="false" autocomplete="off">
+        </div>
+        <p id="usb-result" class="muted small"></p>
+      </div>
     </section>
 
     <!-- Monitor -->
@@ -1050,6 +1098,12 @@
           <p class="muted small">A wait line (<code>!4000</code> = 4 seconds) goes after a payload to give the next one time. For example, <code>nexHEN.elf</code> with a 5000 ms wait gives its services time to start before the next payload. <b>Start nexHEN at boot</b> sets this up in one press.</p>
         </div>
         <div class="card-foot">
+          <label class="muted small" for="auto-dest">Save to</label>
+          <select id="auto-dest" class="input input-inline" title="Where to save autoload.txt and the payloads">
+            <option value="ps5">PS5 internal (/data/ps5_autoloader)</option>
+            <option value="usb">USB drive (ps5_autoloader folder)</option>
+          </select>
+          <select id="auto-usb-mount" class="input input-inline" hidden title="USB drive on the PS5"></select>
           <button id="auto-preset" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-bolt"/></svg><span>Start nexHEN at boot</span></button>
           <button id="auto-refresh" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh from PS5</span></button>
           <button id="auto-save" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-check"/></svg><span>Save autoload.txt to PS5</span></button>
@@ -1076,6 +1130,7 @@
           <svg class="icon"><use href="#i-search"/></svg>
           <input id="guides-search" class="input input-search" type="search" placeholder="Search homebrew, tools, guides...">
         </div>
+        <button id="guides-remote" class="btn btn-soft" type="button" title="Ask GitHub for the online Guides catalog and show new entries without an app update. Read-only."><svg class="icon"><use href="#i-download"/></svg><span>Online catalog</span></button>
         <button id="guides-check" class="btn btn-soft" type="button" title="Ask each guide link for a response from this PC. Read-only."><svg class="icon"><use href="#i-refresh"/></svg><span>Check links</span></button>
         <div id="guides-cats" class="chips"></div>
         <span id="guides-count" class="muted small"></span>

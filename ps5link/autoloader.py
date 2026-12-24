@@ -34,6 +34,8 @@ USER_AGENT = "PS5AIOStudio/0.4"
 AUTOLOAD_DIR = "/data/ps5_autoloader"
 AUTOLOAD_TXT = AUTOLOAD_DIR + "/autoload.txt"
 PAYLOAD_DIR = "/data/nexHEN/payloads"
+USB_DIR_NAME = "ps5_autoloader"
+USB_MOUNT_RE = re.compile(r"^/mnt/usb[0-7]$")
 EXTENSIONS = (".elf", ".bin", ".self")
 MAX_WAIT_MS = 600000
 HOST_LOG = os.path.join(settings.AUTOLOADER_DIR, "host.log")
@@ -497,10 +499,10 @@ def parse_autoload(text):
     return entries
 
 
-def dump_autoload(entries):
+def dump_autoload(entries, folder=AUTOLOAD_DIR):
     lines = [
         "# Payloads for PS5 WebKit Autoloader (itsPLK/ps5-webkit-autoloader).",
-        "# One file name per line, in load order. Files must be in /data/ps5_autoloader.",
+        "# One file name per line, in load order. Files must be in %s." % folder,
         "# !<ms> waits that many milliseconds before the next payload.",
         "# Saved by PS5-AIO-Studio.",
         "",
@@ -544,9 +546,28 @@ def get_autoload(cfg):
     }
 
 
-def save_autoload(cfg, raw_entries):
-    """Write autoload.txt on the PS5. Missing payloads are copied to /data/ps5_autoloader;
-    copies that differ from the library or /data/nexHEN/payloads version are refreshed."""
+def _usb_mount(mount):
+    text = str(mount or "").strip()
+    if not USB_MOUNT_RE.match(text):
+        raise AutoloaderError("Pick a USB drive on the PS5 (usb0 to usb7).")
+    return text
+
+
+def save_autoload(cfg, raw_entries, destination="ps5", mount=""):
+    """Write autoload.txt on the PS5 (/data/ps5_autoloader) or on a USB drive
+    (/mnt/usbN/ps5_autoloader). Missing payloads are copied to that folder; copies that
+    differ from the library or /data/nexHEN/payloads version are refreshed."""
+    dest = str(destination or "ps5").strip().lower()
+    if dest not in ("ps5", "usb"):
+        raise AutoloaderError("Pick the PS5 or a USB drive for autoload.txt.")
+    if dest == "usb":
+        mount = _usb_mount(mount)
+        target_dir = posixpath.join(mount, USB_DIR_NAME)
+        target_txt = target_dir + "/autoload.txt"
+    else:
+        mount = ""
+        target_dir = AUTOLOAD_DIR
+        target_txt = AUTOLOAD_TXT
     if not isinstance(raw_entries, list):
         raise AutoloaderError("The payload list is not valid.")
     if len(raw_entries) > 100:
@@ -572,9 +593,14 @@ def save_autoload(cfg, raw_entries):
         name: os.path.getsize(os.path.join(settings.LIB_DIR, name)) for name in _library_payloads()
     }
     with ftpclient.PS5FTP(cfg) as client:
+        if dest == "usb":
+            try:
+                client.listdir(mount)
+            except ftpclient.FTPError:
+                raise AutoloaderError("The USB drive %s is not mounted on the PS5 now." % mount)
         try:
             present = {
-                e["name"]: e.get("size") for e in client.listdir(AUTOLOAD_DIR) if not e["dir"]
+                e["name"]: e.get("size") for e in client.listdir(target_dir) if not e["dir"]
             }
         except ftpclient.FTPError:
             present = {}
@@ -584,12 +610,20 @@ def save_autoload(cfg, raw_entries):
             }
         except ftpclient.FTPError:
             ps5_payloads = {}
+        try:
+            ps5_autoload = {
+                e["name"]: e.get("size") for e in client.listdir(AUTOLOAD_DIR) if not e["dir"]
+            }
+        except ftpclient.FTPError:
+            ps5_autoload = {}
         for entry in entries:
             name = entry["name"]
             if name in library:
                 source, source_size = "library", library[name]
             elif name in ps5_payloads:
                 source, source_size = "ps5", ps5_payloads[name]
+            elif name in ps5_autoload:
+                source, source_size = "autoload", ps5_autoload[name]
             else:
                 source, source_size = None, None
             if name in present:
@@ -603,13 +637,14 @@ def save_autoload(cfg, raw_entries):
                     "Cannot find %s on the PS5 (%s) or in your payload library." % (name, PAYLOAD_DIR)
                 )
             if source == "library":
-                client.upload(os.path.join(settings.LIB_DIR, name), AUTOLOAD_DIR + "/" + name, ensure_parent=True)
+                client.upload(os.path.join(settings.LIB_DIR, name), target_dir + "/" + name, ensure_parent=True)
             else:
+                remote_src = (PAYLOAD_DIR if source == "ps5" else AUTOLOAD_DIR) + "/" + name
                 settings.ensure_dirs()
                 tmp = os.path.join(settings.TMP_DIR, uuid.uuid4().hex + ".bin")
                 try:
-                    client.download(PAYLOAD_DIR + "/" + name, tmp)
-                    client.upload(tmp, AUTOLOAD_DIR + "/" + name, ensure_parent=True)
+                    client.download(remote_src, tmp)
+                    client.upload(tmp, target_dir + "/" + name, ensure_parent=True)
                 finally:
                     if os.path.exists(tmp):
                         try:
@@ -621,16 +656,19 @@ def save_autoload(cfg, raw_entries):
             else:
                 copied.append(name)
             present[name] = source_size
-        client.write_text(AUTOLOAD_TXT, dump_autoload(entries), ensure_parent=True)
+        client.write_text(target_txt, dump_autoload(entries, target_dir), ensure_parent=True)
     if entries:
-        message = "autoload.txt saved to %s with %d payload(s)." % (AUTOLOAD_TXT, len(entries))
+        message = "autoload.txt saved to %s with %d payload(s)." % (target_txt, len(entries))
     else:
-        message = "autoload.txt saved empty. The autoloader will start Payload Manager instead."
+        message = "autoload.txt saved empty to %s. The autoloader will start Payload Manager instead." % target_txt
     if copied:
-        message += " Copied %d file(s) to %s." % (len(copied), AUTOLOAD_DIR)
+        message += " Copied %d file(s) to %s." % (len(copied), target_dir)
     if updated:
-        message += " Updated %d file(s) in %s." % (len(updated), AUTOLOAD_DIR)
-    return {
+        message += " Updated %d file(s) in %s." % (len(updated), target_dir)
+    out = {
         "ok": True, "message": message, "entries": entries, "copied": copied,
-        "updated": updated, "path": AUTOLOAD_TXT,
+        "updated": updated, "path": target_txt, "dir": target_dir, "destination": dest,
     }
+    if dest == "usb":
+        out["mount"] = mount
+    return out

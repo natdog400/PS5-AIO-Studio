@@ -1,0 +1,26 @@
+{
+  "format": "ps5-aio-studio-catalog",
+  "kind": "guides",
+  "version": 1,
+  "updated": "2026-12-24",
+  "items": [
+    {
+      "id": "aio-studio-releases",
+      "name": "PS5-AIO-Studio releases",
+      "category": "Guide",
+      "author": "natdog400",
+      "description": "New app versions and the Windows .exe download.",
+      "how": "Open the Releases page on GitHub. The app update check in Settings opens the same page.",
+      "url": "https://github.com/natdog400/PS5-AIO-Studio/releases"
+    },
+    {
+      "id": "aio-studio-new-store-item",
+      "name": "Suggest a new Store item or Guide",
+      "category": "Guide",
+      "author": "natdog400",
+      "description": "Send a GitHub issue with a homebrew project for the Store or the Guides.",
+      "how": "Open an issue on GitHub with the project link and a short description. Checked items go into the online catalog files in the app repository.",
+      "url": "https://github.com/natdog400/PS5-AIO-Studio/issues"
+    }
+  ]
+}

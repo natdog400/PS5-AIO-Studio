@@ -28,9 +28,9 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ps5link import (
-    __version__, appupdate, autoloader, console, discover, dumpcheck, dumper, forge, ftpclient, guidemeta, hens, hexview,
-    history, klog, linkcheck, media, mediapreview, monitor, nexhen, payloadmeta, payloads, pkg, saves, selftest, services,
-    settings, shell, snapshots, store,
+    __version__, appupdate, autoloader, console, discover, dumpcheck, dumpcompare, dumper, forge, ftpclient, guidemeta, hens, hexview,
+    history, klog, linkcheck, media, mediapreview, monitor, nexhen, payloadmeta, payloads, pkg, remotecatalog, saves, selftest, services,
+    settings, shell, snapshots, store, usbcopy,
 )
 
 ROOT = settings.ROOT
@@ -123,6 +123,7 @@ API_ERRORS = (
     shell.ShellError, nexhen.NexhenError, autoloader.AutoloaderError, dumper.DumperError,
     saves.SavesError, media.MediaError, monitor.MonitorError, dumpcheck.DumpCheckError,
     services.ServiceError, snapshots.SnapshotError, appupdate.AppUpdateError,
+    usbcopy.UsbCopyError, dumpcompare.DumpCompareError, remotecatalog.RemoteCatalogError,
 )
 
 
@@ -383,6 +384,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"ok": True, "snapshots": snapshots.list_snapshots()})
             if route == "/api/app/update":
                 return self.send_json(200, appupdate.latest_release())
+            if route == "/api/usb/drives":
+                return self.send_json(200, {"ok": True, **usbcopy.list_drives(settings.load())})
             if route == "/api/settings/export":
                 return self.send_json(200, settings.export_settings())
             if route == "/api/services":
@@ -402,6 +405,8 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/resources":
                 items = guidemeta.annotate(store.load_resources())
                 return self.send_json(200, {"items": items})
+            if route == "/api/catalog/remote":
+                return self.api_catalog_remote(query)
             if route == "/api/resources/check":
                 items = store.load_resources()
                 return self.send_json(200, linkcheck.check_urls([item.get("url") for item in items]))
@@ -433,6 +438,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_games_icon(query)
             if route == "/api/games/check":
                 return self.api_games_check_status()
+            if route == "/api/games/compare":
+                return self.api_games_compare_status()
             if route == "/api/games/forge":
                 return self.send_json(200, self.api_games_forge_status())
             if route == "/api/monitor":
@@ -493,6 +500,8 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as exc:
                     raise ApiError(400, str(exc))
                 return self.send_json(200, cfg)
+            if route == "/api/usb/copy":
+                return self.send_json(200, usbcopy.copy(settings.load(), self.read_json()))
             if route == "/api/hen/snapshots/save":
                 cfg = settings.load()
                 return self.send_json(200, {"ok": True, "snapshot": snapshots.save_snapshot(cfg)})
@@ -658,7 +667,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, autoloader.host_stop())
             if route == "/api/autoloader/autoload":
                 body = self.read_json()
-                return self.send_json(200, autoloader.save_autoload(settings.load(), body.get("entries")))
+                return self.send_json(200, autoloader.save_autoload(
+                    settings.load(), body.get("entries"),
+                    destination=body.get("destination") or "ps5", mount=body.get("mount") or "",
+                ))
             if route == "/api/history/clear":
                 history.clear()
                 return self.send_json(200, {"ok": True})
@@ -692,6 +704,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_games_check_start()
             if route == "/api/games/check/cancel":
                 return self.api_games_check_cancel()
+            if route == "/api/games/compare":
+                return self.api_games_compare_start()
+            if route == "/api/games/compare/cancel":
+                return self.api_games_compare_cancel()
             if route == "/api/games/forge/start":
                 return self.api_games_forge_start()
             if route == "/api/games/forge/cancel":
@@ -3576,6 +3592,40 @@ class Handler(BaseHTTPRequestHandler):
             display, len(labels), "" if len(labels) == 1 else "s", label
         )
         return self.send_json(200, {"ok": True, "mode": "dlc", "message": message})
+
+    def api_catalog_remote(self, query):
+        """Refresh the online Store or Guides catalog from GitHub, or report its cache."""
+        kind = str(query.get("kind", ["store"])[0] or "").strip().lower()
+        if kind not in ("store", "guides"):
+            raise ApiError(400, "Pick Store or Guides for the online catalog.")
+        refresh = str(query.get("refresh", ["0"])[0] or "").lower() in ("1", "true", "yes")
+        if not refresh:
+            return self.send_json(200, {"ok": True, **remotecatalog.status(kind)})
+        result = remotecatalog.refresh(kind)
+        shown = len(store.load_catalog() if kind == "store" else store.load_resources())
+        result["shown"] = shown
+        result["message"] = "%s %d item(s) shown in the %s now." % (
+            result["message"], shown, "Store" if kind == "store" else "Guides"
+        )
+        return self.send_json(200, {"ok": True, **result})
+
+    def api_games_compare_status(self):
+        out = {"ok": True}
+        out.update(dumpcompare.status())
+        return self.send_json(200, out)
+
+    def api_games_compare_start(self):
+        body = self.read_json()
+        status = dumpcompare.start(settings.load(), body.get("folder"), body.get("mount") or "")
+        out = {"ok": True}
+        out.update(status)
+        return self.send_json(200, out)
+
+    def api_games_compare_cancel(self):
+        stopped = dumpcompare.cancel()
+        out = {"ok": True, "message": "Stopping the compare..." if stopped else "No compare is running."}
+        out.update(dumpcompare.status())
+        return self.send_json(200, out)
 
     def api_games_check_status(self):
         out = {"ok": True}

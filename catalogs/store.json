@@ -1,0 +1,28 @@
+{
+  "format": "ps5-aio-studio-catalog",
+  "kind": "store",
+  "version": 1,
+  "updated": "2026-12-24",
+  "items": [
+    {
+      "id": "ps5-suite",
+      "name": "PS5-Suite",
+      "author": "manos555555",
+      "category": "Server",
+      "description": "PS5 manager for PC, phone and web: parallel transfers, FPKG builder on the PC, streaming PKG install, memory tools, remote shell and an on-console web UI on port 17382.",
+      "repo": "manos555555/PS5-Suite",
+      "asset": "^ps5_suite_server\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "playbridge",
+      "name": "PlayBridge",
+      "author": "ramalhoboss",
+      "category": "Media",
+      "description": "Streams PS5 video and audio to Windows up to 4K. Sends its bundled payload to the ELF loader (port 9021) by itself.",
+      "repo": "ramalhoboss/PlayBridge",
+      "asset": "^PlayBridge\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    }
+  ]
+}

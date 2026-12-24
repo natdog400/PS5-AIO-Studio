@@ -6,9 +6,88 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.6)
+## What it does today (v1.8)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+New in v1.8:
+
+- **Online Store and Guides catalog on GitHub**: new files `catalogs/store.json` and
+  `catalogs/guides.json` in the repository can add Store items and Guides entries without an
+  app update. The app keeps a copy in `data/cache` for six hours, skips ids, apps, links and
+  repositories that are already in the app, and checks every online item before it is used.
+  An **Online catalog** button on the Store and the Guides page asks GitHub for the newest
+  file now. A missing or broken online file never blocks those pages.
+- **More Store items**: 5 new built-in items (97 total): PS5 Unified Autoloader, Wamphyre
+  Autoloader, WebKit Autoloader X, ftpsrv NG build and PS5-Tools. The online Store catalog
+  file also carries 2 items (PS5-Suite and PlayBridge), and the online Guides file carries
+  a releases entry and an issues entry for suggesting new items. Release asset names were
+  checked on the GitHub API; the new items were not installed on a console in this pass.
+- **Compare a PC dump with the PS5 copy**: a **Compare** button on each dump under
+  **Dumps on the PC** on the Game Dump page, plus a compare card with progress and **Stop**.
+  It checks relative path, size and SHA-256 for every file, searches the usual dump folders
+  on `/data`, USB and extended storage over FTP, and reports missing, extra, size and hash
+  differences file by file. The PS5 file hash is read over FTP into SHA-256 on this PC
+  (the PS5 shell has no `sha256sum`); nothing is written to disk or changed. Up to 8 GB of
+  hashes are checked per run and the rest are listed as skipped. It needs FTP on the PS5.
+- **USB autoload helper**: on the Jailbreak page, **Save to** now offers the PS5 internal
+  folder (`/data/ps5_autoloader`) or a USB drive (`/mnt/usbN/ps5_autoloader`). Saving to USB
+  shows the mounted USB drives with free space, copies the listed payloads from the PC
+  library, `/data/nexHEN/payloads` or `/data/ps5_autoloader`, size-checks them against the
+  drive, and writes `autoload.txt` in the same folder. Existing same-size files are skipped
+  and changed files are refreshed.
+- **Live test 2026-12-24 on the real PS5 (nexHEN, no HEN switch or reboot)**:
+  - Online catalog: Store showed 99 items (97 built-in + 2 online) and Guides showed 78
+    (76 + 2 online); the **Online catalog** buttons on both pages refreshed the list with
+    clear messages. Because the repository does not have the new catalog files on GitHub
+    yet, this run used local HTTP copies of the same two files; the real GitHub URL needs
+    one check after the next push.
+  - Dump compare: a 3-file, 67 B test dump in the dumper dumps folder matched the PC copy
+    (3 of 3 SHA-256 hashes). After changing one local file to the same size with different
+    bytes, it reported `Hash differs` with both SHA-256 prefixes. The PS5 test folder was
+    removed afterwards; no console or PC file was changed by the compare.
+  - USB autoload: the Jailbreak page showed `usb0 - 57.3 GB free`, saved `autoload.txt` and
+    `ps5-exporter.elf` to `/mnt/usb0/ps5_autoloader`, and the payload SHA-256 matched the
+    console copy. `/data/ps5_autoloader` was not created; the USB test folder was removed
+    and the drive was back as it was.
+  - Browser console showed no errors and all API calls returned 200.
+- Local checks for v1.8: Python compile, `node --check web/app.js`,
+  `node tests/store_ui_test.mjs` and 91 unit tests (including `tests/test_features_v18.py`:
+  online catalog validation/cache/error fallback and duplicate skipping, shipped catalog
+  files, dump compare match/difference/missing/extra/DLC/USB-folder/multiple-copy/hash-limit/
+  cancel cases, and USB autoload save/skip/refresh/validation cases). The Windows `.exe` and
+  GitHub release were not rebuilt in this pass; the latest published release is v1.6.
+
+New in v1.7:
+
+- **USB drive copy helper** on the Files page: lists the USB drives mounted on the PS5
+  (`/mnt/usb0` to `/mnt/usb7`) with free space, and copies small files over FTP between the
+  PS5 and the drive. Kinds: saved payloads (`/data/nexHEN/payloads`), the PC payload library,
+  screenshots (`/user/av_contents/photo`), video clips (`/user/av_contents/video`), PKG
+  packages (`/data/nexHEN/pkgs`) and one save folder (user, platform and title ID). Files go
+  to `ps5-aio-studio/<kind>` on the USB drive; **USB to PC** copies them to
+  `data/usb/<drive>/<kind>` on this PC. Files over 64 MB and jobs over 256 MB are skipped,
+  and the helper never deletes files. Each file is downloaded to a temp folder, uploaded,
+  size-checked, and the temp copy is removed.
+- **Real PS5 run of the v1.6 items** (2026-12-24, PS5 on nexHEN, no HEN switch or reboot):
+  - HEN snapshot Save and Restore over FTP: `config.ini` (1919 B), `payloads.ini` (320 B) and
+    `plugins.ini` (386 B) stayed byte-for-byte the same after Restore (SHA-256 before and
+    after match); Restore made the "before restore" snapshot first; both snapshots on the PC
+    match the console hashes; the process list stayed at 92 entries and the nexHEN ports
+    stayed open.
+  - Send log popup: starting the saved `ps5-exporter.elf` showed the popup with 8 live
+    kernel log lines from klogsrv (port 3232); the test process (pid 332) was stopped
+    afterwards and port 9100 closed again.
+  - USB copy helper: copied the 3 saved payloads (3.3 MB) from the PS5 to
+    `/mnt/usb0/ps5-aio-studio/payloads`, copied them back to the PC; SHA-256 matched on the
+    console, the USB drive and the PC for all 3 files; the test folder on the USB drive was
+    removed afterwards. `/mnt/usb0` free space was 57.3 GB of 57.9 GB.
+- Local checks for v1.7: Python compile, `node --check web/app.js`,
+  `node tests/store_ui_test.mjs` and 73 unit tests (including `tests/test_features_v17.py`
+  with a fake FTP client: drive list and free space, copy to USB and back, PC payload library,
+  save folder path checks, large-file skip, bad input and missing USB cases). The Windows
+  `.exe` and GitHub release were not rebuilt in this pass; the latest published release is
+  v1.6.
 
 New in v1.6:
 
@@ -33,7 +112,7 @@ New in v1.6:
   send log, backup roots). Browser preview on temp data: Help page, HEN snapshot list and
   delete, Settings export and app update check ("You have the newest version (v1.6)"), and the
   send log popup rendered and closed. Save and restore of snapshots over FTP and the send log
-  with a live klogsrv still need a real PS5 run.
+  with a live klogsrv were run on a real PS5 in v1.7 (see above).
 
 New in v1.5:
 
