@@ -11,6 +11,10 @@ class FTPError(Exception):
     pass
 
 
+class FTPCancelled(FTPError):
+    """The transfer was stopped because the user cancelled the copy."""
+
+
 # Tree transfers (uploads, archive unpack, folder copy, zip download) must not stop a
 # big game dump: a full PS5 library dump can hold hundreds of thousands of files.
 MAX_TREE_FILES = 2000000
@@ -156,11 +160,26 @@ class PS5FTP:
             })
         return entries
 
-    def download(self, remote_path, local_path):
+    def download(self, remote_path, local_path, progress=None, should_cancel=None):
+        """Copy a remote file to this PC. Optional callbacks report bytes and stop the copy."""
         target = norm(remote_path)
+
+        def on_chunk(chunk):
+            if should_cancel and should_cancel():
+                raise FTPCancelled("The copy was cancelled.")
+            local.write(chunk)
+            if progress:
+                progress(len(chunk))
+
         try:
             with open(local_path, "wb") as local:
-                self.ftp.retrbinary("RETR " + target, local.write, blocksize=64 * 1024)
+                self.ftp.retrbinary("RETR " + target, on_chunk, blocksize=256 * 1024)
+        except FTPCancelled:
+            try:
+                os.remove(local_path)
+            except OSError:
+                pass
+            raise
         except ftplib.all_errors as exc:
             try:
                 os.remove(local_path)
@@ -272,13 +291,29 @@ class PS5FTP:
         except ftplib.all_errors as exc:
             raise _wrap(exc) from exc
 
-    def upload(self, local_path, remote_path, ensure_parent=False):
+    def upload(self, local_path, remote_path, ensure_parent=False, progress=None, should_cancel=None):
+        """Copy a local file to the console. Optional callbacks report bytes and stop the copy."""
         target = norm(remote_path)
         if ensure_parent:
             self.makedirs(posixpath.dirname(target))
+
+        class Reader:
+            def __init__(self, handle):
+                self.handle = handle
+
+            def read(self, size=-1):
+                if should_cancel and should_cancel():
+                    raise FTPCancelled("The copy was cancelled.")
+                chunk = self.handle.read(size)
+                if chunk and progress:
+                    progress(len(chunk))
+                return chunk
+
         try:
             with open(local_path, "rb") as local:
-                self.ftp.storbinary("STOR " + target, local, blocksize=64 * 1024)
+                self.ftp.storbinary("STOR " + target, Reader(local), blocksize=256 * 1024)
+        except FTPCancelled:
+            raise
         except ftplib.all_errors as exc:
             raise _wrap(exc) from exc
 

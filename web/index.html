@@ -899,11 +899,12 @@
           <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-server"/></svg></div>
           <div class="head-text">
             <h2>Copy to or from a USB drive</h2>
-            <p class="muted small">Copies files over FTP between the PS5 and a USB drive in <code>/mnt/usb0</code> to <code>/mnt/usb7</code>. Files go to <code>ps5-aio-studio</code> on the drive and to <code>data/usb</code> on this PC. It never deletes files. There is no file-count or size limit: files are copied one at a time, so a large copy takes time.</p>
+            <p class="muted small">Copies files over FTP between the PS5 and a USB drive in <code>/mnt/usb0</code> to <code>/mnt/usb7</code>. Files go to <code>ps5-aio-studio</code> on the drive and to <code>data/usb</code> on this PC. It never deletes your files. There is no file-count or size limit: the copy runs as a background job with progress, so it keeps going when you change pages. Press <b>Stop</b> to end it; files already copied stay, and pressing <b>Copy</b> again skips files that are already on the target with the same size. Free space is checked first: the USB drive space when shsrv answers, and the PC space always.</p>
           </div>
           <button id="usb-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh drives</span></button>
         </div>
         <div id="usb-drives" class="chips"></div>
+        <p id="usb-space-note" class="muted small" hidden></p>
         <div class="alt-row">
           <select id="usb-mount" class="input" title="USB drive on the PS5"></select>
           <select id="usb-direction" class="input" title="Copy direction">
@@ -919,6 +920,7 @@
             <option value="saves">A save folder</option>
           </select>
           <button id="usb-copy" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-file"/></svg><span>Copy</span></button>
+          <button id="usb-cancel" class="btn btn-soft btn-sm danger" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg><span>Stop</span></button>
         </div>
         <div id="usb-save-fields" class="form-row three" hidden>
           <input id="usb-save-user" class="input" placeholder="Console user ID" spellcheck="false" autocomplete="off">

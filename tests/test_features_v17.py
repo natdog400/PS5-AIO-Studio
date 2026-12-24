@@ -2,6 +2,7 @@ import os
 import posixpath
 import shutil
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -14,6 +15,10 @@ class FakeFTP:
     def __init__(self):
         self.dirs = {"/"}
         self.files = {}
+        self.chunk = 8
+        self.on_data = None
+        self.on_upload = None
+        self.fail_upload = None
 
     def add_dir(self, path):
         self.makedirs(path)
@@ -48,22 +53,74 @@ class FakeFTP:
             current += "/" + part
             self.dirs.add(current)
 
-    def download(self, remote, local):
+    def download(self, remote, local, progress=None, should_cancel=None):
         remote = posixpath.normpath(remote)
         if remote not in self.files:
             raise ftpclient.FTPError("550 no file")
         os.makedirs(os.path.dirname(local), exist_ok=True)
+        data = self.files[remote]
         with open(local, "wb") as f:
-            f.write(self.files[remote])
+            for start in range(0, len(data), self.chunk):
+                if should_cancel and should_cancel():
+                    raise ftpclient.FTPCancelled("The copy was cancelled.")
+                piece = data[start:start + self.chunk]
+                f.write(piece)
+                if progress:
+                    progress(len(piece))
+                if self.on_data:
+                    self.on_data("download", remote, start + len(piece))
 
-    def upload(self, local, remote, ensure_parent=False):
+    def upload(self, local, remote, ensure_parent=False, progress=None, should_cancel=None):
         remote = posixpath.normpath(remote)
+        if self.fail_upload and self.fail_upload(remote):
+            raise ftpclient.FTPError("550 upload failed")
         if ensure_parent:
             self.makedirs(posixpath.dirname(remote))
         if posixpath.dirname(remote) not in self.dirs:
             raise ftpclient.FTPError("550 no folder")
+        out = b""
         with open(local, "rb") as f:
-            self.files[remote] = f.read()
+            while True:
+                if should_cancel and should_cancel():
+                    raise ftpclient.FTPCancelled("The copy was cancelled.")
+                piece = f.read(self.chunk)
+                if not piece:
+                    break
+                out += piece
+                if progress:
+                    progress(len(piece))
+                if self.on_data:
+                    self.on_data("upload", remote, len(out))
+        self.files[remote] = out
+        if self.on_upload:
+            self.on_upload(remote)
+
+    def rename(self, src, dst):
+        src, dst = posixpath.normpath(src), posixpath.normpath(dst)
+        if src not in self.files:
+            raise ftpclient.FTPError("550 no file")
+        if dst in self.files or dst in self.dirs:
+            raise ftpclient.FTPError("550 target exists")
+        self.files[dst] = self.files.pop(src)
+
+    def delete(self, path, is_dir=False):
+        path = posixpath.normpath(path)
+        if path in self.files:
+            self.files.pop(path)
+        elif is_dir and path in self.dirs:
+            self.dirs.discard(path)
+        else:
+            raise ftpclient.FTPError("550 no file")
+
+
+def wait_usb_job(timeout=5.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        st = usbcopy.job_status()
+        if not st["active"] and st["state"] not in ("idle", "running", "starting"):
+            return st
+        time.sleep(0.01)
+    raise AssertionError("USB copy job did not finish in time: %r" % usbcopy.job_status())
 
 
 class UsbCopyTests(unittest.TestCase):
@@ -76,12 +133,20 @@ class UsbCopyTests(unittest.TestCase):
             mock.patch.object(usbcopy.settings, "DATA_DIR", self.temp),
             mock.patch.object(usbcopy.settings, "TMP_DIR", os.path.join(self.temp, "tmp")),
             mock.patch.object(usbcopy.settings, "LIB_DIR", os.path.join(self.temp, "payloads")),
+            mock.patch.object(usbcopy.shell, "run", side_effect=RuntimeError("shsrv off")),
             mock.patch.object(usbcopy.settings, "ensure_dirs", lambda: [os.makedirs(p, exist_ok=True) for p in (
                 self.temp, os.path.join(self.temp, "tmp"), os.path.join(self.temp, "payloads"))]),
         ]
         for patch in self.patches:
             patch.start()
             self.addCleanup(patch.stop)
+        usbcopy._cancel.clear()
+        with usbcopy._job_lock:
+            usbcopy._job.update({
+                "state": "idle", "direction": "", "kind": "", "mount": "", "target": "",
+                "message": "", "error": "", "currentFile": "", "filesDone": 0, "totalFiles": 0,
+                "bytesDone": 0, "totalBytes": 0, "started": 0.0, "finished": 0.0, "cancel": False,
+            })
 
     def test_parse_df_reads_usb_free_space(self):
         text = (
@@ -113,15 +178,37 @@ class UsbCopyTests(unittest.TestCase):
         self.assertTrue(usb0["space_known"])
         self.assertEqual(usb0["free"], int(57.3 * 1024 ** 3))
         self.assertEqual(usb0["name"], "usb0")
+        self.assertEqual(data["space_error"], "")
 
     def test_list_drives_without_shsrv(self):
-        self.ftp.add_dir("/mnt/usb0")
+        self.ftp.add_file("/mnt/usb0/readme.txt", b"hi")
+        self.ftp.add_dir("/mnt/usb1")
+        self.ftp.add_dir("/mnt/usb2")
         with mock.patch.object(usbcopy.shell, "run", side_effect=RuntimeError("shsrv off")):
             data = usbcopy.list_drives(CFG)
         self.assertFalse(data["shsrv"])
         self.assertEqual([d["mount"] for d in data["drives"]], ["/mnt/usb0"])
         self.assertFalse(data["drives"][0]["space_known"])
         self.assertEqual(data["drives"][0]["free"], 0)
+        self.assertIn("shsrv", data["space_error"])
+        self.assertIn("did not answer", data["space_error"])
+
+    def test_list_drives_hides_empty_mounts_when_space_is_unknown(self):
+        for mount in ("/mnt/usb0", "/mnt/usb1", "/mnt/usb7"):
+            self.ftp.add_dir(mount)
+        with mock.patch.object(usbcopy.shell, "run", side_effect=usbcopy.shell.ShellError("no answer")):
+            data = usbcopy.list_drives(CFG)
+        self.assertFalse(data["shsrv"])
+        self.assertEqual(data["drives"], [])
+        self.assertIn("did not answer", data["space_error"])
+
+    def test_list_drives_space_error_when_df_is_empty(self):
+        self.ftp.add_dir("/mnt/usb0")
+        with mock.patch.object(usbcopy.shell, "run", return_value="garbage\n"):
+            data = usbcopy.list_drives(CFG)
+        self.assertFalse(data["shsrv"])
+        self.assertEqual(data["drives"], [])
+        self.assertIn("gave no free-space data", data["space_error"])
 
     def test_copy_ps5_payloads_to_usb_and_back(self):
         self.ftp.add_dir("/mnt/usb0")
@@ -213,6 +300,173 @@ class UsbCopyTests(unittest.TestCase):
         with self.assertRaises(usbcopy.UsbCopyError) as ctx3:
             usbcopy.copy(CFG, {"mount": "/mnt/usb0", "direction": "to_usb", "kind": "payloads"})
         self.assertIn("not mounted", str(ctx3.exception))
+
+
+    def test_job_copies_to_usb_and_tracks_progress(self):
+        self.ftp.add_dir("/mnt/usb0")
+        self.ftp.add_file("/data/nexHEN/payloads/a.elf", b"a" * 20)
+        self.ftp.add_file("/data/nexHEN/payloads/b.elf", b"b" * 12)
+        job = usbcopy.start_copy(CFG, {"mount": "/mnt/usb0", "direction": "to_usb", "kind": "payloads"})
+        self.assertTrue(job["active"])
+        st = wait_usb_job()
+        self.assertEqual(st["state"], "done", st)
+        self.assertFalse(st["active"])
+        self.assertEqual(st["filesDone"], 2)
+        self.assertEqual(st["totalFiles"], 2)
+        self.assertEqual(st["bytesDone"], 32)
+        self.assertEqual(st["totalBytes"], 32)
+        self.assertEqual(st["currentFile"], "")
+        self.assertIn("Copied 2 files (32 B)", st["message"])
+        self.assertEqual(self.ftp.files["/mnt/usb0/ps5-aio-studio/payloads/a.elf"], b"a" * 20)
+        self.assertEqual(self.ftp.files["/mnt/usb0/ps5-aio-studio/payloads/b.elf"], b"b" * 12)
+        self.assertNotIn("/mnt/usb0/ps5-aio-studio/payloads/a.elf.part", self.ftp.files)
+        self.assertEqual(os.listdir(os.path.join(self.temp, "tmp")), [])
+
+    def test_job_copies_from_usb_to_pc(self):
+        self.ftp.add_file("/mnt/usb0/ps5-aio-studio/payloads/one.elf", b"1" * 30)
+        usbcopy.start_copy(CFG, {"mount": "/mnt/usb0", "direction": "from_usb", "kind": "payloads"})
+        st = wait_usb_job()
+        self.assertEqual(st["state"], "done", st)
+        self.assertEqual(st["filesDone"], 1)
+        self.assertEqual(st["bytesDone"], 30)
+        self.assertEqual(st["target"], "data/usb/usb0/payloads")
+        with open(os.path.join(self.temp, "usb", "usb0", "payloads", "one.elf"), "rb") as f:
+            self.assertEqual(f.read(), b"1" * 30)
+        self.assertEqual(os.listdir(os.path.join(self.temp, "tmp")), [])
+
+    def test_job_stop_mid_file_removes_part_file(self):
+        self.ftp.add_dir("/mnt/usb0")
+        data = b"x" * 64
+        self.ftp.add_file("/data/nexHEN/payloads/big.elf", data)
+        self.ftp.chunk = 8
+        stopped = []
+
+        def on_data(phase, remote, done):
+            if phase == "upload" and done >= 8 and not stopped:
+                stopped.append(True)
+                self.assertTrue(usbcopy.cancel_job())
+
+        self.ftp.on_data = on_data
+        usbcopy.start_copy(CFG, {"mount": "/mnt/usb0", "direction": "to_usb", "kind": "payloads"})
+        st = wait_usb_job()
+        self.assertEqual(st["state"], "cancelled", st)
+        self.assertFalse(st["active"])
+        self.assertIn("cancelled", st["message"].lower())
+        self.assertNotIn("/mnt/usb0/ps5-aio-studio/payloads/big.elf", self.ftp.files)
+        self.assertNotIn("/mnt/usb0/ps5-aio-studio/payloads/big.elf.part", self.ftp.files)
+        self.assertEqual(self.ftp.files["/data/nexHEN/payloads/big.elf"], data)
+        self.assertEqual(os.listdir(os.path.join(self.temp, "tmp")), [])
+
+    def test_job_error_when_drive_is_not_mounted(self):
+        usbcopy.start_copy(CFG, {"mount": "/mnt/usb7", "direction": "to_usb", "kind": "payloads"})
+        st = wait_usb_job()
+        self.assertEqual(st["state"], "error", st)
+        self.assertIn("not mounted", st["message"])
+        self.assertFalse(st["active"])
+
+    def test_copy_skips_same_size_files_and_resumes(self):
+        self.ftp.add_dir("/mnt/usb0")
+        self.ftp.add_file("/data/nexHEN/payloads/a.elf", b"a" * 20)
+        self.ftp.add_file("/data/nexHEN/payloads/b.elf", b"b" * 12)
+        res = usbcopy.copy(CFG, {"mount": "/mnt/usb0", "direction": "to_usb", "kind": "payloads"})
+        self.assertEqual(res["files"], 2)
+        self.assertEqual(res["skipped"], [])
+        # Second run: both files are already there with the same size.
+        res2 = usbcopy.copy(CFG, {"mount": "/mnt/usb0", "direction": "to_usb", "kind": "payloads"})
+        self.assertEqual(res2["files"], 0)
+        self.assertEqual(res2["bytes"], 0)
+        self.assertEqual(sorted(s["name"] for s in res2["skipped"]), ["a.elf", "b.elf"])
+        self.assertEqual(
+            res2["message"],
+            "All 2 files were already on the USB drive in /mnt/usb0/ps5-aio-studio/payloads. Nothing was copied.",
+        )
+        # A file with a different size is copied again; the same-size file stays skipped.
+        self.ftp.add_file("/data/nexHEN/payloads/b.elf", b"b" * 10)
+        self.ftp.add_file("/data/nexHEN/payloads/c.elf", b"c" * 5)
+        res3 = usbcopy.copy(CFG, {"mount": "/mnt/usb0", "direction": "to_usb", "kind": "payloads"})
+        self.assertEqual(sorted(c["name"] for c in res3["copied"]), ["b.elf", "c.elf"])
+        self.assertEqual([s["name"] for s in res3["skipped"]], ["a.elf"])
+        self.assertEqual(res3["bytes"], 15)
+        self.assertEqual(self.ftp.files["/mnt/usb0/ps5-aio-studio/payloads/b.elf"], b"b" * 10)
+        self.assertIn("Skipped 1 file", res3["message"])
+
+    def test_job_copy_resumes_and_skips_same_size_files(self):
+        self.ftp.add_dir("/mnt/usb0")
+        self.ftp.add_file("/data/nexHEN/payloads/a.elf", b"a" * 20)
+        usbcopy.start_copy(CFG, {"mount": "/mnt/usb0", "direction": "to_usb", "kind": "payloads"})
+        first = wait_usb_job()
+        self.assertEqual(first["state"], "done", first)
+        self.assertEqual(first["filesDone"], 1)
+        usbcopy.start_copy(CFG, {"mount": "/mnt/usb0", "direction": "to_usb", "kind": "payloads"})
+        second = wait_usb_job()
+        self.assertEqual(second["state"], "done", second)
+        self.assertEqual(second["filesDone"], 0)
+        self.assertEqual(
+            second["message"],
+            "The file was already on the USB drive in /mnt/usb0/ps5-aio-studio/payloads. Nothing was copied.",
+        )
+
+    def test_copy_from_usb_skips_same_size_local_files(self):
+        self.ftp.add_file("/mnt/usb0/ps5-aio-studio/payloads/one.elf", b"1" * 30)
+        res = usbcopy.copy(CFG, {"mount": "/mnt/usb0", "direction": "from_usb", "kind": "payloads"})
+        self.assertEqual(res["files"], 1)
+        res2 = usbcopy.copy(CFG, {"mount": "/mnt/usb0", "direction": "from_usb", "kind": "payloads"})
+        self.assertEqual(res2["files"], 0)
+        self.assertEqual([s["name"] for s in res2["skipped"]], ["one.elf"])
+        self.assertEqual(
+            res2["message"],
+            "The file was already in data/usb/usb0/payloads on this PC. Nothing was copied.",
+        )
+        self.ftp.add_file("/mnt/usb0/ps5-aio-studio/payloads/one.elf", b"1" * 12)
+        res3 = usbcopy.copy(CFG, {"mount": "/mnt/usb0", "direction": "from_usb", "kind": "payloads"})
+        self.assertEqual(res3["files"], 1)
+        with open(os.path.join(self.temp, "usb", "usb0", "payloads", "one.elf"), "rb") as f:
+            self.assertEqual(f.read(), b"1" * 12)
+
+    def test_copy_checks_free_space_on_usb_drive(self):
+        self.ftp.add_dir("/mnt/usb0")
+        self.ftp.add_file("/data/nexHEN/payloads/a.elf", b"a" * 20)
+        df = (
+            "Filesystem Size Used Avail Capacity Mounted on\n"
+            "/dev/da1s1 57.9G 587.1M 0.0B 100% /mnt/usb0\n"
+        )
+        with mock.patch.object(usbcopy.shell, "run", return_value=df):
+            with self.assertRaises(usbcopy.UsbCopyError) as ctx:
+                usbcopy.copy(CFG, {"mount": "/mnt/usb0", "direction": "to_usb", "kind": "payloads"})
+        self.assertIn("Not enough free space on /mnt/usb0", str(ctx.exception))
+        self.assertIn("Nothing was copied", str(ctx.exception))
+        self.assertNotIn("/mnt/usb0/ps5-aio-studio/payloads/a.elf", self.ftp.files)
+        self.assertNotIn("/mnt/usb0/ps5-aio-studio/payloads", self.ftp.dirs)
+
+    def test_copy_checks_free_space_on_pc(self):
+        self.ftp.add_file("/mnt/usb0/ps5-aio-studio/payloads/one.elf", b"1" * 30)
+        with mock.patch.object(usbcopy.shutil, "disk_usage", return_value=mock.Mock(free=5)):
+            with self.assertRaises(usbcopy.UsbCopyError) as ctx:
+                usbcopy.copy(CFG, {"mount": "/mnt/usb0", "direction": "from_usb", "kind": "payloads"})
+        self.assertIn("Not enough free space on this PC", str(ctx.exception))
+        self.assertIn("Nothing was copied", str(ctx.exception))
+        self.assertFalse(os.path.exists(os.path.join(self.temp, "usb")))
+
+    def test_copy_unknown_free_space_does_not_block(self):
+        self.ftp.add_dir("/mnt/usb0")
+        self.ftp.add_file("/data/nexHEN/payloads/a.elf", b"a" * 20)
+        with mock.patch.object(usbcopy.shell, "run", side_effect=RuntimeError("no answer")):
+            res = usbcopy.copy(CFG, {"mount": "/mnt/usb0", "direction": "to_usb", "kind": "payloads"})
+        self.assertEqual(res["files"], 1)
+
+    def test_job_refuses_second_job_and_bad_input(self):
+        self.assertFalse(usbcopy.cancel_job())
+        with usbcopy._job_lock:
+            usbcopy._job["state"] = "running"
+        try:
+            with self.assertRaises(usbcopy.UsbCopyError) as ctx:
+                usbcopy.start_copy(CFG, {"mount": "/mnt/usb0", "direction": "to_usb", "kind": "payloads"})
+            self.assertIn("already running", str(ctx.exception))
+        finally:
+            with usbcopy._job_lock:
+                usbcopy._job["state"] = "idle"
+        with self.assertRaises(usbcopy.UsbCopyError):
+            usbcopy.start_copy(CFG, {"mount": "/mnt/usb9", "direction": "to_usb", "kind": "payloads"})
 
 
 if __name__ == "__main__":

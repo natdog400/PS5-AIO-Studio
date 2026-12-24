@@ -90,6 +90,7 @@ const state = {
   procs: { list: [], loaded: false, error: "" },
   ps5Payloads: { list: [], loaded: false, error: "" },
   appusb: { data: null, job: null, timer: null, busy: false, loading: false, error: "" },
+  usbcopy: { job: null, timer: null, busy: false },
   hen: {
     loaded: false, error: "", services: [], entries: [], options: null, optionsError: "",
     plugins: null, pluginsError: "", detected: null, detectError: "",
@@ -6788,7 +6789,7 @@ function showPage(name) {
   else stopMonitorPolling();
   if (name === "media") startSavesPolling();
   else stopSavesPolling();
-  if (name !== "files") stopAppUsbPoll();
+  if (name !== "files") { stopAppUsbPoll(); stopUsbCopyPoll(); }
   loadPage(name);
 }
 
@@ -6801,39 +6802,151 @@ function updateUsbFields() {
 async function loadUsbDrives() {
   const box = $("#usb-drives");
   const sel = $("#usb-mount");
+  const note = $("#usb-space-note");
   if (!box || !sel) return;
   box.innerHTML = "<span class=\"muted small\">Reading USB drives...</span>";
+  if (note) {
+    note.textContent = "";
+    note.hidden = true;
+  }
   try {
     const data = await api("/api/usb/drives");
     const drives = data.drives || [];
+    const spaceError = data.space_error || "";
     const old = sel.value;
     sel.innerHTML = "";
     box.innerHTML = "";
     if (!drives.length) {
-      box.innerHTML = "<span class=\"muted small\">No USB drive is mounted on the PS5 (looked at /mnt/usb0 to /mnt/usb7).</span>";
-      return;
+      const empty = document.createElement("span");
+      empty.className = "muted small";
+      empty.textContent = spaceError
+        ? "No USB drive with files is visible on the PS5 (looked at /mnt/usb0 to /mnt/usb7)."
+        : "No USB drive is mounted on the PS5 (looked at /mnt/usb0 to /mnt/usb7).";
+      box.appendChild(empty);
+    } else {
+      drives.forEach((drive) => {
+        const opt = document.createElement("option");
+        opt.value = drive.mount;
+        opt.textContent = drive.name + (drive.space_known ? " - " + fmtBytes(drive.free) + " free of " + fmtBytes(drive.total) : " - free space not known");
+        sel.appendChild(opt);
+        const chip = document.createElement("span");
+        chip.className = "chip";
+        chip.textContent = drive.name + (drive.space_known ? ": " + fmtBytes(drive.free) + " free" : ": mounted, free space not known");
+        box.appendChild(chip);
+      });
+      if (drives.some((drive) => drive.mount === old)) sel.value = old;
     }
-    drives.forEach((drive) => {
-      const opt = document.createElement("option");
-      opt.value = drive.mount;
-      opt.textContent = drive.name + (drive.space_known ? " - " + fmtBytes(drive.free) + " free of " + fmtBytes(drive.total) : " - free space unknown");
-      sel.appendChild(opt);
-      const chip = document.createElement("span");
-      chip.className = "chip";
-      chip.textContent = drive.name + (drive.space_known ? ": " + fmtBytes(drive.free) + " free" : ": mounted");
-      box.appendChild(chip);
-    });
-    if (drives.some((drive) => drive.mount === old)) sel.value = old;
+    if (note && spaceError) {
+      note.textContent = spaceError;
+      note.hidden = false;
+    }
   } catch (e) {
     box.innerHTML = "<span class=\"muted small\"></span>";
     box.firstChild.textContent = e.message;
   }
 }
 
+/* ---------- copy to or from USB (background job) ---------- */
+
+function stopUsbCopyPoll() {
+  if (state.usbcopy.timer) {
+    clearTimeout(state.usbcopy.timer);
+    state.usbcopy.timer = null;
+  }
+}
+
+function usbCopyJobRunning(job) {
+  return !!(job && (job.active || job.state === "starting" || job.state === "running"));
+}
+
+function usbCopyStatusText(job) {
+  if (!job || job.state === "idle") return "";
+  const name = job.direction === "from_usb" ? "Copy to this PC" : "Copy to the USB drive";
+  if (!usbCopyJobRunning(job)) {
+    if (job.state === "done") return job.message || (name + " finished.");
+    if (job.state === "cancelled") return job.message || (name + " cancelled.");
+    return job.message || job.error || (name + " failed.");
+  }
+  const parts = [job.message || (name + ": working...")];
+  if (job.currentFile) parts.push(job.currentFile);
+  if (job.totalFiles) parts.push((job.filesDone || 0) + " of " + job.totalFiles + " files");
+  if (job.totalBytes) {
+    const done = Math.min(job.bytesDone || 0, job.totalBytes);
+    const pct = Math.floor((done * 100) / job.totalBytes);
+    parts.push(fmtBytes(done) + " of " + fmtBytes(job.totalBytes) + " (" + pct + "%)");
+  }
+  return parts.join(" | ");
+}
+
+function renderUsbCopy() {
+  const btn = $("#usb-copy");
+  if (!btn) return;
+  const job = state.usbcopy.job;
+  const active = usbCopyJobRunning(job);
+  btn.disabled = active || !!state.usbcopy.busy;
+  const cancelBtn = $("#usb-cancel");
+  if (cancelBtn) cancelBtn.hidden = !active;
+  const result = $("#usb-result");
+  const text = usbCopyStatusText(job);
+  if (result && text) result.textContent = text;
+}
+
+function scheduleUsbCopyPoll() {
+  stopUsbCopyPoll();
+  if (state.page !== "files") return;
+  state.usbcopy.timer = setTimeout(usbCopyPoll, 1000);
+}
+
+async function usbCopyPoll() {
+  state.usbcopy.timer = null;
+  if (state.page !== "files") return;
+  try {
+    const data = await api("/api/usb/copy/job");
+    state.usbcopy.job = data.job || data;
+  } catch (e) {
+    state.usbcopy.timer = setTimeout(usbCopyPoll, 2000);
+    return;
+  }
+  const job = state.usbcopy.job;
+  renderUsbCopy();
+  if (usbCopyJobRunning(job)) {
+    scheduleUsbCopyPoll();
+    return;
+  }
+  state.usbcopy.busy = false;
+  const result = $("#usb-result");
+  if (job && job.state === "done") {
+    if (result) result.textContent = job.message || "The copy finished.";
+    toast(job.message || "The copy finished.", "ok");
+    await loadUsbDrives();
+  } else if (job && job.state === "error") {
+    if (result) result.textContent = job.message || job.error || "The copy failed.";
+    toast(job.message || job.error || "The copy failed.", "err");
+  } else if (job && job.state === "cancelled") {
+    if (result) result.textContent = job.message || "Copy cancelled.";
+    toast(job.message || "Copy cancelled.", "ok");
+    await loadUsbDrives();
+  }
+  renderUsbCopy();
+}
+
+async function loadUsbCopyJob() {
+  try {
+    const data = await api("/api/usb/copy/job");
+    state.usbcopy.job = data.job || null;
+  } catch (e) {
+    return;
+  }
+  renderUsbCopy();
+  if (usbCopyJobRunning(state.usbcopy.job)) scheduleUsbCopyPoll();
+}
+
 async function usbCopy() {
+  if (state.usbcopy.busy || usbCopyJobRunning(state.usbcopy.job)) return;
   const mount = $("#usb-mount").value;
   const direction = $("#usb-direction").value;
   const kind = $("#usb-kind").value;
+  const result = $("#usb-result");
   if (!mount) {
     toast("No USB drive is selected. Plug in a drive and press Refresh drives.", "err");
     return;
@@ -6848,20 +6961,31 @@ async function usbCopy() {
       return;
     }
   }
-  const btn = $("#usb-copy");
-  const result = $("#usb-result");
-  btn.disabled = true;
-  result.textContent = "Copying files over FTP. Keep the PS5 and the USB drive connected...";
+  state.usbcopy.busy = true;
+  if (result) result.textContent = "Starting the copy...";
+  renderUsbCopy();
   try {
     const data = await postJSON("/api/usb/copy", body);
-    result.textContent = data.message;
-    toast(data.message, "ok");
-    await loadUsbDrives();
+    state.usbcopy.job = data.job || data;
+    scheduleUsbCopyPoll();
   } catch (e) {
-    result.textContent = e.message;
+    if (result) result.textContent = e.message;
     toast(e.message, "err");
   } finally {
-    btn.disabled = false;
+    state.usbcopy.busy = false;
+    renderUsbCopy();
+  }
+}
+
+async function usbCopyCancel() {
+  try {
+    const data = await postJSON("/api/usb/copy/cancel", {});
+    state.usbcopy.job = data.job || state.usbcopy.job;
+    toast(data.message || "Stopping the copy...", "ok");
+    renderUsbCopy();
+    scheduleUsbCopyPoll();
+  } catch (e) {
+    toast(e.message, "err");
   }
 }
 
@@ -7102,7 +7226,7 @@ async function loadPage(name) {
     else if (name === "hen") await loadHen();
     else if (name === "services") await loadServices();
     else if (name === "logs") { renderLogsStatus(); await refreshLogs(); }
-    else if (name === "files") { await loadFiles(state.files.path || "/"); updateUsbFields(); loadUsbDrives(); loadAppUsb(); }
+    else if (name === "files") { await loadFiles(state.files.path || "/"); updateUsbFields(); loadUsbDrives(); loadAppUsb(); loadUsbCopyJob(); }
     else if (name === "monitor") await loadMonitor();
     else if (name === "media") { await loadSaves(); await loadMedia(); }
     else if (name === "guides") await loadGuides();
@@ -7958,6 +8082,8 @@ function bindInputs() {
   $("#file-newfolder").addEventListener("click", makeFolder);
   $("#usb-refresh").addEventListener("click", loadUsbDrives);
   $("#usb-copy").addEventListener("click", usbCopy);
+  const usbCancel = $("#usb-cancel");
+  if (usbCancel) usbCancel.addEventListener("click", usbCopyCancel);
   const appusbRefresh = $("#appusb-refresh");
   if (appusbRefresh) appusbRefresh.addEventListener("click", () => loadAppUsb());
   const appusbMount = $("#appusb-mount");

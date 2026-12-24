@@ -6,9 +6,53 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.9 released)
+## What it does today (v1.10 released)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+New in v1.10:
+
+- **USB copy runs as a background job with progress and Stop**: the Files page **Copy to or
+  from a USB drive** card starts a background job (`POST /api/usb/copy`) and reads its
+  status from `GET /api/usb/copy/job`, so a large copy keeps going when you change pages.
+  The status line shows the current file, file count and bytes copied, and a **Stop** button
+  (`POST /api/usb/copy/cancel`) stops the copy inside a large file. Files upload to the USB
+  drive or the PS5 under a `.part` name and are renamed after the size check, so a stop
+  leaves no partial copy; files already copied stay. `usbcopy.copy()` still runs the same
+  copy now and returns the result.
+- **USB drive list fix and clear free-space message**: `GET /api/usb/drives` hides empty
+  `/mnt/usb0` to `/mnt/usb7` folders when shsrv `df` does not answer, so only drives with
+  files are listed. The response has a `space_error` text, and the Files page shows
+  "Free space is not known: the shell server (shsrv) on the PS5 did not answer. Turn on
+  shsrv or check the shell port, then press Refresh drives." with the chip
+  "usb0: mounted, free space not known".
+- **USB copy resume and free-space check**: a file that is already on the target with the
+  same size is skipped, so pressing **Copy** again continues a stopped copy; a file with a
+  different size is copied again. Before the copy starts, the USB drive free space is checked
+  when shsrv answers and the PC free space is always checked. Not enough space stops the job
+  with a clear message and nothing is changed. Real PS5 2026-12-24 on the Files page: a
+  second copy of 6 files copied 0 files and said all 6 were already on the USB drive;
+  **Stop** during the upload of a 500 MB test file removed the `.part` file and kept the 5
+  files already there, and **Copy** again copied only that test file ("Skipped 5 files that
+  were already there"); its SHA-256 matched the console. USB free space showed "not known"
+  because shsrv did not answer in this pass, so only the PC space was checked.
+- **Real PS5 checks 2026-12-24 on the Files page** (nexHEN, no reboot or HEN switch): the USB
+  copy job showed progress, kept running when I changed pages, and **Stop** during the upload
+  of a 1 GB test file removed the `.part` file from the USB drive and kept the earlier files;
+  the app backup and restore job of `FAKE00666` (109 files, 66.0 MB) matched the console by
+  count, size and the SHA-256 of the 14 large files on the USB copy and after the restore,
+  the old folder was kept at `/data/ps5-aio-studio-backup/FAKE00666` (11 metadata files
+  refreshed with the same hashes), and all test files and folders were removed after the
+  test. Local checks for v1.10: Python compile, `node --check web/app.js`,
+  `node tests/store_ui_test.mjs`, `node tests/process_guard_ui_test.mjs` and 130 unit tests
+  pass (`tests/test_features_v17.py` has 22 tests: job progress, copy from USB, Stop in the
+  middle of a file, unmounted drive error, job lock, drive list, resume and free space).
+  The v1.10 `.exe` was started with temp data and the server mode (`--run-app --no-browser`):
+  `/api/config` returned version 1.10 and the page showed the new USB copy card text. v1.10
+  is published: `dist/PS5-AIO-Studio-v1.10.exe` (15,006,988 bytes, SHA-256
+  `7e6a4f3c76f50668ec24aac9288ecc3e9ac1646ce7b77948978512aff2302290`) is attached to the
+  GitHub release `v1.10` and the GitHub asset digest matches. Latest published release: v1.10.
+  The Processes page buttons still need a real run: shsrv did not answer in this pass.
 
 New in v1.9:
 
@@ -63,7 +107,8 @@ New in v1.9:
   --no-browser`): `/api/config` returned version 1.9 and the page showed the new no-limit
   compare text. v1.9 is published: `dist/PS5-AIO-Studio-v1.9.exe` (14,999,702 bytes, SHA-256
   `c27413634a1ec55ee4a33310099d025240a4c35e40f22fe46944d87d1689d875`) is attached to the
-  GitHub release `v1.9` and the GitHub asset digest matches. Latest published release: v1.9.
+  GitHub release `v1.9` and the GitHub asset digest matches. Latest published release at the
+  v1.9 time: v1.9.
 
 New in v1.8:
 
@@ -655,7 +700,7 @@ result to this PC.
 
 ## Requirements
 
-- **Windows (no Python needed)**: download `PS5-AIO-Studio-v1.9.exe` from the Releases page
+- **Windows (no Python needed)**: download `PS5-AIO-Studio-v1.10.exe` from the Releases page
   on GitHub and double-click it. Windows may show a SmartScreen warning because the file has
   no paid publisher signature: press **More info**, then **Run anyway**. The app keeps its
   `data` folder next to the `.exe` (or in `%LOCALAPPDATA%\PS5-AIO-Studio\data` when that
@@ -681,7 +726,7 @@ The server listens on localhost only. All paths are relative to the folder that 
 
 ### Launcher
 
-With the Windows `.exe`, double-click `PS5-AIO-Studio-v1.9.exe`. From source,
+With the Windows `.exe`, double-click `PS5-AIO-Studio-v1.10.exe`. From source,
 double-click `launcher.cmd` on Windows, run `./launcher.sh` on macOS or Linux, or run
 `python launcher.py` to open the launcher window. It
 has one place to start and stop PS5-AIO-Studio on this PC, open the app in the browser, and
@@ -767,8 +812,8 @@ copy `data/dumps` or `data/payloads` over too if you need them.
   `autoloader.py` (WebKit Autoloader, host tool, autoload.txt),   `dumper.py` (PS5 App Dumper
   client, dump listing, copy to PC and back), `selftest.py` (read-only full PS5 test and the
   safe write test that cleans up its own test folder), `history.py` (recent
-  installs), `appusb.py` (app folder backup and restore to USB), `usbcopy.py` (small file USB
-  copy helper).
+  installs), `appusb.py` (app folder backup and restore to USB), `usbcopy.py` (USB copy
+  helper; runs as a background job with progress and Stop on the Files page).
 - `tests/` - local tests that need no PS5 and no network: `python -m unittest discover -s tests -v`.
   `tests/test_savedb.py` runs the save list (`savedata.db`) repair on copies of a real console
   database with the personal IDs replaced (`tests/fixtures/savedata.sql`): a good row, a wrong

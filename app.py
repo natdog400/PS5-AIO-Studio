@@ -387,6 +387,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, appupdate.latest_release())
             if route == "/api/usb/drives":
                 return self.send_json(200, {"ok": True, **usbcopy.list_drives(settings.load())})
+            if route == "/api/usb/copy/job":
+                return self.send_json(200, {"ok": True, "job": usbcopy.job_status()})
             if route == "/api/apps/usb":
                 mount = str(query.get("mount", [""])[0] or "").strip()
                 return self.send_json(200, {"ok": True, **appusb.overview(settings.load(), mount)})
@@ -507,7 +509,13 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError(400, str(exc))
                 return self.send_json(200, cfg)
             if route == "/api/usb/copy":
-                return self.send_json(200, usbcopy.copy(settings.load(), self.read_json()))
+                return self.send_json(200, {"ok": True, "job": usbcopy.start_copy(settings.load(), self.read_json())})
+            if route == "/api/usb/copy/cancel":
+                stopped = usbcopy.cancel_job()
+                return self.send_json(200, {
+                    "ok": True, "job": usbcopy.job_status(),
+                    "message": "Stopping the copy..." if stopped else "No USB copy is running.",
+                })
             if route == "/api/apps/usb/backup":
                 return self.send_json(200, {"ok": True, "job": appusb.start_backup(settings.load(), self.read_json())})
             if route == "/api/apps/usb/restore":
