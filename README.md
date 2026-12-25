@@ -6,11 +6,86 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.11 released)
+## What it does today (v1.12 source, not yet built as an .exe)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
 
-New in v1.11:
+New in v1.12 (source, not yet built as an .exe):
+
+- **Cheats page: cheat library, cheat details and send to the PS5** (2026-12-25, v1.12 source):
+  the new **Cheats** page (`ps5link/cheats.py`, `/api/cheats/*`) joins the public file
+  lists of three GitHub repositories (etaHEN/PS5_Cheats, GoldHEN/GoldHEN_Cheat_Repository and
+  TeeKay87/HEN-Cheats-Collection, the OnionHEN source) into one local list with a 6-hour cache
+  in `data/cheats/index.json`: 13,070 files (etaHEN 2,951, GoldHEN 3,591, OnionHEN 6,528; 813
+  for PS5 titles). The page reads the HEN that runs now and the installed games with their
+  versions over FTP, shows the files for the installed version first, shows what is inside
+  JSON and SHN files (cheat names, descriptions, credits) and sends the picked files to the
+  cheat folder of the running HEN (`/data/nexHEN/cheats/<Source>/`; etaHEN
+  `cheats/<json|shn|mc4>/`; OnionHEN flat). It shows the steps to turn the cheats on in the
+  HEN menu on the PS5. Files for another version or another title are refused unless **Show
+  and allow other versions** is ticked. The old PS5 file is copied to `data/backups/cheats`
+  first; the file is downloaded from GitHub, uploaded over FTP, and checked on the PS5 by size
+  and SHA-256; on failure the old file is put back. The PS5 card lists the cheat folder with
+  a filter and **Remove** (saves a PC copy first). No cheat data is bundled with the app.
+  Local checks: 37 tests in `tests/test_cheats.py`, `tests/cheats_ui_test.mjs` and the full
+  unit test suite pass. Real PS5 check (nexHEN, 2026-12-25, temp data folder): index 13,070
+  files; 21 installed titles with versions; **What's inside** showed 28 cheats of the OnionHEN
+  file for Call of Duty (PPSA01649 01.113.000); the send put the file in
+  `/data/nexHEN/cheats/OnionHEN/` with the same SHA-256 on the PS5; a second send replaced it
+  and saved the old copy on the PC; a wrong version and a wrong title were refused (HTTP
+  400); **Remove** deleted it and kept a backup on the PC. The console was put back as before
+  (the empty test folder was removed; the 10,881 cheat files already in
+  `/data/nexHEN/cheats` were not touched). Not run: turning a cheat on in the nexHEN Cheats
+  menu on the TV, and real sends to etaHEN or OnionHEN (their paths are unit tested only).
+  GoldHEN is a cheat source only (PS4). The 706 `.mc4.xml` names in the GoldHEN mc4 list are
+  skipped. More cheat repositories were checked on 2026-12-25 (mirrors, forks, emulator
+  cheat sets and XML patch sets); none adds a new independent list (see CHECKLIST.md).
+  ps5debug-NG 1.3.3 was downloaded to the PC payload library on 2026-12-25
+  (`ps5debug-NG_v1.3.3.elf`, SHA-256 checked) for the later live toggle; it was not sent to
+  the PS5. The live toggle from the PC is not built yet.
+- **Setup checklist hello payload and live nexHEN page checks** (2026-12-25, v1.12 source):
+  the Dashboard setup checklist has a **Send hello payload** test button (`POST /api/selftest/hello`,
+  `ps5link/hello.py`). It sends the small `hello_world.elf` sample from the PS5 Payload SDK
+  release v0.9 to the ELF loader (port 9021); the archive is downloaded once to `data/tools` and
+  both the archive and the ELF are checked by SHA-256. The app keeps no payload in the repo.
+  Local checks: `node tests/setup_hello_ui_test.mjs` and 7 tests in `tests/test_hello_payload.py`.
+  Live checks on the real PS5 (temp data folder, port 8799, no HEN switch or reboot; see
+  CHECKLIST.md): the hello button ran the sample and it exited by itself; **Start at boot** for
+  `ps5-exporter.elf` started it on a nexHEN restart (PID 1627, port 9100 open) and it was
+  stopped and unticked again; the options save changed one line of `config.ini` and a restart
+  applied it; the nexHEN plugins card saved and removed a rule; a snapshot restore put
+  `config.ini`, `payloads.ini` and `plugins.ini` back byte for byte. Saving `payloads.ini` or
+  `plugins.ini` with no entries drops the trailing blank line of the original files; a snapshot
+  restore puts the original bytes back.
+- **Safer Stop path and HEN restart from the PC** (2026-12-24, v1.12 source):
+  `POST /api/processes/stop` now refuses a nexHEN service PID unless the body carries an
+  explicit `"confirm": true` (boolean); the Processes page sends it only after the warning
+  dialog. `ps5link/shell.py` `kill_process` accepts only the KILL signal (9, a real integer)
+  and sends it by name; no other signal or value is sent. The HEN page has a new **Restart
+  the running HEN** card and `POST /api/hen/restart` (`ps5link/hens.py restart()`): when
+  nexHEN runs alone and the PC payload library has `nexHEN-PS5.elf`, it sends it to the ELF
+  loader (port 9021), nexHEN's own reload path; another HEN, no HEN, shell off and a missing
+  file are refused with a message. Local checks: `python -m py_compile`,
+  `node --check web/app.js`, `node tests/process_guard_ui_test.mjs`,
+  `node tests/hen_restart_ui_test.mjs`, 11 tests in `tests/test_process_guard.py` and 7 HEN
+  tests in `tests/test_features_v15.py`. Live guard check on the real PS5 (temp data
+  folder, port 8799): stop `shsrv.elf` (PID 189) without `confirm` and with `confirm: "true"`
+  returned HTTP 400 `... is a nexHEN service. Send confirm: true to stop it.` and shsrv stayed
+  running; `nanodns.elf` with `confirm: true` returned HTTP 400 protected; `/api/hen/detect`
+  returned `running_ids: ["nexhen"]`; `/api/hen/restart` with no `nexHEN-PS5.elf` in the temp
+  library returned HTTP 400 with the missing file message. Live restart check on the real PS5
+  (2026-12-25, temp data folder with `nexHEN-PS5.elf` in its payloads folder, port 8799):
+  **Restart nexHEN** on the HEN page showed the confirm dialog, `POST /api/hen/restart`
+  returned HTTP 200 with the toast `Restart sent to nexHEN (nexHEN-PS5.elf, 2108872 bytes)...`
+  and the button label came back. After 35 seconds `nexHEN Daemon` PID was 1466 (was 1347;
+  bootstrapper log: `A daemon is running (pid 1347); this load replaces it`, `nexHEN is ready,
+  it took 0.9 seconds`). `SceShellUI` stayed at PID 756 (no reload) and the services kept their
+  PIDs (shsrv 189, websrv 98, klogsrv 97, ftpsrv 96, elfldr 94, kstuff 95, nanodns 87, pldmgr
+  85); ports 2323, 2121, 9021, 3232 and 8080 stayed open. After Refresh the HEN page showed
+  nexHEN: running now, 5 of 7 services on, 5 startup payloads with none autoload, and the
+  restart card Ready.
+
+New in v1.11 (released as an .exe):
 
 - **Leftover temp files and `.part` files are removed on start**: when the app closes,
   crashes or the PC loses power during a copy, upload or download, temp files and `.part`
@@ -155,78 +230,6 @@ New in v1.11:
   sending standalone `shsrv-ps5.elf` v0.20 to the ELF loader (SHA-256
   `fa4ccb2587bb61be317df0d001f668b17ebf9b4aafad87acf691b1fb8da0bd2d`), and nexHEN's own shsrv
   returns at the next reboot. No title runs; the temp data folder and test scripts were removed.
-- **Safer Stop path and HEN restart from the PC** (2026-12-24, source after v1.11):
-  `POST /api/processes/stop` now refuses a nexHEN service PID unless the body carries an
-  explicit `"confirm": true` (boolean); the Processes page sends it only after the warning
-  dialog. `ps5link/shell.py` `kill_process` accepts only the KILL signal (9, a real integer)
-  and sends it by name; no other signal or value is sent. The HEN page has a new **Restart
-  the running HEN** card and `POST /api/hen/restart` (`ps5link/hens.py restart()`): when
-  nexHEN runs alone and the PC payload library has `nexHEN-PS5.elf`, it sends it to the ELF
-  loader (port 9021), nexHEN's own reload path; another HEN, no HEN, shell off and a missing
-  file are refused with a message. Local checks: `python -m py_compile`,
-  `node --check web/app.js`, `node tests/process_guard_ui_test.mjs`,
-  `node tests/hen_restart_ui_test.mjs`, 11 tests in `tests/test_process_guard.py` and 7 HEN
-  tests in `tests/test_features_v15.py`. Live guard check on the real PS5 (temp data
-  folder, port 8799): stop `shsrv.elf` (PID 189) without `confirm` and with `confirm: "true"`
-  returned HTTP 400 `... is a nexHEN service. Send confirm: true to stop it.` and shsrv stayed
-  running; `nanodns.elf` with `confirm: true` returned HTTP 400 protected; `/api/hen/detect`
-  returned `running_ids: ["nexhen"]`; `/api/hen/restart` with no `nexHEN-PS5.elf` in the temp
-  library returned HTTP 400 with the missing file message. Live restart check on the real PS5
-  (2026-12-25, temp data folder with `nexHEN-PS5.elf` in its payloads folder, port 8799):
-  **Restart nexHEN** on the HEN page showed the confirm dialog, `POST /api/hen/restart`
-  returned HTTP 200 with the toast `Restart sent to nexHEN (nexHEN-PS5.elf, 2108872 bytes)...`
-  and the button label came back. After 35 seconds `nexHEN Daemon` PID was 1466 (was 1347;
-  bootstrapper log: `A daemon is running (pid 1347); this load replaces it`, `nexHEN is ready,
-  it took 0.9 seconds`). `SceShellUI` stayed at PID 756 (no reload) and the services kept their
-  PIDs (shsrv 189, websrv 98, klogsrv 97, ftpsrv 96, elfldr 94, kstuff 95, nanodns 87, pldmgr
-  85); ports 2323, 2121, 9021, 3232 and 8080 stayed open. After Refresh the HEN page showed
-  nexHEN: running now, 5 of 7 services on, 5 startup payloads with none autoload, and the
-  restart card Ready.
-- **Setup checklist hello payload and live nexHEN page checks** (2026-12-25, source after v1.11):
-  the Dashboard setup checklist has a **Send hello payload** test button (`POST /api/selftest/hello`,
-  `ps5link/hello.py`). It sends the small `hello_world.elf` sample from the PS5 Payload SDK
-  release v0.9 to the ELF loader (port 9021); the archive is downloaded once to `data/tools` and
-  both the archive and the ELF are checked by SHA-256. The app keeps no payload in the repo.
-  Local checks: `node tests/setup_hello_ui_test.mjs` and 7 tests in `tests/test_hello_payload.py`.
-  Live checks on the real PS5 (temp data folder, port 8799, no HEN switch or reboot; see
-  CHECKLIST.md): the hello button ran the sample and it exited by itself; **Start at boot** for
-  `ps5-exporter.elf` started it on a nexHEN restart (PID 1627, port 9100 open) and it was
-  stopped and unticked again; the options save changed one line of `config.ini` and a restart
-  applied it; the nexHEN plugins card saved and removed a rule; a snapshot restore put
-  `config.ini`, `payloads.ini` and `plugins.ini` back byte for byte. Saving `payloads.ini` or
-  `plugins.ini` with no entries drops the trailing blank line of the original files; a snapshot
-  restore puts the original bytes back.
-- **Cheats page: cheat library, cheat details and send to the PS5** (2026-12-25, source after
-  v1.11): the new **Cheats** page (`ps5link/cheats.py`, `/api/cheats/*`) joins the public file
-  lists of three GitHub repositories (etaHEN/PS5_Cheats, GoldHEN/GoldHEN_Cheat_Repository and
-  TeeKay87/HEN-Cheats-Collection, the OnionHEN source) into one local list with a 6-hour cache
-  in `data/cheats/index.json`: 13,070 files (etaHEN 2,951, GoldHEN 3,591, OnionHEN 6,528; 813
-  for PS5 titles). The page reads the HEN that runs now and the installed games with their
-  versions over FTP, shows the files for the installed version first, shows what is inside
-  JSON and SHN files (cheat names, descriptions, credits) and sends the picked files to the
-  cheat folder of the running HEN (`/data/nexHEN/cheats/<Source>/`; etaHEN
-  `cheats/<json|shn|mc4>/`; OnionHEN flat). It shows the steps to turn the cheats on in the
-  HEN menu on the PS5. Files for another version or another title are refused unless **Show
-  and allow other versions** is ticked. The old PS5 file is copied to `data/backups/cheats`
-  first; the file is downloaded from GitHub, uploaded over FTP, and checked on the PS5 by size
-  and SHA-256; on failure the old file is put back. The PS5 card lists the cheat folder with
-  a filter and **Remove** (saves a PC copy first). No cheat data is bundled with the app.
-  Local checks: 37 tests in `tests/test_cheats.py`, `tests/cheats_ui_test.mjs` and the full
-  unit test suite pass. Real PS5 check (nexHEN, 2026-12-25, temp data folder): index 13,070
-  files; 21 installed titles with versions; **What's inside** showed 28 cheats of the OnionHEN
-  file for Call of Duty (PPSA01649 01.113.000); the send put the file in
-  `/data/nexHEN/cheats/OnionHEN/` with the same SHA-256 on the PS5; a second send replaced it
-  and saved the old copy on the PC; a wrong version and a wrong title were refused (HTTP
-  400); **Remove** deleted it and kept a backup on the PC. The console was put back as before
-  (the empty test folder was removed; the 10,881 cheat files already in
-  `/data/nexHEN/cheats` were not touched). Not run: turning a cheat on in the nexHEN Cheats
-  menu on the TV, and real sends to etaHEN or OnionHEN (their paths are unit tested only).
-  GoldHEN is a cheat source only (PS4). The 706 `.mc4.xml` names in the GoldHEN mc4 list are
-  skipped. More cheat repositories were checked on 2026-12-25 (mirrors, forks, emulator
-  cheat sets and XML patch sets); none adds a new independent list (see CHECKLIST.md).
-  ps5debug-NG 1.3.3 was downloaded to the PC payload library on 2026-12-25
-  (`ps5debug-NG_v1.3.3.elf`, SHA-256 checked) for the later live toggle; it was not sent to
-  the PS5. The live toggle from the PC is not built yet.
 
 New in v1.10:
 
