@@ -47,7 +47,7 @@ const state = {
   catalog: [],
   lib: [],
   payloadQuery: "",
-  selftest: { running: false, result: null },
+  selftest: { running: false, result: null, helloBusy: false },
   history: [],
   jail: { info: null, infoError: "", host: null, autoload: null, autoError: "", entries: [], loaded: false, timer: null },
   guides: { items: [], loaded: false, error: "", q: "", cat: "All", pinned: false, check: { loading: false, results: {}, error: "" } },
@@ -266,6 +266,13 @@ function renderSetup() {
     </li>`).join("");
   const pill = $("#setup-count");
   if (pill) pill.textContent = doneCount + " / " + steps.length + " done";
+  const hello = $("#setup-hello");
+  if (hello) {
+    hello.disabled = !(host && up("elf") && !state.selftest.helloBusy);
+    hello.title = !host
+      ? "Set the PS5 address first."
+      : (!up("elf") ? "Turn the ELF loader on (port 9021) first." : "Sends hello_world.elf from the PS5 Payload SDK to the ELF loader (port 9021). The sample prints one line and exits by itself.");
+  }
 }
 
 function renderDashboardStatus() {
@@ -3485,6 +3492,29 @@ function copySelfTest() {
   } else {
     toast("Copy is not available in this browser.", "err");
   }
+}
+
+async function sendHelloPayload() {
+  const btn = $("#setup-hello");
+  if (!btn || btn.disabled || state.selftest.helloBusy) return;
+  const note = $("#setup-hello-note");
+  const old = btn.innerHTML;
+  state.selftest.helloBusy = true;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Sending...</span>';
+  try {
+    const res = await postJSON("/api/selftest/hello", {});
+    const tail = (res.log || []).map((line) => String(line || "").trim()).filter(Boolean).slice(-2).join(" | ");
+    const text = (res.message || "Sent hello_world.elf to the ELF loader.") + (tail ? " Last kernel log: " + tail : "");
+    if (note) note.textContent = text;
+    toast(res.message || "Sent hello_world.elf to the ELF loader.", "ok");
+  } catch (e) {
+    if (note) note.textContent = e.message;
+    toast(e.message, "err");
+  }
+  state.selftest.helloBusy = false;
+  btn.innerHTML = old;
+  renderSetup();
 }
 
 /* ---------- install history ---------- */
@@ -8161,6 +8191,8 @@ function bindInputs() {
   $("#selftest-run").addEventListener("click", () => runSelfTest("full"));
   $("#selftest-safe").addEventListener("click", () => runSelfTest("safe"));
   $("#selftest-copy").addEventListener("click", copySelfTest);
+  const setupHello = $("#setup-hello");
+  if (setupHello) setupHello.addEventListener("click", sendHelloPayload);
   $("#jail-install").addEventListener("click", () => jailInstall("install"));
   $("#jail-library").addEventListener("click", () => jailInstall("library"));
   $("#jail-host-py").addEventListener("click", () => jailGetHost("py"));

@@ -182,6 +182,20 @@ New in v1.11:
   85); ports 2323, 2121, 9021, 3232 and 8080 stayed open. After Refresh the HEN page showed
   nexHEN: running now, 5 of 7 services on, 5 startup payloads with none autoload, and the
   restart card Ready.
+- **Setup checklist hello payload and live nexHEN page checks** (2026-12-25, source after v1.11):
+  the Dashboard setup checklist has a **Send hello payload** test button (`POST /api/selftest/hello`,
+  `ps5link/hello.py`). It sends the small `hello_world.elf` sample from the PS5 Payload SDK
+  release v0.9 to the ELF loader (port 9021); the archive is downloaded once to `data/tools` and
+  both the archive and the ELF are checked by SHA-256. The app keeps no payload in the repo.
+  Local checks: `node tests/setup_hello_ui_test.mjs` and 7 tests in `tests/test_hello_payload.py`.
+  Live checks on the real PS5 (temp data folder, port 8799, no HEN switch or reboot; see
+  CHECKLIST.md): the hello button ran the sample and it exited by itself; **Start at boot** for
+  `ps5-exporter.elf` started it on a nexHEN restart (PID 1627, port 9100 open) and it was
+  stopped and unticked again; the options save changed one line of `config.ini` and a restart
+  applied it; the nexHEN plugins card saved and removed a rule; a snapshot restore put
+  `config.ini`, `payloads.ini` and `plugins.ini` back byte for byte. Saving `payloads.ini` or
+  `plugins.ini` with no entries drops the trailing blank line of the original files; a snapshot
+  restore puts the original bytes back.
 
 New in v1.10:
 
@@ -729,7 +743,7 @@ New in v0.9 (not yet run on a real PS5 - the console was off during the build):
 - **Files** - FTP file manager for the console (port 2121): browse, upload, download, rename,
   delete, make folders, **preview images and text**, **zip a folder** before download, and
   **bookmark favorite folders**.
-- **Dashboard** - connection check that **refreshes every 15 seconds**, setup checklist, counts,
+- **Dashboard** - connection check that **refreshes every 15 seconds**, setup checklist with a **Send hello payload** test button, counts,
   quick actions, and **Run full test** - one press checks every service and the main console
   files and settings, and shows a Pass / Fail / Warn / Skip report with a Copy button.
 - **Settings** - PS5 IP address, ports (FTP, ELF loader, PKG installer, shell, kernel log), FTP
@@ -815,6 +829,21 @@ in `config.ini`); it can also be installed from the Store.
   `name.elf?autoload` starts that payload when nexHEN boots.
 - nexHEN reads both files when it starts, so restart nexHEN (or reload HEN) after a change.
   Do not edit the same file in the nexHEN toolbox at the same time.
+
+## How the hello payload test works
+
+- **Send hello payload** under the setup checklist on the Dashboard calls `POST /api/selftest/hello`.
+  The button is off when no PS5 address is set or when the ELF loader (port 9021) does not answer.
+- `ps5link/hello.py` sends the small `hello_world.elf` sample from the PS5 Payload SDK release
+  v0.9 (`Payload.binaries.zip`, `samples/hello_world/hello_world.elf`, 72,984 bytes, SHA-256
+  `ddd8713ad64c...`). The app keeps no payload in the repo: the archive (SHA-256 `3d8f9491...`)
+  is downloaded once into `data/tools/hello_world.elf`, and both hashes are checked. The sample
+  prints one line on the console and exits by itself.
+- The note and the toast show the send message and the last kernel log lines. Live check on
+  2026-12-25 (real PS5, temp data folder, port 8799): the API call returned HTTP 200, the
+  sample ran and exited by itself (`coredump.elf calls exit() exit_value=0`), the process count
+  went back to 89, and the browser press on the Dashboard showed the toast and the note and
+  brought the button label back.
 
 ## Restart the running HEN from the HEN page
 

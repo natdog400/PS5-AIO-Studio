@@ -28,7 +28,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ps5link import (
-    __version__, appupdate, appusb, autoloader, cleanup, console, discover, dumpcheck, dumpcompare, dumper, forge, ftpclient, guidemeta, hens, hexview,
+    __version__, appupdate, appusb, autoloader, cleanup, console, discover, dumpcheck, dumpcompare, dumper, forge, ftpclient, guidemeta, hello, hens, hexview,
     history, klog, linkcheck, media, mediapreview, monitor, nexhen, payloadmeta, payloads, pkg, remotecatalog, saves, selftest, services,
     settings, shell, snapshots, store, usbcopy,
 )
@@ -124,7 +124,7 @@ API_ERRORS = (
     saves.SavesError, media.MediaError, monitor.MonitorError, dumpcheck.DumpCheckError,
     services.ServiceError, snapshots.SnapshotError, appupdate.AppUpdateError,
     usbcopy.UsbCopyError, dumpcompare.DumpCompareError, remotecatalog.RemoteCatalogError,
-    appusb.AppUsbError,
+    appusb.AppUsbError, hello.HelloError,
 )
 
 
@@ -540,6 +540,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"ok": True, **snapshots.delete_snapshot(body.get("id"))})
             if route == "/api/hen/restart":
                 return self.send_json(200, hens.restart(settings.load()))
+            if route == "/api/selftest/hello":
+                cfg = settings.load()
+                result = hello.run_hello(cfg)
+                history.add("payload", result["name"], size=result["size"], message=result["message"])
+                result["log"] = self._payload_log_tail(cfg)
+                return self.send_json(200, result)
             if route == "/api/payloads/upload":
                 return self.api_payload_upload(
                     query.get("name", [""])[0], query.get("send", ["0"])[0] == "1"
