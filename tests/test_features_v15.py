@@ -330,6 +330,43 @@ class HensTest(unittest.TestCase):
         }):
             self.assertEqual(hens.active_offender({"host": "192.0.2.18"}), "")
 
+    def test_restart_nexhen_sends_library_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "nexHEN-PS5.elf"), "wb") as f:
+                f.write(b"\x7fELFnexhen")
+            sent = []
+            with mock.patch.object(services, "detect_payloads", return_value={
+                    "ok": True, "hen": ["nexHEN"], "payloads": [], "kstuff": []}), \
+                    mock.patch.object(hens.settings, "LIB_DIR", tmp), \
+                    mock.patch.object(hens.payloads, "send", lambda cfg, data: sent.append(data)):
+                out = hens.restart({"host": "192.0.2.18"})
+        self.assertEqual(out["hen"], "nexhen")
+        self.assertEqual(out["name"], "nexHEN-PS5.elf")
+        self.assertEqual(out["size"], len(b"\x7fELFnexhen"))
+        self.assertEqual(sent, [b"\x7fELFnexhen"])
+        self.assertIn("30 seconds", out["message"])
+
+    def test_restart_refuses_other_hens_no_hen_shell_off_and_missing_file(self):
+        with mock.patch.object(services, "detect_payloads", return_value={"ok": True, "hen": ["etaHEN"]}):
+            with self.assertRaises(hens.HensError) as ctx:
+                hens.restart({"host": "192.0.2.18"})
+            self.assertIn("etaHEN", str(ctx.exception))
+            self.assertIn("Only nexHEN", str(ctx.exception))
+        with mock.patch.object(services, "detect_payloads", return_value={"ok": True, "hen": []}):
+            with self.assertRaises(hens.HensError) as ctx:
+                hens.restart({"host": "192.0.2.18"})
+            self.assertIn("No running HEN", str(ctx.exception))
+        with mock.patch.object(services, "detect_payloads", return_value={"ok": False, "error": "shell off", "hen": []}):
+            with self.assertRaises(hens.HensError) as ctx:
+                hens.restart({"host": "192.0.2.18"})
+            self.assertIn("shell off", str(ctx.exception))
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(services, "detect_payloads", return_value={"ok": True, "hen": ["nexHEN"]}), \
+                mock.patch.object(hens.settings, "LIB_DIR", tmp):
+            with self.assertRaises(hens.HensError) as ctx:
+                hens.restart({"host": "192.0.2.18"})
+            self.assertIn("nexHEN-PS5.elf", str(ctx.exception))
+
     def test_nexhen_write_guard_refuses_when_other_hen_runs(self):
         import app
         fake = object()

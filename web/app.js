@@ -1861,10 +1861,12 @@ async function stopProcess(btn) {
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span><span>Stopping...</span>';
   try {
+    const payload = { pid };
+    if (guard === "service") payload.confirm = true;
     const res = await api("/api/processes/stop", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pid }),
+      body: JSON.stringify(payload),
     });
     toast(res.message || ("Stop signal sent to PID " + pid + "."), "ok");
   } catch (e) {
@@ -2077,6 +2079,24 @@ async function deleteHenSnapshot(btn) {
   }
 }
 
+async function restartHen() {
+  const btn = $("#hen-restart");
+  if (!btn || btn.disabled) return;
+  if (!confirm("Restart nexHEN on the PS5?\nPS5-AIO-Studio sends nexHEN-PS5.elf to the ELF loader (port 9021). nexHEN reloads its daemon and ShellUI; its services stay on. The screen can flicker for a few seconds.")) return;
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Restarting...</span>';
+  try {
+    const res = await postJSON("/api/hen/restart", {});
+    toast(res.message || "Restart sent to nexHEN.", "ok");
+    setTimeout(loadHen, 30000);
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
+}
+
 function renderHenDetect() {
   const box = $("#hen-detect");
   const tabs = $("#hen-tabs");
@@ -2087,6 +2107,13 @@ function renderHenDetect() {
     box.innerHTML = "";
     tabs.innerHTML = "";
     note.textContent = state.hen.detectError || "";
+    const rBtn = $("#hen-restart");
+    const rNote = $("#hen-restart-note");
+    if (rBtn) {
+      rBtn.disabled = true;
+      rBtn.innerHTML = icon("refresh") + "<span>Restart nexHEN</span>";
+    }
+    if (rNote) rNote.textContent = state.hen.detectError || "The running HEN was not read.";
     return;
   }
   const items = d.detected || [];
@@ -2114,6 +2141,20 @@ function renderHenDetect() {
       btn.title = guard ? other.label + " is running now. Switch to nexHEN first." : "";
     }
   });
+  const restartBtn = $("#hen-restart");
+  const restartNote = $("#hen-restart-note");
+  if (restartBtn && restartNote) {
+    const ids = d.running_ids || [];
+    const nexhenOn = ids.indexOf("nexhen") >= 0;
+    let text = "";
+    if (!d.shell_ok) text = "The shell server is off, so the running HEN cannot be read or restarted from here.";
+    else if (other && !nexhenOn) text = other.label + " is running now. Only nexHEN can be restarted from the PC; use the toolbox on the PS5 for " + other.label + ".";
+    else if (!nexhenOn) text = "No running HEN was found. Restart works when nexHEN runs.";
+    else text = "Ready. Press Restart nexHEN to send nexHEN-PS5.elf to the ELF loader (port 9021). Wait about 30 seconds after a restart, then press Refresh.";
+    restartBtn.disabled = !(d.shell_ok && nexhenOn && !other);
+    restartBtn.title = restartBtn.disabled ? text : "Reload nexHEN from the PC with nexHEN-PS5.elf from your payload library.";
+    restartNote.textContent = text;
+  }
 }
 
 function renderHenOptions() {
@@ -8115,6 +8156,8 @@ function bindInputs() {
   if (appUpdateCheck) appUpdateCheck.addEventListener("click", () => checkAppUpdate(appUpdateCheck));
   const henSnapshotSave = $("#hen-snapshot-save");
   if (henSnapshotSave) henSnapshotSave.addEventListener("click", saveHenSnapshot);
+  const henRestart = $("#hen-restart");
+  if (henRestart) henRestart.addEventListener("click", restartHen);
   $("#backups-refresh").addEventListener("click", loadBackups);
   $("#backups-delete-all").addEventListener("click", () => deleteBackup("", true));
   $("#selftest-run").addEventListener("click", () => runSelfTest("full"));

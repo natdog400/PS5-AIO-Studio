@@ -96,15 +96,43 @@ class StopProcessTests(unittest.TestCase):
                     self.assertIn("protected", str(ctx.exception).lower())
                     kill.assert_not_called()
 
-    def test_payload_and_service_can_be_stopped(self):
-        rows = [row(40, "ps5-exporter.elf"), row(41, "ftpsrv.elf")]
+    def test_payload_can_be_stopped_without_confirm(self):
+        rows = [row(40, "ps5-exporter.elf")]
         with mock.patch.object(shell, "list_processes", return_value=rows), \
                 mock.patch.object(shell, "kill_process", return_value=True) as kill:
             self.assertTrue(shell.stop_process(CFG, 40))
             kill.assert_called_once_with(CFG, 40, 9)
-            kill.reset_mock()
-            self.assertTrue(shell.stop_process(CFG, 41))
+
+    def test_service_needs_an_explicit_confirm(self):
+        rows = [row(41, "ftpsrv.elf"), row(42, "shsrv.elf")]
+        with mock.patch.object(shell, "list_processes", return_value=rows), \
+                mock.patch.object(shell, "kill_process", return_value=True) as kill:
+            for pid in (41, 42):
+                with self.subTest(pid=pid):
+                    with self.assertRaises(shell.ShellError) as ctx:
+                        shell.stop_process(CFG, pid)
+                    self.assertIn("confirm", str(ctx.exception).lower())
+                    self.assertIn("nexhen service", str(ctx.exception).lower())
+            kill.assert_not_called()
+            self.assertTrue(shell.stop_process(CFG, 41, confirm_service=True))
             kill.assert_called_once_with(CFG, 41, 9)
+
+    def test_kill_refuses_unknown_signals(self):
+        with mock.patch.object(shell, "run") as run:
+            for sig in (0, 32, 99, -9, "KILL", None):
+                with self.subTest(sig=sig):
+                    with self.assertRaises(shell.ShellError):
+                        shell.kill_process(CFG, 40, sig)
+            run.assert_not_called()
+
+    def test_kill_sends_the_signal_name(self):
+        # shsrv v0.20 hangs on `kill -s 9 <pid>`; the signal name works.
+        with mock.patch.object(shell, "run", return_value="") as run:
+            self.assertTrue(shell.kill_process(CFG, 40))
+            run.assert_called_once_with(CFG, "kill -s KILL 40")
+            run.reset_mock()
+            self.assertTrue(shell.kill_process(CFG, 40, 15))
+            run.assert_called_once_with(CFG, "kill -s TERM 40")
 
     def test_unknown_or_bad_pid_is_refused(self):
         rows = [row(40, "ps5-exporter.elf")]

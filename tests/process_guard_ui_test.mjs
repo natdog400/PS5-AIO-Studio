@@ -46,7 +46,7 @@ function makeEnv() {
     esc, icon, fmtBytes: (n) => n + " B",
     api: async (url, opts) => {
       if (opts && opts.method === "POST" && url === "/api/processes/stop") {
-        posts.push(JSON.parse(opts.body).pid);
+        posts.push(JSON.parse(opts.body));
       }
       return { ok: true, processes: [] };
     },
@@ -111,7 +111,7 @@ function p(pid, cmd, extra = {}) {
   assert.equal(stopAll.disabled, false);
   assert.ok(stopAll.innerHTML.includes("(1)"), "Stop all counts one payload");
   vm.runInContext("stopAllPayloads()", env);
-  assert.deepEqual(env.posts, [40], "Stop all posts only the user payload PID");
+  assert.deepEqual(env.posts, [{ pid: 40 }], "Stop all posts only the user payload PID, without a service confirm");
   const question = env.confirms.at(-1) || "";
   assert.ok(question.includes("ps5-exporter.elf"));
   for (const [, cmd] of DANGEROUS) assert.ok(!question.includes(cmd), "Confirm must not list " + cmd);
@@ -139,6 +139,18 @@ function p(pid, cmd, extra = {}) {
   const html = env.el("#proc-list").innerHTML;
   assert.ok(!html.includes('data-stop-cmd="/system/priv/custom_daemon2.elf"'));
   assert.ok(html.includes('data-stop-cmd="ps5-exporter.elf"'));
+}
+
+/* A service Stop sends an explicit confirm; a payload Stop does not. */
+{
+  const env = makeEnv();
+  env.state.procs.list = [p(30, "ftpsrv.elf", { guard: "service" }), p(40, "ps5-exporter.elf", { guard: "payload" })];
+  await vm.runInContext("stopProcess({ disabled: false, dataset: { stopPid: '30', stopCmd: 'ftpsrv.elf', stopGuard: 'service', stopHen: '1' }, innerHTML: '' })", env);
+  assert.deepEqual(env.posts, [{ pid: 30, confirm: true }], "Service Stop must carry confirm: true");
+  assert.ok(env.confirms.at(-1).includes("nexHEN service"), "Service Stop asks with the service warning first");
+  env.posts.length = 0;
+  await vm.runInContext("stopProcess({ disabled: false, dataset: { stopPid: '40', stopCmd: 'ps5-exporter.elf', stopGuard: 'payload', stopHen: '0' }, innerHTML: '' })", env);
+  assert.deepEqual(env.posts, [{ pid: 40 }], "Payload Stop must not send a service confirm");
 }
 
 console.log("Process guard UI checks passed.");

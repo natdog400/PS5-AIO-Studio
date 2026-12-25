@@ -120,7 +120,7 @@ def lib_files():
 
 API_ERRORS = (
     ftpclient.FTPError, payloads.PayloadError, pkg.PkgError, store.StoreError,
-    shell.ShellError, nexhen.NexhenError, autoloader.AutoloaderError, dumper.DumperError,
+    shell.ShellError, nexhen.NexhenError, hens.HensError, autoloader.AutoloaderError, dumper.DumperError,
     saves.SavesError, media.MediaError, monitor.MonitorError, dumpcheck.DumpCheckError,
     services.ServiceError, snapshots.SnapshotError, appupdate.AppUpdateError,
     usbcopy.UsbCopyError, dumpcompare.DumpCompareError, remotecatalog.RemoteCatalogError,
@@ -538,6 +538,8 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/hen/snapshots/delete":
                 body = self.read_json()
                 return self.send_json(200, {"ok": True, **snapshots.delete_snapshot(body.get("id"))})
+            if route == "/api/hen/restart":
+                return self.send_json(200, hens.restart(settings.load()))
             if route == "/api/payloads/upload":
                 return self.api_payload_upload(
                     query.get("name", [""])[0], query.get("send", ["0"])[0] == "1"
@@ -630,7 +632,7 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/processes/stop":
                 body = self.read_json()
                 pid = body.get("pid")
-                shell.stop_process(settings.load(), pid)
+                shell.stop_process(settings.load(), pid, confirm_service=body.get("confirm") is True)
                 return self.send_json(200, {"ok": True, "message": "Stop signal sent to PID %s." % int(pid)})
             if route == "/api/shell/run":
                 body = self.read_json()

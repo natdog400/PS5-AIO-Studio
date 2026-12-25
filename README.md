@@ -111,8 +111,67 @@ New in v1.11:
   `dist/PS5-AIO-Studio-v1.11.exe` (15,014,225 bytes, SHA-256
   `3502cf733c0ab811bcfaf6df09ac02e186788d88765c44d7b7cb2e89436596b6`) is attached to the
   GitHub release `v1.11` and the GitHub asset digest matches. Latest published release:
-  v1.11. Still to run on the real PS5: press the Processes page buttons and the Game Dump
-  page buttons in a browser.
+  v1.11. The Game Dump and Processes page buttons were pressed in a browser on 2026-12-24 (next
+  two bullets).
+- **Browser check 2026-12-24 on the Game Dump page** (real PS5, temp data folder, source after
+  v1.11): with BrowserPS5 RN running, pressing **Dump** on Tales from the Borderlands showed
+  `Starting Tales from the Borderlands closes the game that is running now (BrowserPS5 RN). The
+  App Dumper starts each game to dump it. Continue?`; Cancel started nothing, and OK closed
+  BrowserPS5 RN, started Tales from the Borderlands and showed the queue card with **Stop dump**.
+  Ticking 2 titles and pressing **Dump 2 selected** showed `Starting the queue closes the game
+  that is running now (BrowserPS5 RN)...`; Cancel started nothing. **Stop dump** showed the toast
+  `Stopping the dump. What was copied so far stays on the PS5 as an unfinished dump.`, job
+  `aborted` and the queue item `failed` (`Dump stopped, ... is incomplete`); **Clear queue**
+  emptied the queue and Refresh showed the unfinished dump with Save to PC off. With the App
+  Dumper stopped the page showed Offline, the FTP note and **Start App Dumper**, and pressing it
+  started App Dumper again (Online, port 8081, 19 titles). The JS `confirm` dialog was answered
+  by a page-level override (the browser tool cannot press OK or Cancel in a JS dialog). The test
+  dump, info file and new dump log were removed, `log.txt` and `dumper.log` were restored to
+  their earlier bytes, then App Dumper was started again (only its 2 start lines are new in
+  `dumper.log`); no title runs and the console matched its state before the test. **Processes
+  page buttons not run**: shsrv accepted connections on 2323 but did not answer; the kernel log
+  said `kern.ipc.maxpipekva exceeded; see tuning(7)` and `[sh] TELNET_EV_DATA: Cannot allocate
+  memory`, so the shell cannot create its pipes. A fresh standalone `shsrv-ps5.elf` v0.20 gave
+  the same result. A console reboot is needed. This is not from the **Stop all my payloads**
+  fix: the button was never pressed and the v1.9 change is PC code only (the same hang happened
+  on 2026-12-21 after a PS4 launch through shsrv and went away after a reboot).
+- **Browser check 2026-12-24 on the Processes page** (real PS5, temp data folder, source after
+  v1.11, after the console reboot): shsrv answered on 2323 and the page listed 8 of 91 processes
+  with **Hide system processes** on: 5 nexHEN services (shsrv, websrv, klogsrv, ftpsrv, elfldr)
+  with a Stop button, the core payloads kstuff, nanodns and pldmgr with **Protected** and no Stop
+  button, and **Stop all my payloads** off with no user payload. Starting `ps5-exporter.elf` from
+  Saved payloads made it PID 212 and **Stop all my payloads (1)**. The row Stop confirm read
+  `Stop ps5-exporter.elf (PID 212)? ...` and the Stop all confirm `Stop 1 payload(s)? ...`;
+  Cancel on both sent nothing, and the websrv Stop confirm showed the nexHEN service warning and
+  sent nothing. The first Stop with OK failed: `kill -s 9 <pid>` made shsrv time out (`The shell
+  server at ... did not answer in time.`), the payload stayed running and a stopped `sh` stayed
+  in the list; `kill -s KILL <pid>` stopped it at once (port 9100 closed). `ps5link/shell.py` now
+  sends the signal name (`kill -s KILL <pid>`), with a test in `tests/test_process_guard.py`.
+  After that row Stop (PID 498) and Stop all (PID 535) both worked: toast `Stop signal sent ...`,
+  port 9100 closed, count back to 91, all nexHEN payloads and services still running. A direct
+  `POST /api/processes/stop` for `nanodns.elf` (PID 87) and `AgcCompositor.elf` (PID 57) returned
+  HTTP 400 `... is protected and was not stopped.` and sent no kill. A direct POST for the service
+  `shsrv.elf` (PID 99) was allowed (services are stoppable by design); shsrv was restarted by
+  sending standalone `shsrv-ps5.elf` v0.20 to the ELF loader (SHA-256
+  `fa4ccb2587bb61be317df0d001f668b17ebf9b4aafad87acf691b1fb8da0bd2d`), and nexHEN's own shsrv
+  returns at the next reboot. No title runs; the temp data folder and test scripts were removed.
+- **Safer Stop path and HEN restart from the PC** (2026-12-24, source after v1.11):
+  `POST /api/processes/stop` now refuses a nexHEN service PID unless the body carries an
+  explicit `"confirm": true` (boolean); the Processes page sends it only after the warning
+  dialog. `ps5link/shell.py` `kill_process` sends only signal names and refuses an unknown
+  signal instead of sending a number. The HEN page has a new **Restart the running HEN** card
+  and `POST /api/hen/restart` (`ps5link/hens.py restart()`): when nexHEN runs and the PC
+  payload library has `nexHEN-PS5.elf`, it sends it to the ELF loader (port 9021), nexHEN's
+  own reload path; etaHEN, OnionHEN, no HEN, shell off and a missing file are refused with a
+  message. Local checks: `python -m py_compile`, `node --check web/app.js`,
+  `node tests/process_guard_ui_test.mjs`, 11 tests in `tests/test_process_guard.py` and 7
+  HEN tests in `tests/test_features_v15.py`. Live guard check on the real PS5 (temp data
+  folder, port 8799): stop `shsrv.elf` (PID 189) without `confirm` and with `confirm: "true"`
+  returned HTTP 400 `... is a nexHEN service. Send confirm: true to stop it.` and shsrv stayed
+  running; `nanodns.elf` with `confirm: true` returned HTTP 400 protected; `/api/hen/detect`
+  returned `running_ids: ["nexhen"]`; `/api/hen/restart` with no `nexHEN-PS5.elf` in the temp
+  library returned HTTP 400 with the missing file message. The HEN restart send itself was not
+  run on the console yet (the live HEN check comes after a restart from the PS5 toolbox).
 
 New in v1.10:
 
@@ -728,11 +787,15 @@ in `config.ini`); it can also be installed from the Store.
 - shsrv listens on TCP port 2323 and speaks a simple telnet shell.
 - The prompt is `<current folder>$ ` (for example `/$ `). One command per line.
 - `ps` prints the process table: PID, state, app id, title id, memory and command.
-- `kill -s 9 <pid>` stops a process. PS5-AIO-Studio shows a Stop button only for user
-  payloads and nexHEN services (with a warning). System processes, `eboot.bin`, and the core
-  nexHEN payloads (nexHEN, kstuff, ShadowMountPlus, nanoDNS, Payload Manager, Elf Arsenal)
-  show **Protected** and are also refused by the server (`POST /api/processes/stop` checks the
-  live process list before `kill`). **Stop all my payloads** sends `kill` only to user payloads.
+- `kill -s KILL <pid>` stops a process (the signal name; `kill -s 9 <pid>` hangs
+  shsrv v0.20 and leaves its shell stopped). PS5-AIO-Studio sends only signal names; an
+  unknown signal is refused before anything is sent. PS5-AIO-Studio shows a Stop button only
+  for user payloads and nexHEN services (with a warning). System processes, `eboot.bin`, and
+  the core nexHEN payloads (nexHEN, kstuff, ShadowMountPlus, nanoDNS, Payload Manager, Elf
+  Arsenal) show **Protected** and are also refused by the server (`POST /api/processes/stop`
+  checks the live process list before `kill`). A nexHEN service PID is also refused unless the
+  request body has `"confirm": true` (boolean; the page sends it only after the warning
+  dialog). **Stop all my payloads** sends `kill` only to user payloads.
 
 ## How the HEN page edits nexHEN
 
@@ -742,6 +805,21 @@ in `config.ini`); it can also be installed from the Store.
   `name.elf?autoload` starts that payload when nexHEN boots.
 - nexHEN reads both files when it starts, so restart nexHEN (or reload HEN) after a change.
   Do not edit the same file in the nexHEN toolbox at the same time.
+
+## Restart the running HEN from the HEN page
+
+- **Restart nexHEN** on the HEN page sends `nexHEN-PS5.elf` from the PC payload library
+  (`data/payloads`) to the ELF loader (port 9021). This is nexHEN's own reload path: the new
+  bootstrapper replaces the daemon and ShellUI and keeps the running services. nexHEN has no
+  network restart command: its ACTION IPC (Restart Daemon, Reload ShellUI) listens on the
+  console loopback only.
+- The button is enabled only when the running processes show nexHEN and no other HEN (the same
+  detection as the HEN page). With no HEN, or with etaHEN or OnionHEN, the page says why it
+  cannot restart from the PC and asks for the PS5 toolbox.
+- `POST /api/hen/restart` does the same check on the server. It refuses when the shell server
+  is off, no HEN runs, another HEN runs, or `nexHEN-PS5.elf` is missing from `data/payloads`.
+- After a restart, wait about 30 seconds and press **Refresh** on the HEN page (the page also
+  reloads itself after 30 seconds).
 
 ## How game dumps work
 

@@ -4,7 +4,9 @@ nexHEN is the only HEN with a settings editor now. etaHEN and OnionHEN are
 detected and shown, but stay read-only until the console runs that HEN.
 """
 
-from . import ftpclient, services
+import os
+
+from . import ftpclient, payloads, services, settings
 
 HENS = (
     {"id": "nexhen", "label": "nexHEN", "config": "/data/nexHEN/config.ini"},
@@ -15,6 +17,11 @@ HENS = (
     },
 )
 SUPPORTED = ("nexhen",)
+NEXHEN_PAYLOAD = "nexHEN-PS5.elf"
+
+
+class HensError(Exception):
+    pass
 
 
 def _match_running(label):
@@ -82,6 +89,74 @@ def detect(cfg):
         "shell_ok": bool(payload_data.get("ok")),
         "shell_error": payload_data.get("error") or "",
         "ftp_error": ftp_error,
+    }
+
+
+def _nexhen_payload_path():
+    """Find nexHEN-PS5.elf in the PC payload library (name match ignores case)."""
+    try:
+        names = os.listdir(settings.LIB_DIR)
+    except OSError:
+        return ""
+    for name in sorted(names):
+        if name.lower() == NEXHEN_PAYLOAD.lower():
+            path = os.path.join(settings.LIB_DIR, name)
+            if os.path.isfile(path):
+                return path
+    return ""
+
+
+def restart(cfg):
+    """Restart the running nexHEN from the PC.
+
+    nexHEN has no network restart command: its ACTION IPC (Restart Daemon,
+    Reload ShellUI) listens on the console loopback only. Its own reload path
+    is sending nexHEN-PS5.elf to the ELF loader again: the new bootstrapper
+    replaces the daemon and ShellUI and keeps the running services. etaHEN
+    and OnionHEN have no known reload path from the PC, so they are refused.
+    """
+    payload_data = services.detect_payloads(cfg)
+    if not payload_data.get("ok"):
+        raise HensError(
+            "Cannot read the running processes from the PS5, so the running HEN is not known. "
+            + (payload_data.get("error") or "")
+        )
+    ids = running_hen_ids(payload_data.get("hen") or [])
+    if not ids:
+        raise HensError("No running HEN was found on the PS5. Load nexHEN first, then try again.")
+    if "nexhen" not in ids:
+        label = next((item["label"] for item in HENS if item["id"] == ids[0]), ids[0])
+        raise HensError(
+            "%s is running now. Only nexHEN can be restarted from the PC. Use the toolbox on the PS5 for %s."
+            % (label, label)
+        )
+    path = _nexhen_payload_path()
+    if not path:
+        raise HensError(
+            "%s is not in the PC payload library (data/payloads). Add it on the Payloads page first."
+            % NEXHEN_PAYLOAD
+        )
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError as exc:
+        raise HensError("Cannot read %s: %s" % (os.path.basename(path), exc))
+    if not data:
+        raise HensError("%s is empty. It was not sent." % os.path.basename(path))
+    try:
+        payloads.send(cfg, data)
+    except payloads.PayloadError as exc:
+        raise HensError(str(exc)) from exc
+    name = os.path.basename(path)
+    return {
+        "ok": True,
+        "hen": "nexhen",
+        "name": name,
+        "size": len(data),
+        "message": (
+            "Restart sent to nexHEN (%s, %d bytes). nexHEN reloads its daemon and ShellUI and keeps "
+            "its services. Wait about 30 seconds, then press Refresh." % (name, len(data))
+        ),
     }
 
 
