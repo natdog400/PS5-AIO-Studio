@@ -6,11 +6,11 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.12 source, not yet built as an .exe)
+## What it does today (v1.12 released)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
 
-New in v1.12 (source, not yet built as an .exe):
+New in v1.12:
 
 - **Cheats page: cheat library, cheat details and send to the PS5** (2026-12-25, v1.12 source):
   the new **Cheats** page (`ps5link/cheats.py`, `/api/cheats/*`) joins the public file
@@ -84,6 +84,19 @@ New in v1.12 (source, not yet built as an .exe):
   85); ports 2323, 2121, 9021, 3232 and 8080 stayed open. After Refresh the HEN page showed
   nexHEN: running now, 5 of 7 services on, 5 startup payloads with none autoload, and the
   restart card Ready.
+- **Windows `.exe` release v1.12**: `dist/PS5-AIO-Studio-v1.12.exe` (15,054,244 bytes,
+  SHA-256 `6592ecb59cda8fd3be77bb5901f0a6bb11e019484cd9740b4e8a3055e9144b59`) is attached to
+  the GitHub release `v1.12` (`PS5-AIO-Studio v1.12 - Windows app`) and the GitHub asset
+  digest matches. The `.exe` was started on 2026-12-25 with a temp data folder (`--run-app
+  --no-browser --port 8797`): `/api/config` returned version 1.12; in the browser the
+  Dashboard **Send hello payload** button downloaded and sent `hello_world.elf` (toast, note
+  and button label back, no hello process left, 89 processes) and the **Cheats** page loaded
+  the 13,070-file list, the nexHEN chip, the 10,881-file PS5 list (200 rows), the 1
+  matching file for Call of Duty (PPSA01649 01.113.000) and the 28-cheat **What's inside**
+  view; the exe API refused a wrong version, sent the 20,218-byte file to
+  `/data/nexHEN/cheats/OnionHEN/` with the same SHA-256 on the PS5, listed it and removed
+  it with a PC backup, and the console was back to 10,881 files with no subfolders; browser
+  console had no messages.
 
 New in v1.11 (released as an .exe):
 
