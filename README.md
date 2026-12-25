@@ -222,7 +222,11 @@ New in v1.11:
   `/data/nexHEN/cheats` were not touched). Not run: turning a cheat on in the nexHEN Cheats
   menu on the TV, and real sends to etaHEN or OnionHEN (their paths are unit tested only).
   GoldHEN is a cheat source only (PS4). The 706 `.mc4.xml` names in the GoldHEN mc4 list are
-  skipped. A live toggle from the PC is not built: it needs ps5debug-NG on the PS5.
+  skipped. More cheat repositories were checked on 2026-12-25 (mirrors, forks, emulator
+  cheat sets and XML patch sets); none adds a new independent list (see CHECKLIST.md).
+  ps5debug-NG 1.3.3 was downloaded to the PC payload library on 2026-12-25
+  (`ps5debug-NG_v1.3.3.elf`, SHA-256 checked) for the later live toggle; it was not sent to
+  the PS5. The live toggle from the PC is not built yet.
 
 New in v1.10:
 

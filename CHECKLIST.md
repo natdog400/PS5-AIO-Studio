@@ -882,6 +882,29 @@ the games on the PS5 and sends them to the running HEN. No cheat file is kept in
 - [x] **Local checks** - `python -m py_compile app.py ps5link/cheats.py`, `node --check
   web/app.js`, `tests/test_cheats.py` 37 tests, `tests/cheats_ui_test.mjs` and the full
   unit test suite pass.
+- [x] **More cheat sources checked (2026-12-25)** - no other independent public cheat list
+  with index files was found. The other repositories checked are copies of the same files:
+  RDX-Sci01/HEN-PPSA-Cheats (PPSA-only mirror of TeeKay87: `cheats/json.txt` 304, `shn.txt`
+  62, `mc4.txt` 370 names; all JSON names are in the TeeKay87 list), ps4-logger/PS5_Cheats
+  (fork of etaHEN/PS5_Cheats; `json.txt` 1,308 names, all in the etaHEN list),
+  SuperDeath-exe/PS5_Cheats (fork of etaHEN; root index files HTTP 404), a83848400/
+  CN-Cheats-Collection (Chinese translation fork of TeeKay87; `cheats/*.txt` 2,358 json /
+  1,855 shn / 1,971 mc4 names; almost all are in the OnionHEN list, only 1 json, 3 shn and
+  a few mc4 names are old files not in it), kylin-core/kylin-core-cheats (`catalog.json`
+  with 1,478 titles, re-packed from the GoldHEN list, no index text files), and
+  notmaj0r/CheatRunner_Patches and illusionyy/PS-Game-Patch (XML game patches, not cheat
+  files), KytyPS5/KytyPS5-Modules and UltraDaCat/ps4_cheats (emulator cheats, not for a PS5
+  HEN), chronoss09/GoldHen-Cheats-PKG (cheats inside a PKG, no index). The app keeps the 3
+  sources etaHEN, GoldHEN and OnionHEN.
+- [x] **ps5debug-NG payload in the PC library (2026-12-25)** - downloaded with the Store
+  download-only mode (API `POST /api/store/install` with `mode: "library"`; the console was
+  not touched): `ps5debug-NG` 1.3.3, file `data/payloads/ps5debug-NG_v1.3.3.elf`, 4,059,688
+  bytes, SHA-256 `f1e78d611ac432a495815a7ef7cd88f5dd9bcb60e229974acbf1d6eb4531fb4c` (Store
+  answered `verified: true`; the file on disk was checked: ELF header, same size and
+  SHA-256). Not sent to the PS5 and not started. Its README says it is a debugger server on
+  TCP 744 that runs inside SceShellCore and is wire-compatible with ps5debug. nexHEN uses
+  gdbsrv on 2159, not 744; etaHEN's own optional PS5Debug uses 744, so run one of them.
+  The live toggle from the PC is still to build.
 - [ ] **Not run on a console yet**: turning a cheat on in the nexHEN Cheats menu on the TV
   (no game was running and the App Dumper was off, so no cheat was applied); real sends to
   etaHEN or OnionHEN (paths and refusals are unit tested with a fake FTP only); the locked
