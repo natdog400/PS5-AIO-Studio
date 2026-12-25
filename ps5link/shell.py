@@ -49,16 +49,9 @@ SYSTEM_NAME_RE = re.compile(
 PAYLOAD_PATH_RE = re.compile(r"^(/data/|/mnt/usb[0-7]/|/mnt/ext[0-7]/|/mnt/shadowmnt/)", re.I)
 PAYLOAD_EXTS = (".elf", ".bin", ".self")
 
-# Signal names from shsrv's kill command (bundles/core/kill.c). shsrv v0.20 hangs
-# and leaves its shell stopped on a numeric signal (`kill -s 9 <pid>`), but
-# stops the process at once with the signal name (`kill -s KILL <pid>`).
-SIG_NAMES = {
-    1: "HUP", 2: "INT", 3: "QUIT", 4: "ILL", 5: "TRAP", 6: "ABRT", 7: "EMT", 8: "FPE",
-    9: "KILL", 10: "BUS", 11: "SEGV", 12: "SYS", 13: "PIPE", 14: "ALRM", 15: "TERM",
-    16: "URG", 17: "STOP", 18: "TSTP", 19: "CONT", 20: "CHLD", 21: "TTIN", 22: "TTOU",
-    23: "IO", 24: "XCPU", 25: "XFSZ", 26: "VTALRM", 27: "PROF", 28: "WINCH", 29: "INFO",
-    30: "USR1", 31: "USR2",
-}
+# shsrv's kill command sends a signal by name. shsrv v0.20 hangs on a numeric
+# signal (`kill -s 9 <pid>`), so only the KILL signal name is ever sent.
+SIGNAL_KILL = 9
 
 GUARD_REASONS = {
     "system": "System process. It must keep running, so it has no Stop button.",
@@ -277,7 +270,7 @@ def stop_process(cfg, pid, signal=9, confirm_service=False):
         raise ShellError(
             "%s (PID %d) is protected and was not stopped. %s" % (row.get("cmd") or "Process", pid, GUARD_REASONS[guard])
         )
-    if guard == "service" and not confirm_service:
+    if guard == "service" and confirm_service is not True:
         raise ShellError(
             "%s (PID %d) is a nexHEN service. Send confirm: true to stop it. %s"
             % (row.get("cmd") or "Process", pid, GUARD_REASONS["service"])
@@ -286,10 +279,10 @@ def stop_process(cfg, pid, signal=9, confirm_service=False):
 
 
 def kill_process(cfg, pid, signal=9):
-    """Stop one process with kill(1) in shsrv. Returns True when the signal was sent.
+    """Stop one process with KILL in shsrv. Returns True when the signal was sent.
 
-    Only signal names are sent. shsrv v0.20 hangs on a numeric signal such as
-    `kill -s 9 <pid>`, so an unknown signal is refused here.
+    Only the KILL signal (9) is accepted and it is sent by name. shsrv v0.20
+    hangs on a numeric signal such as `kill -s 9 <pid>`.
     """
     try:
         pid = int(pid)
@@ -297,14 +290,9 @@ def kill_process(cfg, pid, signal=9):
         raise ShellError("Pick a process first.")
     if pid <= 1 or pid > 0x7FFFFFFF:
         raise ShellError("That process ID is not valid.")
-    try:
-        sig = int(signal)
-    except (TypeError, ValueError):
-        sig = 0
-    name = SIG_NAMES.get(sig)
-    if not name:
-        raise ShellError("Signal %s is not supported. Nothing was sent to PID %d." % (signal, pid))
-    out = run(cfg, "kill -s %s %d" % (name, pid))
+    if type(signal) is not int or signal != SIGNAL_KILL:
+        raise ShellError("Only the KILL signal (9) is supported. Nothing was sent to PID %d." % pid)
+    out = run(cfg, "kill -s KILL %d" % pid)
     low = out.strip().lower()
     if low and any(word in low for word in ("usage:", "kill:", "not permitted", "no such process", "operation not")):
         raise ShellError("Cannot stop PID %d: %s" % (pid, out.strip()[:200]))

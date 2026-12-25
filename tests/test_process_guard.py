@@ -113,26 +113,27 @@ class StopProcessTests(unittest.TestCase):
                         shell.stop_process(CFG, pid)
                     self.assertIn("confirm", str(ctx.exception).lower())
                     self.assertIn("nexhen service", str(ctx.exception).lower())
+            for bad in ("yes", "true", 1, [1]):
+                with self.subTest(confirm=bad):
+                    with self.assertRaises(shell.ShellError):
+                        shell.stop_process(CFG, 41, confirm_service=bad)
             kill.assert_not_called()
             self.assertTrue(shell.stop_process(CFG, 41, confirm_service=True))
             kill.assert_called_once_with(CFG, 41, 9)
 
-    def test_kill_refuses_unknown_signals(self):
+    def test_kill_refuses_anything_but_kill_signal(self):
         with mock.patch.object(shell, "run") as run:
-            for sig in (0, 32, 99, -9, "KILL", None):
+            for sig in (0, 15, 19, 99, -9, True, False, "9", "KILL", 9.0, None):
                 with self.subTest(sig=sig):
                     with self.assertRaises(shell.ShellError):
                         shell.kill_process(CFG, 40, sig)
             run.assert_not_called()
 
-    def test_kill_sends_the_signal_name(self):
+    def test_kill_sends_kill_by_name(self):
         # shsrv v0.20 hangs on `kill -s 9 <pid>`; the signal name works.
         with mock.patch.object(shell, "run", return_value="") as run:
             self.assertTrue(shell.kill_process(CFG, 40))
             run.assert_called_once_with(CFG, "kill -s KILL 40")
-            run.reset_mock()
-            self.assertTrue(shell.kill_process(CFG, 40, 15))
-            run.assert_called_once_with(CFG, "kill -s TERM 40")
 
     def test_unknown_or_bad_pid_is_refused(self):
         rows = [row(40, "ps5-exporter.elf")]

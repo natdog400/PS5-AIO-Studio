@@ -122,14 +122,15 @@ def restart(cfg):
             + (payload_data.get("error") or "")
         )
     ids = running_hen_ids(payload_data.get("hen") or [])
+    other = next((i for i in ids if i != "nexhen"), "")
+    if other:
+        label = next((item["label"] for item in HENS if item["id"] == other), other)
+        raise HensError(
+            "%s is running now. Only nexHEN, running alone, can be restarted from the PC. "
+            "Use the toolbox on the PS5 for %s." % (label, label)
+        )
     if not ids:
         raise HensError("No running HEN was found on the PS5. Load nexHEN first, then try again.")
-    if "nexhen" not in ids:
-        label = next((item["label"] for item in HENS if item["id"] == ids[0]), ids[0])
-        raise HensError(
-            "%s is running now. Only nexHEN can be restarted from the PC. Use the toolbox on the PS5 for %s."
-            % (label, label)
-        )
     path = _nexhen_payload_path()
     if not path:
         raise HensError(

@@ -352,6 +352,10 @@ class HensTest(unittest.TestCase):
                 hens.restart({"host": "192.0.2.18"})
             self.assertIn("etaHEN", str(ctx.exception))
             self.assertIn("Only nexHEN", str(ctx.exception))
+        with mock.patch.object(services, "detect_payloads", return_value={"ok": True, "hen": ["nexHEN", "etaHEN"]}):
+            with self.assertRaises(hens.HensError) as ctx:
+                hens.restart({"host": "192.0.2.18"})
+            self.assertIn("running alone", str(ctx.exception))
         with mock.patch.object(services, "detect_payloads", return_value={"ok": True, "hen": []}):
             with self.assertRaises(hens.HensError) as ctx:
                 hens.restart({"host": "192.0.2.18"})

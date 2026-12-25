@@ -2079,22 +2079,39 @@ async function deleteHenSnapshot(btn) {
   }
 }
 
+function henRestartInfo(d) {
+  if (!d) return { enabled: false, text: state.hen.detectError || "The running HEN was not read." };
+  if (!d.shell_ok) return { enabled: false, text: "The shell server is off, so the running HEN cannot be read or restarted from here." };
+  const other = (d.detected || []).find((h) => h.running && h.id !== "nexhen");
+  if (other) return { enabled: false, text: other.label + " is running now. Only nexHEN, running alone, can be restarted from the PC; use the toolbox on the PS5." };
+  if ((d.running_ids || []).indexOf("nexhen") < 0) return { enabled: false, text: "No running HEN was found. Restart works when nexHEN runs." };
+  return { enabled: true, text: "Ready. Press Restart nexHEN to send nexHEN-PS5.elf to the ELF loader (port 9021). Wait about 30 seconds after a restart, then press Refresh." };
+}
+
+function renderHenRestart() {
+  const info = henRestartInfo(state.hen.detected);
+  const note = $("#hen-restart-note");
+  if (note) note.textContent = info.text;
+  const btn = $("#hen-restart");
+  if (!btn) return;
+  btn.disabled = !info.enabled;
+  btn.title = info.enabled ? "Reload nexHEN from the PC with nexHEN-PS5.elf from your payload library." : info.text;
+  btn.innerHTML = icon("refresh") + "<span>Restart nexHEN</span>";
+}
+
 async function restartHen() {
   const btn = $("#hen-restart");
   if (!btn || btn.disabled) return;
-  if (!confirm("Restart nexHEN on the PS5?\nPS5-AIO-Studio sends nexHEN-PS5.elf to the ELF loader (port 9021). nexHEN reloads its daemon and ShellUI; its services stay on. The screen can flicker for a few seconds.")) return;
-  const old = btn.innerHTML;
+  if (!confirm("Restart nexHEN on the PS5?\nPS5-AIO-Studio sends nexHEN-PS5.elf to the ELF loader (port 9021). nexHEN reloads its daemon and ShellUI; its services stay on. The PS5 home screen can reload for a moment.")) return;
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span><span>Restarting...</span>';
   try {
     const res = await postJSON("/api/hen/restart", {});
     toast(res.message || "Restart sent to nexHEN.", "ok");
-    setTimeout(loadHen, 30000);
   } catch (e) {
     toast(e.message, "err");
-    btn.disabled = false;
-    btn.innerHTML = old;
   }
+  renderHenRestart();
 }
 
 function renderHenDetect() {
@@ -2107,13 +2124,7 @@ function renderHenDetect() {
     box.innerHTML = "";
     tabs.innerHTML = "";
     note.textContent = state.hen.detectError || "";
-    const rBtn = $("#hen-restart");
-    const rNote = $("#hen-restart-note");
-    if (rBtn) {
-      rBtn.disabled = true;
-      rBtn.innerHTML = icon("refresh") + "<span>Restart nexHEN</span>";
-    }
-    if (rNote) rNote.textContent = state.hen.detectError || "The running HEN was not read.";
+    renderHenRestart();
     return;
   }
   const items = d.detected || [];
@@ -2141,20 +2152,7 @@ function renderHenDetect() {
       btn.title = guard ? other.label + " is running now. Switch to nexHEN first." : "";
     }
   });
-  const restartBtn = $("#hen-restart");
-  const restartNote = $("#hen-restart-note");
-  if (restartBtn && restartNote) {
-    const ids = d.running_ids || [];
-    const nexhenOn = ids.indexOf("nexhen") >= 0;
-    let text = "";
-    if (!d.shell_ok) text = "The shell server is off, so the running HEN cannot be read or restarted from here.";
-    else if (other && !nexhenOn) text = other.label + " is running now. Only nexHEN can be restarted from the PC; use the toolbox on the PS5 for " + other.label + ".";
-    else if (!nexhenOn) text = "No running HEN was found. Restart works when nexHEN runs.";
-    else text = "Ready. Press Restart nexHEN to send nexHEN-PS5.elf to the ELF loader (port 9021). Wait about 30 seconds after a restart, then press Refresh.";
-    restartBtn.disabled = !(d.shell_ok && nexhenOn && !other);
-    restartBtn.title = restartBtn.disabled ? text : "Reload nexHEN from the PC with nexHEN-PS5.elf from your payload library.";
-    restartNote.textContent = text;
-  }
+  renderHenRestart();
 }
 
 function renderHenOptions() {

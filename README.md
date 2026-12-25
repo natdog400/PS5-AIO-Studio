@@ -158,14 +158,15 @@ New in v1.11:
 - **Safer Stop path and HEN restart from the PC** (2026-12-24, source after v1.11):
   `POST /api/processes/stop` now refuses a nexHEN service PID unless the body carries an
   explicit `"confirm": true` (boolean); the Processes page sends it only after the warning
-  dialog. `ps5link/shell.py` `kill_process` sends only signal names and refuses an unknown
-  signal instead of sending a number. The HEN page has a new **Restart the running HEN** card
-  and `POST /api/hen/restart` (`ps5link/hens.py restart()`): when nexHEN runs and the PC
-  payload library has `nexHEN-PS5.elf`, it sends it to the ELF loader (port 9021), nexHEN's
-  own reload path; etaHEN, OnionHEN, no HEN, shell off and a missing file are refused with a
-  message. Local checks: `python -m py_compile`, `node --check web/app.js`,
-  `node tests/process_guard_ui_test.mjs`, 11 tests in `tests/test_process_guard.py` and 7
-  HEN tests in `tests/test_features_v15.py`. Live guard check on the real PS5 (temp data
+  dialog. `ps5link/shell.py` `kill_process` accepts only the KILL signal (9, a real integer)
+  and sends it by name; no other signal or value is sent. The HEN page has a new **Restart
+  the running HEN** card and `POST /api/hen/restart` (`ps5link/hens.py restart()`): when
+  nexHEN runs alone and the PC payload library has `nexHEN-PS5.elf`, it sends it to the ELF
+  loader (port 9021), nexHEN's own reload path; another HEN, no HEN, shell off and a missing
+  file are refused with a message. Local checks: `python -m py_compile`,
+  `node --check web/app.js`, `node tests/process_guard_ui_test.mjs`,
+  `node tests/hen_restart_ui_test.mjs`, 11 tests in `tests/test_process_guard.py` and 7 HEN
+  tests in `tests/test_features_v15.py`. Live guard check on the real PS5 (temp data
   folder, port 8799): stop `shsrv.elf` (PID 189) without `confirm` and with `confirm: "true"`
   returned HTTP 400 `... is a nexHEN service. Send confirm: true to stop it.` and shsrv stayed
   running; `nanodns.elf` with `confirm: true` returned HTTP 400 protected; `/api/hen/detect`
@@ -788,14 +789,14 @@ in `config.ini`); it can also be installed from the Store.
 - The prompt is `<current folder>$ ` (for example `/$ `). One command per line.
 - `ps` prints the process table: PID, state, app id, title id, memory and command.
 - `kill -s KILL <pid>` stops a process (the signal name; `kill -s 9 <pid>` hangs
-  shsrv v0.20 and leaves its shell stopped). PS5-AIO-Studio sends only signal names; an
-  unknown signal is refused before anything is sent. PS5-AIO-Studio shows a Stop button only
+  shsrv v0.20 and leaves its shell stopped). PS5-AIO-Studio sends only this KILL command;
+  any other signal value is refused before anything is sent. PS5-AIO-Studio shows a Stop button only
   for user payloads and nexHEN services (with a warning). System processes, `eboot.bin`, and
   the core nexHEN payloads (nexHEN, kstuff, ShadowMountPlus, nanoDNS, Payload Manager, Elf
   Arsenal) show **Protected** and are also refused by the server (`POST /api/processes/stop`
   checks the live process list before `kill`). A nexHEN service PID is also refused unless the
-  request body has `"confirm": true` (boolean; the page sends it only after the warning
-  dialog). **Stop all my payloads** sends `kill` only to user payloads.
+  request body has `"confirm": true` (boolean true only; the page sends it only after the
+  warning dialog). **Stop all my payloads** sends `kill` only to user payloads.
 
 ## How the HEN page edits nexHEN
 
@@ -813,13 +814,15 @@ in `config.ini`); it can also be installed from the Store.
   bootstrapper replaces the daemon and ShellUI and keeps the running services. nexHEN has no
   network restart command: its ACTION IPC (Restart Daemon, Reload ShellUI) listens on the
   console loopback only.
-- The button is enabled only when the running processes show nexHEN and no other HEN (the same
-  detection as the HEN page). With no HEN, or with etaHEN or OnionHEN, the page says why it
-  cannot restart from the PC and asks for the PS5 toolbox.
+- The button is enabled only when nexHEN runs alone (the same detection as the HEN page). With
+  no HEN, with etaHEN or OnionHEN, or with a second HEN seen next to nexHEN, the page says why
+  it cannot restart from the PC and asks for the PS5 toolbox.
 - `POST /api/hen/restart` does the same check on the server. It refuses when the shell server
   is off, no HEN runs, another HEN runs, or `nexHEN-PS5.elf` is missing from `data/payloads`.
-- After a restart, wait about 30 seconds and press **Refresh** on the HEN page (the page also
-  reloads itself after 30 seconds).
+- After a restart, wait about 30 seconds and press **Refresh** on the HEN page. In the nexHEN
+  toolbox on the PS5, **Restart Daemon** replaces only the background daemon: services and the
+  home screen stay, so nothing changes on the screen (check the new `nexHEN Daemon` PID on the
+  Processes page). **Reload ShellUI** restarts the home screen, so the screen reloads visibly.
 
 ## How game dumps work
 
