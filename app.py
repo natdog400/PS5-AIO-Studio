@@ -28,7 +28,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ps5link import (
-    __version__, appupdate, appusb, autoloader, cleanup, console, discover, dumpcheck, dumpcompare, dumper, forge, ftpclient, guidemeta, hello, hens, hexview,
+    __version__, appupdate, appusb, autoloader, cheats, cleanup, console, discover, dumpcheck, dumpcompare, dumper, forge, ftpclient, guidemeta, hello, hens, hexview,
     history, klog, linkcheck, media, mediapreview, monitor, nexhen, payloadmeta, payloads, pkg, remotecatalog, saves, selftest, services,
     settings, shell, snapshots, store, usbcopy,
 )
@@ -124,7 +124,7 @@ API_ERRORS = (
     saves.SavesError, media.MediaError, monitor.MonitorError, dumpcheck.DumpCheckError,
     services.ServiceError, snapshots.SnapshotError, appupdate.AppUpdateError,
     usbcopy.UsbCopyError, dumpcompare.DumpCompareError, remotecatalog.RemoteCatalogError,
-    appusb.AppUsbError, hello.HelloError,
+    appusb.AppUsbError, hello.HelloError, cheats.CheatsError,
 )
 
 
@@ -428,6 +428,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, selftest.run(settings.load()))
             if route == "/api/selftest/write":
                 return self.send_json(200, selftest.run_safe_write(settings.load()))
+            if route == "/api/cheats/index":
+                result = cheats.load_index(refresh=query.get("refresh", ["0"])[0] == "1")
+                result["sources"] = cheats.sources()
+                return self.send_json(200, result)
+            if route == "/api/cheats/context":
+                return self.send_json(200, cheats.context(settings.load()))
+            if route == "/api/cheats/info":
+                entry = cheats.find_entry(
+                    query.get("source", [""])[0], query.get("format", [""])[0], query.get("file", [""])[0]
+                )
+                return self.send_json(200, {"ok": True, "info": cheats.info(entry)})
+            if route == "/api/cheats/ps5":
+                return self.send_json(200, cheats.list_ps5(settings.load()))
             if route == "/api/history":
                 return self.send_json(200, {"ok": True, "items": history.list_items()})
             if route == "/api/pkg/pick":
@@ -540,6 +553,25 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"ok": True, **snapshots.delete_snapshot(body.get("id"))})
             if route == "/api/hen/restart":
                 return self.send_json(200, hens.restart(settings.load()))
+            if route == "/api/cheats/send":
+                body = self.read_json()
+                result = cheats.send(
+                    settings.load(), body.get("files"),
+                    title_id=str(body.get("titleId") or ""),
+                    installed_version=str(body.get("version") or ""),
+                    force=body.get("force") is True,
+                )
+                for item in result.get("sent") or []:
+                    history.add(
+                        "cheat", item["file"], size=item["size"], sha256=item["sha256"], target=item["remote"],
+                        message="Sent %s (%s) to the PS5 cheats folder for %s." % (
+                            item["file"], item["sourceName"], result.get("game") or result.get("titleId")
+                        ),
+                    )
+                return self.send_json(200, result)
+            if route == "/api/cheats/delete":
+                body = self.read_json()
+                return self.send_json(200, cheats.remove(settings.load(), str(body.get("path") or "")))
             if route == "/api/selftest/hello":
                 cfg = settings.load()
                 result = hello.run_hello(cfg)

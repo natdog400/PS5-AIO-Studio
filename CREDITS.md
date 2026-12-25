@@ -102,6 +102,20 @@ Thank you to all the developers and communities listed below.
 | TabShifter | xvvulcanvx | Tool | https://github.com/xvvulcanvx/ps5-tabshifter |
 | LiveShell | ZiZc3 | Tool | https://github.com/ZiZc3/LiveShell |
 | FuckDLPSTeam | AngelXex | Store | https://github.com/ProsperoApps/FuckDLPSTeam |
+
+## Cheat sources
+
+PS5-AIO-Studio does not bundle cheat files. The Cheats page reads the public file lists of
+these repositories and downloads a cheat file from GitHub only when the user sends it. Each
+cheat file stays the work of its author and keeps its own credits (many files list the author
+inside the file, shown under **What's inside**).
+
+| Cheat list | Author | Project |
+| --- | --- | --- |
+| etaHEN cheats | etaHEN | https://github.com/etaHEN/PS5_Cheats |
+| GoldHEN Cheat Repository | GoldHEN | https://github.com/GoldHEN/GoldHEN_Cheat_Repository |
+| HEN Cheats Collection (OnionHEN source) | TeeKay87 | https://github.com/TeeKay87/HEN-Cheats-Collection |
+
 ## Guides and community links
 
 | Guide | Author | Category | Link |

@@ -17,6 +17,7 @@ const PAGE_META = {
   jailbreak: ["Jailbreak", "WebKit Autoloader, host tool and autoload.txt."],
   store: ["Store", "PS5 homebrew, one click to install."],
   games: ["Game Dump", "Dump games you own on the PS5, then save them to this PC."],
+  cheats: ["Cheats", "Find cheats for your games and send them to the PS5."],
   installer: ["PKG Installer", "Send a .pkg from this PC to nexHEN's package installer."],
   payloads: ["Payloads", "Your local ELF library. Send one to the ELF loader."],
   processes: ["Processes", "See what runs on your PS5 and stop payloads."],
@@ -91,6 +92,12 @@ const state = {
   ps5Payloads: { list: [], loaded: false, error: "" },
   appusb: { data: null, job: null, timer: null, busy: false, loading: false, error: "" },
   usbcopy: { job: null, timer: null, busy: false },
+  cheats: {
+    index: [], sources: [], loaded: false, loadingIndex: false, indexError: "", time: 0, stale: false, errors: [],
+    source: "all", q: "", limit: 40, pick: "",
+    ctx: null, ctxLoaded: false, ctxError: "", game: "", force: false, busy: false, sent: null,
+    ps5: null, ps5Loading: false, ps5Error: "", ps5q: "",
+  },
   hen: {
     loaded: false, error: "", services: [], entries: [], options: null, optionsError: "",
     plugins: null, pluginsError: "", detected: null, detectError: "",
@@ -6837,6 +6844,488 @@ function renderPkgPreflight() {
   box.innerHTML = icon(warn.length ? "alert" : "shield") + "<div>" + lines.join(" ") + "</div>";
 }
 
+/* ---------- cheats ---------- */
+
+function cheatTitle(titleId) {
+  const titles = (state.cheats.ctx && state.cheats.ctx.titles) || [];
+  return titles.find((t) => t.titleId === titleId) || null;
+}
+
+function cheatFileFromEl(el) {
+  return {
+    source: el.dataset.cheatSource || "",
+    format: el.dataset.cheatFormat || "",
+    file: el.dataset.cheatFile || "",
+  };
+}
+
+function cheatVersionState(entryVersion, installed) {
+  if (!entryVersion) return "any";
+  if (!installed) return "unknown";
+  const parts = (text) => {
+    const out = [];
+    let value = -1;
+    for (const ch of String(text || "")) {
+      if (ch >= "0" && ch <= "9") { value = (value < 0 ? 0 : value) * 10 + (ch.charCodeAt(0) - 48); continue; }
+      if (value >= 0) out.push(value);
+      value = -1;
+      if (ch !== ".") return out;
+    }
+    if (value >= 0) out.push(value);
+    return out;
+  };
+  return parts(entryVersion).join(".") === parts(installed).join(".") ? "match" : "other";
+}
+
+function cheatRow(entry, opts) {
+  const o = opts || {};
+  const sourceCls = entry.source === "etahen" ? "b-blue" : entry.source === "goldhen" ? "b-violet" : "b-green";
+  const badges = [
+    '<span class="badge ' + sourceCls + '">' + esc(entry.sourceName || entry.source) + "</span>",
+    '<span class="badge b-gray">' + esc(String(entry.format || "").toUpperCase()) + "</span>",
+  ];
+  if (entry.version) badges.push('<span class="badge ' + (o.match === "match" ? "b-green" : "b-gray") + '">v' + esc(entry.version) + "</span>");
+  if (entry.extra) badges.push('<span class="badge b-gray" title="Process or source in the file name">' + esc(entry.extra) + "</span>");
+  const attrs = ' data-cheat-source="' + esc(entry.source) + '" data-cheat-format="' + esc(entry.format) + '" data-cheat-file="' + esc(entry.file) + '"';
+  const disabled = o.disabled ? " disabled" : "";
+  const title = o.disabled && o.why ? ' title="' + esc(o.why) + '"' : "";
+  return `
+    <div class="snap-row cheat-row">
+      <div class="snap-main">
+        <b class="fname mono">${esc(entry.file)}</b>
+        <span>${badges.join("")}</span>
+        <span class="muted small">${esc(entry.game || "")}${o.note ? " · " + esc(o.note) : ""}</span>
+      </div>
+      <div class="snap-actions cheat-actions">
+        <button class="btn btn-soft btn-sm" type="button" data-cheat-info="1"${attrs}>${icon("eye")}<span>What's inside</span></button>
+        <button class="btn btn-primary btn-sm" type="button" data-cheat-send="1"${attrs}${disabled}${title}>${icon("upload")}<span>Send to PS5</span></button>
+      </div>
+    </div>`;
+}
+
+function renderCheatsHen() {
+  const box = $("#cheats-hen");
+  const now = $("#cheats-now");
+  if (!box || !now) return;
+  const ch = state.cheats;
+  const ctx = ch.ctx;
+  if (ch.ctxError && !ctx) {
+    box.innerHTML = "";
+    now.textContent = ch.ctxError;
+    return;
+  }
+  if (!ctx) {
+    box.innerHTML = '<span class="muted small">Reading the HEN and games on the PS5...</span>';
+    now.textContent = "";
+    return;
+  }
+  const hen = ctx.hen || {};
+  const chips = [];
+  if (hen.id) {
+    chips.push('<span class="badge b-green">' + icon("shield") + " " + esc(hen.label) + (hen.how === "config" ? " config found" : " runs on the PS5") + "</span>");
+    chips.push('<span class="badge b-gray" title="Cheat folder on the PS5">' + esc(hen.root) + "</span>");
+  } else {
+    chips.push('<span class="badge b-amber">' + icon("alert") + " No known HEN seen (nexHEN, etaHEN or OnionHEN)</span>");
+  }
+  (ctx.running || []).forEach((g) => {
+    chips.push('<span class="badge b-cyan">' + icon("play") + " Running: " + esc(g.title) + " (" + esc(g.titleId) + ")" + (g.version ? " " + esc(g.version) : "") + "</span>");
+  });
+  box.innerHTML = chips.join("");
+  const notes = (ctx.notes || []).slice();
+  if (ch.ctxError) notes.unshift("PS5 check failed: " + ch.ctxError);
+  if (!(ctx.running || []).length && !notes.some((line) => line.includes("App Dumper"))) notes.unshift("No game is running now.");
+  now.innerHTML = notes.map((line) => "<span>" + esc(line) + "</span>").join("<br>");
+}
+
+function fillCheatGameSelect() {
+  const sel = $("#cheats-game-select");
+  if (!sel) return;
+  const ch = state.cheats;
+  const titles = (ch.ctx && ch.ctx.titles) || [];
+  const current = ch.game || "";
+  const opts = ['<option value="">Pick an installed game...</option>'];
+  titles.forEach((t) => {
+    const bits = [t.title, "(" + t.titleId + ")", t.version || "version unknown"];
+    if (t.isRunning) bits.push("- running");
+    if (t.isPs4) bits.push("- PS4");
+    opts.push('<option value="' + esc(t.titleId) + '">' + esc(bits.join(" ")) + "</option>");
+  });
+  sel.innerHTML = opts.join("");
+  sel.value = titles.some((t) => t.titleId === current) ? current : "";
+  ch.game = sel.value;
+  const force = $("#cheats-force");
+  if (force) force.checked = !!ch.force;
+}
+
+function renderCheatsMatches() {
+  const box = $("#cheats-matches");
+  const noteBox = $("#cheats-result-note");
+  if (!box) return;
+  const ch = state.cheats;
+  const sent = ch.sent;
+  if (noteBox) {
+    noteBox.innerHTML = sent
+      ? '<div class="notice soft" style="margin:0">' + icon("check") + "<div><b>" + esc(sent.message || "Cheat file sent.") + "</b><span>Turn the cheat on in " + esc((sent.hen && sent.hen.label) || "the HEN") + " on the PS5. The steps are below.</span></div></div>"
+      : "";
+  }
+  if (ch.indexError && !ch.index.length) {
+    box.innerHTML = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>The cheat list is not loaded.</b><span>" + esc(ch.indexError) + "</span></div></div>";
+    return;
+  }
+  if (!ch.loaded) {
+    box.innerHTML = '<span class="muted small">Reading the cheat lists from GitHub...</span>';
+    return;
+  }
+  const game = ch.game;
+  if (!game) {
+    box.innerHTML = '<span class="muted small">Pick a game above to see the cheat files for its installed version.</span>';
+    return;
+  }
+  const title = cheatTitle(game);
+  const installed = title ? (title.version || "") : "";
+  const all = ch.index.filter((entry) => entry.titleId === game);
+  const noHen = !(ch.ctx && ch.ctx.hen && ch.ctx.hen.id);
+  const blocked = ch.busy || noHen;
+  const why = ch.busy ? "Sending..." : "No known HEN is running on the PS5.";
+  if (!all.length) {
+    box.innerHTML = '<div class="empty-state">' + icon("search") + "<b>No cheat files for " + esc(game) + "</b><span>The three sources have no cheat file for this title ID. It may be too new, or it may have no cheats yet.</span></div>";
+    return;
+  }
+  const match = [];
+  const other = [];
+  all.forEach((entry) => {
+    const st = cheatVersionState(entry.version, installed);
+    if (st === "match" || st === "any") match.push({ entry, st });
+    else other.push({ entry, st });
+  });
+  let html = '<div class="cheat-sub"><b>' + esc(title ? title.title : game) + " (" + esc(game) + ")" + (installed ? " - installed version " + esc(installed) : " - installed version unknown") + "</b> — " + match.length + " matching file" + (match.length === 1 ? "" : "s") + ", " + other.length + " for other versions.</div>";
+  if (match.length) {
+    html += match.map((row) => cheatRow(row.entry, { match: row.st, disabled: blocked, why, note: row.st === "any" ? "No version in the file name" : "" })).join("");
+  } else {
+    html += '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>No cheat file matches version " + esc(installed || "(unknown)") + ".</b><span>Do not use a cheat file for another version unless you know it is safe. A wrong version can freeze the game.</span></div></div>";
+  }
+  if (other.length) {
+    if (ch.force) {
+      html += '<div class="cheat-sub">Other versions (only send these if you are sure):</div>';
+      html += other.map((row) => cheatRow(row.entry, { match: "other", disabled: blocked, why, note: row.st === "unknown" ? "installed version unknown" : "other version" })).join("");
+    } else {
+      html += '<div class="muted small" style="margin-top:8px">' + other.length + " file" + (other.length === 1 ? " is" : "s are") + " for other game versions and hidden. Tick <b>Show and allow other versions</b> to see them.</div>";
+    }
+  }
+  box.innerHTML = html;
+}
+
+function renderCheatsSteps() {
+  const box = $("#cheats-steps");
+  if (!box) return;
+  const ch = state.cheats;
+  const list = (ch.sent && ch.sent.steps) || (ch.ctx && ch.ctx.steps) || [];
+  if (!list.length) { box.innerHTML = ""; return; }
+  box.innerHTML = "<b>How to turn the cheats on in the PS5 menu</b>" + list.map((line, i) => "<span>" + (i + 1) + ". " + esc(line) + "</span>").join("");
+}
+
+function renderCheatsLibrary() {
+  const ch = state.cheats;
+  const countEl = $("#cheats-count");
+  const srcBox = $("#cheats-sources");
+  const noteEl = $("#cheats-index-note");
+  const resBox = $("#cheats-results");
+  const pickBox = $("#cheats-picked");
+  if (!resBox) return;
+  if (countEl) countEl.textContent = ch.index.length ? ch.index.length.toLocaleString() + " files" : (ch.loadingIndex || !ch.loaded ? "Loading..." : "-");
+  if (srcBox) {
+    const counts = { all: ch.index.length };
+    ch.index.forEach((e) => { counts[e.source] = (counts[e.source] || 0) + 1; });
+    const defs = [{ id: "all", name: "All sources" }].concat(ch.sources || []);
+    srcBox.innerHTML = defs.map((s) =>
+      '<button class="chip ' + (ch.source === s.id ? "active" : "") + '" type="button" data-cheat-filter="' + esc(s.id) + '">' + esc(s.name) + "<small>" + (counts[s.id] || 0).toLocaleString() + "</small></button>"
+    ).join("");
+  }
+  if (noteEl) {
+    if (ch.indexError) noteEl.textContent = ch.indexError;
+    else if (!ch.index.length) noteEl.textContent = ch.loadingIndex || !ch.loaded ? "Reading the three cheat lists from GitHub..." : "";
+    else {
+      let note = "List from " + (ch.time ? new Date(ch.time * 1000).toLocaleString() : "an earlier load") + ".";
+      if (ch.stale) note += " GitHub could not be reached, so this is the saved list.";
+      if ((ch.errors || []).length) note += " Some lists did not load: " + ch.errors.join(" | ");
+      noteEl.textContent = note;
+    }
+  }
+  if (!ch.index.length) {
+    resBox.innerHTML = ch.indexError
+      ? '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>The cheat list is not loaded.</b><span>" + esc(ch.indexError) + "</span></div></div>"
+      : '<div class="empty-state"><span class="spinner"></span><b>Reading the cheat lists...</b></div>';
+    if (pickBox) pickBox.innerHTML = "";
+    return;
+  }
+  const q = (ch.q || "").toLowerCase();
+  const games = new Map();
+  ch.index.forEach((entry) => {
+    if (ch.source !== "all" && entry.source !== ch.source) return;
+    if (q && !(entry.game.toLowerCase().includes(q) || entry.titleId.toLowerCase().includes(q) || entry.file.toLowerCase().includes(q))) return;
+    let g = games.get(entry.titleId);
+    if (!g) {
+      g = { titleId: entry.titleId, names: {}, versions: new Set(), formats: new Set(), sources: new Set(), files: 0 };
+      games.set(entry.titleId, g);
+    }
+    g.names[entry.game] = (g.names[entry.game] || 0) + 1;
+    g.versions.add(entry.version || "-");
+    g.formats.add(entry.format);
+    g.sources.add(entry.sourceName || entry.source);
+    g.files++;
+  });
+  const rows = Array.from(games.values()).map((g) => {
+    const name = Object.keys(g.names).sort((a, b) => g.names[b] - g.names[a])[0] || g.titleId;
+    return Object.assign(g, { name });
+  }).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.titleId.localeCompare(b.titleId));
+  if (!rows.length) {
+    resBox.innerHTML = '<div class="empty-state">' + icon("search") + "<b>No game matches</b><span>Try a shorter name or a title ID like PPSA01284.</span></div>";
+  } else {
+    const shown = rows.slice(0, ch.limit);
+    resBox.innerHTML = shown.map((g) => `
+      <div class="snap-row">
+        <div class="snap-main">
+          <b>${esc(g.name)}</b>
+          <span><span class="badge ${g.titleId.startsWith("PPSA") ? "b-cyan" : "b-gray"}">${g.titleId.startsWith("PPSA") ? "PS5" : "PS4"}</span><span class="badge b-gray">${esc(g.titleId)}</span>${Array.from(g.formats).map((f) => '<span class="badge b-gray">' + esc(f.toUpperCase()) + "</span>").join("")}<span class="badge b-blue">${esc(Array.from(g.sources).join(", "))}</span></span>
+          <span class="muted small">${g.files} cheat file${g.files === 1 ? "" : "s"} · ${g.versions.size} version${g.versions.size === 1 ? "" : "s"}</span>
+        </div>
+        <div class="snap-actions">
+          <button class="btn btn-soft btn-sm" type="button" data-cheat-pick="${esc(g.titleId)}">${icon("eye")}<span>${ch.pick === g.titleId ? "Hide files" : "Show files"}</span></button>
+        </div>
+      </div>`).join("") +
+      (rows.length > shown.length ? '<div class="form-actions"><button class="btn btn-soft btn-sm" type="button" data-cheat-more="1">Show more (' + (rows.length - shown.length) + " more games)</button></div>" : "") +
+      '<div class="muted small">' + rows.length + " game" + (rows.length === 1 ? "" : "s") + " found" + (q || ch.source !== "all" ? " for this search" : "") + ".</div>";
+  }
+  if (!pickBox) return;
+  if (!ch.pick) { pickBox.innerHTML = ""; return; }
+  const files = ch.index.filter((e) => e.titleId === ch.pick);
+  const picked = rows.find((r) => r.titleId === ch.pick);
+  const title = cheatTitle(ch.pick);
+  const installed = title ? (title.version || "") : "";
+  const ready = !!ch.ctx && !!(ch.ctx.hen && ch.ctx.hen.id) && !ch.busy;
+  let html = "<h3>Cheat files for " + esc(picked ? picked.name : ch.pick) + " (" + esc(ch.pick) + ")" + (installed ? " - installed version " + esc(installed) : " - not installed on the PS5, or version unknown") + "</h3>";
+  html += '<div class="games-list">' + files.slice(0, 200).map((entry) => {
+    const st = cheatVersionState(entry.version, installed);
+    const ok = ch.force || st === "match" || st === "any";
+    let why = "";
+    if (ch.busy) why = "Sending...";
+    else if (!ready) why = "No known HEN is running on the PS5.";
+    else if (!ok) why = "This file is for another game version. Pick the game above and tick Show and allow other versions.";
+    return cheatRow(entry, { match: st, disabled: !ready || !ok, why, note: st === "other" ? "other version" : st === "unknown" ? "installed version unknown" : "" });
+  }).join("") + "</div>";
+  if (files.length > 200) html += '<div class="muted small">Showing 200 of ' + files.length + " files. Use the search box to narrow the list.</div>";
+  pickBox.innerHTML = html;
+}
+
+function renderCheatsPs5() {
+  const box = $("#cheats-ps5");
+  const note = $("#cheats-ps5-note");
+  if (!box) return;
+  const ch = state.cheats;
+  const data = ch.ps5;
+  if (ch.ps5Error || (data && data.error)) {
+    const msg = ch.ps5Error || data.error;
+    box.innerHTML = '<div class="notice soft" style="margin:0">' + icon("alert") + "<div><b>The PS5 cheat folder was not read.</b><span>" + esc(msg) + "</span></div></div>";
+    if (note) note.textContent = "";
+    return;
+  }
+  if (!data) {
+    box.innerHTML = '<span class="muted small">Reading the cheat folder on the PS5...</span>';
+    if (note) note.textContent = "";
+    return;
+  }
+  const files = data.files || [];
+  const total = data.total != null ? data.total : files.length;
+  const q = (ch.ps5q || "").toLowerCase();
+  const matched = q ? files.filter((item) => (item.name + " " + item.path).toLowerCase().includes(q)) : files;
+  const shown = matched.slice(0, 200);
+  if (note) {
+    let text = data.root ? "Folder: " + data.root + (data.hen && data.hen.how === "config" ? " (" + data.hen.label + " config found)" : "") : "";
+    const bits = [];
+    if (total > files.length) {
+      bits.push("Showing the first " + files.length.toLocaleString() + " of " + total.toLocaleString() + " files on the PS5. Use the filter box to find one.");
+    } else if (q) {
+      bits.push(matched.length + " of " + total + " file" + (total === 1 ? "" : "s") + " match.");
+    }
+    if (matched.length > shown.length) {
+      bits.push(q ? "Showing the first 200 matches." : "Showing the first 200 of " + matched.length.toLocaleString() + " files.");
+    }
+    if (bits.length) text += (text ? " · " : "") + bits.join(" ");
+    note.textContent = text;
+  }
+  if (!files.length) {
+    box.innerHTML = '<div class="empty-state">' + icon("folder") + "<b>No cheat files yet</b><span>Files you send land in " + esc(data.root || "the cheat folder") + " on the PS5.</span></div>";
+    return;
+  }
+  if (!matched.length) {
+    box.innerHTML = '<div class="empty-state">' + icon("search") + "<b>No cheat file matches</b><span>Try a shorter file name or a title ID like PPSA01649.</span></div>";
+    return;
+  }
+  box.innerHTML = shown.map((item) => `
+    <div class="snap-row cheat-row">
+      <div class="snap-main">
+        <b class="fname mono">${esc(item.name)}</b>
+        <span class="muted small">${esc(item.path)}${item.size ? " · " + fmtBytes(item.size) : ""}${item.modified ? " · " + esc(item.modified) : ""}</span>
+      </div>
+      <div class="snap-actions">
+        <button class="btn btn-ghost btn-icon btn-sm danger" type="button" data-cheat-del="${esc(item.path)}" title="Remove from the PS5 (a copy is saved on this PC first)">${icon("trash")}</button>
+      </div>
+    </div>`).join("");
+}
+
+function renderCheats() {
+  fillCheatGameSelect();
+  renderCheatsHen();
+  renderCheatsMatches();
+  renderCheatsSteps();
+  renderCheatsLibrary();
+  renderCheatsPs5();
+}
+
+async function loadCheatsIndex(force) {
+  const ch = state.cheats;
+  if (ch.loadingIndex) return;
+  ch.loadingIndex = true;
+  const btn = $("#cheats-refresh");
+  const old = btn ? btn.innerHTML : "";
+  if (force && btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Reading lists...</span>'; }
+  renderCheatsLibrary();
+  try {
+    const data = await api("/api/cheats/index" + (force ? "?refresh=1" : ""));
+    ch.index = data.entries || [];
+    ch.sources = data.sources || ch.sources;
+    ch.time = data.time || 0;
+    ch.stale = !!data.stale;
+    ch.errors = data.errors || [];
+    ch.indexError = "";
+    ch.loaded = true;
+    if (force) toast("Loaded " + ch.index.length.toLocaleString() + " cheat files from the three sources.", "ok");
+  } catch (e) {
+    ch.indexError = e.message;
+  }
+  ch.loadingIndex = false;
+  if (btn) { btn.disabled = false; btn.innerHTML = old || btn.innerHTML; }
+  renderCheatsLibrary();
+}
+
+async function loadCheatsContext() {
+  const ch = state.cheats;
+  try {
+    const data = await api("/api/cheats/context");
+    ch.ctx = data;
+    ch.ctxError = "";
+    ch.ctxLoaded = true;
+    const titles = data.titles || [];
+    if (!ch.game) {
+      const running = (data.running || [])[0];
+      if (running) ch.game = running.titleId;
+      else if (titles.length === 1) ch.game = titles[0].titleId;
+    } else if (!titles.some((t) => t.titleId === ch.game)) {
+      ch.game = "";
+    }
+  } catch (e) {
+    ch.ctxError = e.message;
+  }
+  renderCheats();
+  await loadCheatsPs5();
+}
+
+async function loadCheatsPs5() {
+  const ch = state.cheats;
+  if (ch.ps5Loading) return;
+  ch.ps5Loading = true;
+  try {
+    ch.ps5 = await api("/api/cheats/ps5");
+    ch.ps5Error = "";
+  } catch (e) {
+    ch.ps5 = null;
+    ch.ps5Error = e.message;
+  }
+  ch.ps5Loading = false;
+  renderCheatsPs5();
+}
+
+async function loadCheats() {
+  renderCheats();
+  const jobs = [loadCheatsContext()];
+  if (!state.cheats.loaded) jobs.push(loadCheatsIndex(false));
+  await Promise.all(jobs);
+  renderCheats();
+}
+
+async function sendCheat(btn) {
+  const ch = state.cheats;
+  if (!btn || ch.busy) return;
+  const file = cheatFileFromEl(btn);
+  const entry = ch.index.find((e) => e.source === file.source && e.format === file.format && e.file === file.file);
+  if (!entry) { toast("That cheat file is not in the loaded list. Press Refresh list.", "err"); return; }
+  const title = cheatTitle(entry.titleId);
+  const installed = title ? (title.version || "") : "";
+  ch.busy = true;
+  renderCheats();
+  try {
+    const res = await postJSON("/api/cheats/send", {
+      files: [file], titleId: entry.titleId, version: installed, force: !!ch.force,
+    });
+    ch.sent = res;
+    if (title) ch.game = entry.titleId;
+    toast(res.message || "Cheat file sent.", "ok");
+    await loadCheatsPs5();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  ch.busy = false;
+  renderCheats();
+}
+
+async function showCheatInfo(btn) {
+  const file = cheatFileFromEl(btn);
+  const modal = $("#preview-modal");
+  const title = $("#preview-title");
+  const body = $("#preview-body");
+  if (!modal || !body) return;
+  title.textContent = file.file;
+  body.innerHTML = '<div class="empty-state"><span class="spinner"></span><b>Reading the cheat file...</b></div>';
+  modal.hidden = false;
+  try {
+    const data = await api("/api/cheats/info?source=" + encodeURIComponent(file.source) + "&format=" + encodeURIComponent(file.format) + "&file=" + encodeURIComponent(file.file));
+    const info = data.info || {};
+    if (info.locked) {
+      body.innerHTML = '<div class="notice soft" style="margin:0">' + icon("alert") + "<div><b>" + esc(info.game || file.file) + "</b><span>" + esc(info.message || "The file is locked.") + "</span></div></div>";
+      return;
+    }
+    const meta = ['<span class="badge b-blue">' + esc(info.sourceName || info.source || file.source) + "</span>", '<span class="badge b-gray">' + esc(String(file.format).toUpperCase()) + "</span>"];
+    if (info.version) meta.push('<span class="badge b-gray">v' + esc(info.version) + "</span>");
+    if (info.process) meta.push('<span class="badge b-gray">' + esc(info.process) + "</span>");
+    const mods = info.mods || [];
+    body.innerHTML =
+      '<div class="cheat-sub"><b>' + esc(info.game || info.titleId || file.file) + "</b>" + (info.titleId ? " (" + esc(info.titleId) + ")" : "") + "</div>" +
+      '<div class="chips" style="margin-bottom:10px">' + meta.join("") + "</div>" +
+      (info.credits && info.credits.length ? '<div class="muted small">Credits: ' + esc(info.credits.join(", ")) + "</div>" : "") +
+      '<div class="cheat-sub">' + mods.length + " cheat" + (mods.length === 1 ? "" : "s") + " in this file</div>" +
+      (mods.length
+        ? '<div class="games-list">' + mods.map((mod) => '<div class="snap-row"><div class="snap-main"><b>' + esc(mod.name || "(no name)") + "</b>" + (mod.description ? '<span class="muted small">' + esc(mod.description) + "</span>" : "") + "</div></div>").join("") + "</div>"
+        : '<div class="notice soft" style="margin:0">' + icon("alert") + "<div><b>No cheat names found in this file.</b><span>The file may use a different layout. Send it and check the Cheats menu on the PS5.</span></div></div>");
+  } catch (e) {
+    body.innerHTML = '<div class="notice err" style="margin:0">' + icon("alert") + "<div><b>Cannot read the cheat file.</b><span>" + esc(e.message) + "</span></div></div>";
+  }
+}
+
+async function removeCheatFile(btn) {
+  if (!btn) return;
+  const path = btn.dataset.cheatDel || "";
+  if (!confirm("Remove " + path.split("/").pop() + " from the PS5 cheats folder? A copy is saved on this PC first.")) return;
+  btn.disabled = true;
+  try {
+    const res = await postJSON("/api/cheats/delete", { path });
+    toast(res.message || "Cheat file removed.", "ok");
+    await loadCheatsPs5();
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+  }
+}
+
 /* ---------- routing and events ---------- */
 
 function showPage(name) {
@@ -7289,6 +7778,7 @@ async function loadPage(name) {
     else if (name === "jailbreak") await loadJailbreak();
     else if (name === "store") await loadStore();
     else if (name === "games") { await loadGames(); refreshDumpCheck(); refreshForge(); refreshDumpCompare(); }
+    else if (name === "cheats") await loadCheats();
     else if (name === "installer") { await refreshPkgStatus(); await loadHistory(); }
     else if (name === "payloads") { await loadPayloads(); loadRepos(); }
     else if (name === "processes") { await loadProcesses(); loadLaunch(); }
@@ -7849,6 +8339,41 @@ document.addEventListener("click", async (ev) => {
     return;
   }
 
+  const cheatRefresh = ev.target.closest("#cheats-refresh");
+  if (cheatRefresh) { if (!state.cheats.loadingIndex) loadCheatsIndex(true); return; }
+
+  if (ev.target.closest("#cheats-refresh-context")) { loadCheatsContext(); return; }
+  if (ev.target.closest("#cheats-ps5-refresh")) { loadCheatsPs5(); return; }
+
+  const cheatSource = ev.target.closest("[data-cheat-filter]");
+  if (cheatSource) {
+    state.cheats.source = cheatSource.dataset.cheatFilter || "all";
+    state.cheats.limit = 40;
+    state.cheats.pick = "";
+    renderCheatsLibrary();
+    return;
+  }
+
+  const cheatMore = ev.target.closest("[data-cheat-more]");
+  if (cheatMore) { state.cheats.limit += 40; renderCheatsLibrary(); return; }
+
+  const cheatPick = ev.target.closest("[data-cheat-pick]");
+  if (cheatPick) {
+    const tid = cheatPick.dataset.cheatPick || "";
+    state.cheats.pick = state.cheats.pick === tid ? "" : tid;
+    renderCheatsLibrary();
+    return;
+  }
+
+  const cheatInfo = ev.target.closest("[data-cheat-info]");
+  if (cheatInfo) { showCheatInfo(cheatInfo); return; }
+
+  const cheatSend = ev.target.closest("[data-cheat-send]");
+  if (cheatSend) { sendCheat(cheatSend); return; }
+
+  const cheatDel = ev.target.closest("[data-cheat-del]");
+  if (cheatDel) { removeCheatFile(cheatDel); return; }
+
   const startSaved = ev.target.closest("[data-start-saved]");
   if (startSaved) {
     startSavedPayload(startSaved);
@@ -7958,6 +8483,17 @@ document.addEventListener("keydown", (ev) => {
 });
 
 document.addEventListener("change", (ev) => {
+  if (ev.target.id === "cheats-game-select") {
+    state.cheats.game = ev.target.value;
+    state.cheats.sent = null;
+    renderCheats();
+    return;
+  }
+  if (ev.target.id === "cheats-force") {
+    state.cheats.force = ev.target.checked;
+    renderCheats();
+    return;
+  }
   if (ev.target.id === "media-kind") { loadMedia(); return; }
   if (ev.target.id === "file-select-all") {
     const on = ev.target.checked;
@@ -8054,6 +8590,18 @@ function bindInputs() {
     await loadPage(state.page);
   });
 
+  const cheatsSearch = $("#cheats-search");
+  if (cheatsSearch) cheatsSearch.addEventListener("input", (ev) => {
+    state.cheats.q = ev.target.value.trim();
+    state.cheats.limit = 40;
+    state.cheats.pick = "";
+    renderCheatsLibrary();
+  });
+  const cheatsPs5Search = $("#cheats-ps5-search");
+  if (cheatsPs5Search) cheatsPs5Search.addEventListener("input", (ev) => {
+    state.cheats.ps5q = ev.target.value.trim();
+    renderCheatsPs5();
+  });
   $("#store-search").addEventListener("input", (ev) => {
     state.storeFilter.q = ev.target.value.trim();
     state.storeLimit = 60;

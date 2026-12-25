@@ -72,6 +72,7 @@
       <button class="nav-item" data-page="jailbreak"><svg class="icon"><use href="#i-unlock"/></svg><span>Jailbreak</span></button>
       <button class="nav-item" data-page="store"><svg class="icon"><use href="#i-store"/></svg><span>Store</span></button>
       <button class="nav-item" data-page="games"><svg class="icon"><use href="#i-disc"/></svg><span>Game Dump</span><span id="nav-games-badge" class="nav-badge" hidden></span></button>
+      <button class="nav-item" data-page="cheats"><svg class="icon"><use href="#i-sparkles"/></svg><span>Cheats</span></button>
       <button class="nav-item" data-page="installer"><svg class="icon"><use href="#i-pkg"/></svg><span>PKG Installer</span><span id="nav-installer-badge" class="nav-badge" hidden></span></button>
       <button class="nav-item" data-page="payloads"><svg class="icon"><use href="#i-bolt"/></svg><span>Payloads</span></button>
       <button class="nav-item" data-page="processes"><svg class="icon"><use href="#i-cpu"/></svg><span>Processes</span></button>
@@ -767,6 +768,62 @@
           <button id="hen-snapshot-save" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-download"/></svg><span>Save snapshot</span></button>
         </div>
         <div id="hen-snapshots-list" class="games-list"></div>
+      </div>
+    </section>
+
+    <!-- Cheats -->
+    <section id="page-cheats" class="page">
+      <div class="card pop" style="--d:0ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-sparkles"/></svg></div>
+          <div class="head-text">
+            <h2>Cheats for the game you play</h2>
+            <p class="muted small">Reads the cheat lists from the etaHEN, GoldHEN and OnionHEN repositories on GitHub, finds the game on your PS5 with its installed version, and sends the matching cheat files to the HEN that runs now. No cheat data is bundled with this app.</p>
+          </div>
+          <button id="cheats-refresh-context" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div id="cheats-hen" class="chips"></div>
+        <div id="cheats-now" class="muted small"></div>
+        <div class="alt-row">
+          <select id="cheats-game-select" class="input" title="Pick an installed game"></select>
+          <label class="check" title="Show and send cheat files made for other game versions too"><input id="cheats-force" type="checkbox"><span>Show and allow other versions</span></label>
+        </div>
+        <div id="cheats-result-note"></div>
+        <div id="cheats-matches" class="games-list"></div>
+        <div id="cheats-steps" class="hint-list"></div>
+      </div>
+      <div class="card pop" style="--d:20ms">
+        <div class="card-head">
+          <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-search"/></svg></div>
+          <div class="head-text">
+            <h2>Cheat library</h2>
+            <p class="muted small">Every cheat file in the three sources: etaHEN, GoldHEN and OnionHEN (HEN-Cheats-Collection). Search by game name or title ID, for example PPSA01284.</p>
+          </div>
+          <span id="cheats-count" class="pill">-</span>
+          <button id="cheats-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh list</span></button>
+        </div>
+        <div class="toolbar">
+          <input id="cheats-search" class="input" type="text" placeholder="Search a game or title ID" autocomplete="off" spellcheck="false">
+          <div id="cheats-sources" class="chips"></div>
+        </div>
+        <div id="cheats-index-note" class="muted small"></div>
+        <div id="cheats-results" class="games-list"></div>
+        <div id="cheats-picked"></div>
+      </div>
+      <div class="card pop" style="--d:40ms">
+        <div class="card-head">
+          <div class="head-icon tint-amber"><svg class="icon"><use href="#i-folder"/></svg></div>
+          <div class="head-text">
+            <h2>Cheat files on the PS5</h2>
+            <p class="muted small">Lists the cheat files in the cheat folder of the HEN that runs now. Remove keeps a copy on this PC in <code>data/backups/cheats</code> first.</p>
+          </div>
+          <button id="cheats-ps5-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div class="toolbar" style="margin-top:10px">
+          <input id="cheats-ps5-search" class="input" type="text" placeholder="Filter files on the PS5" autocomplete="off" spellcheck="false">
+        </div>
+        <div id="cheats-ps5" class="games-list"></div>
+        <div id="cheats-ps5-note" class="muted small"></div>
       </div>
     </section>
 

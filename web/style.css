@@ -1074,3 +1074,17 @@ a.fname:hover .fname-text { text-decoration: underline; }
 #app-update-result { margin-top: 8px; line-height: 1.55; }
 #app-update-result a { color: var(--accent, #7bd3ff); }
 #settings-file-info { margin-top: 6px; }
+
+/* ---------- cheats ---------- */
+#cheats-hen { margin-top: 10px; }
+#cheats-now { margin-top: 8px; line-height: 1.55; }
+#cheats-matches { margin-top: 12px; }
+#cheats-result-note:not(:empty) { margin-top: 12px; }
+#cheats-picked:not(:empty) { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+#cheats-picked h3 { font-size: 13px; margin-bottom: 8px; }
+#cheats-steps { margin-top: 16px; }
+.cheat-row .fname { font-size: 12.5px; word-break: break-all; }
+.cheat-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.cheat-sub { margin: 10px 0 6px; font-size: 12.5px; color: var(--muted); }
+#cheats-sources .chip small { color: var(--muted); font-size: 10.5px; margin-left: 4px; }
+#cheats-ps5 { margin-top: 10px; }

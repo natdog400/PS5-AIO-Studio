@@ -245,7 +245,8 @@ Everything a jailbroken PS5 user can do, and where the toolkit covers it today.
 - [x] Homebrew store apps - ProsperoStore, RecompStore, Ghost Launcher, JB Store, Padrino Store and Omega install from the Store; Padrino Store shows its installed version and updates with a backup **(v0.6)**
 - [ ] Other custom apps (Itemzflow, ps5upload) - guide links exist; one-click install from the app
 - [ ] Remote loader / remote play helpers - guide link to `ps5-webkit-remote-loader` exists; built-in host helper
-- [ ] Game cheats and overlays - needs a console-side helper
+- [x] Game cheats - **Cheats** page: cheat library from 3 GitHub repositories, installed game versions over FTP, cheat details (**What's inside**), send to the running HEN's cheat folder, PS5 folder list with filter and **Remove** **(source after v1.11; see the cheats section at the end)**
+- [ ] Game overlays - need a console-side helper
 - [ ] Streaming and cloud gaming apps (psbox) - guide link exists; setup help in the app
 - [x] App backup and restore to USB **(v1.9 source: Files page card + `ps5link/appusb.py`, `GET /api/apps/usb`, `POST /api/apps/usb/backup`, `/restore`, `/cancel`, `GET /api/apps/usb/job`; backup copies `/data/homebrew/<title ID>` to `/mnt/usbN/ps5-aio-studio/apps/<title ID>` with an info file; restore stages to `/data/ps5-aio-studio-staging`, checks file count and bytes, moves the old app folder to `/data/ps5-aio-studio-backup/<title ID>` and swaps the restored folder in, with rollback; refuses while the app runs (when shsrv answers), refuses a folder without `eboot.bin` and `sce_sys/param.json`; job progress and Stop; 18 fake-FTP tests in `tests/test_features_v19.py`; read-only real PS5 run listed 8 installed apps; the real backup/restore job to USB passed on 2026-12-24, see the end of this file)**
 
@@ -306,7 +307,9 @@ Everything a jailbroken PS5 user can do, and where the toolkit covers it today.
 ## 13. Later
 
 - [ ] PS4 support (nexHEN works on PS4 too)
-- [ ] Cheats manager
+- [x] Cheats manager files and details - **Cheats** page **(source after v1.11; see the cheats section at the end)**
+- [ ] Live cheat toggle from the PC - needs ps5debug-NG on the PS5 and memory writes from the app; for now cheats are turned on in the HEN Cheats menu on the PS5
+- [ ] XML patches per title
 - [ ] Thermals, fan and FPS overlay controls from the PC
 
 ## Test on a real PS5 before anything else
@@ -401,7 +404,7 @@ Built in v1.4 (real PS5 run and browser view on 2026-12-23; what is still to run
 - [ ] Still to run on a real PS5: ezRemote Server 6701 and PS5-Suite 17382 were not started (not in the built-in Store or payload lists; no side binary was downloaded). Web file manager 8888, Garlic SaveMgr 8082 and ps5-exporter 9100 were started and checked in the full test pass and stopped after
 - [x] Assumed good for now - **coded and unit tested, not tested on a real console**: PKG Queue check with a real patch or DLC queued before its base (needs real patch and base package files; the test pass checked that ShadowMountPlus reports the existing base package kind), and the Y2JB payload API 47291 probe and Open link (the console does not run Y2JB)
 - [ ] Y2JB PC setup helper (download0.dat by firmware/region, fake PSN sign-in, YouTube update blocking in `appinfo.db`) - guides added in v1.4; the automated flow still needs a helper ELF/PC tool
-- [ ] Cheats manager (repo choice, XML patches per title)
+- [x] Cheats manager repo choice - the Cheats page joins the etaHEN, GoldHEN and OnionHEN lists and sends to nexHEN, etaHEN or OnionHEN **(source after v1.11; see the cheats section at the end)**
 - [ ] Trophy read/backup (live unlock is high risk)
 - [ ] Network sources beyond FTP (SMB/NFS/WebDAV in the Files page), ezRemote detect only
 - [ ] Live telemetry extras (Prometheus scrape, playtime/trophy history)
@@ -800,3 +803,89 @@ features that do not need a HEN switch or a console reboot.
   returns at the next reboot. The JS `confirm` dialog was answered by a page-level override (the
   browser tool cannot press OK or Cancel in a JS dialog). No title runs; the temp data folder and
   test scripts were removed
+
+## Cheats page (source after v1.11, not yet released)
+
+A new **Cheats** page (`web/index.html`, `web/app.js`, `web/style.css`, `ps5link/cheats.py`,
+`app.py` routes `/api/cheats/index`, `/api/cheats/context`, `/api/cheats/info`,
+`/api/cheats/ps5`, `POST /api/cheats/send`, `POST /api/cheats/delete`) finds cheat files for
+the games on the PS5 and sends them to the running HEN. No cheat file is kept in the repo.
+
+- [x] **Cheat library** - joins the index lists (`json.txt`, `shn.txt`, `mc4.txt`, lines
+  `name=Game`) of etaHEN/PS5_Cheats, GoldHEN/GoldHEN_Cheat_Repository and
+  TeeKay87/HEN-Cheats-Collection (folder `cheats/`, the OnionHEN source) into one local list
+  cached 6 hours in `data/cheats/index.json`. Real run 2026-12-25: 13,070 files (etaHEN
+  2,951, GoldHEN 3,591, OnionHEN 6,528; JSON 5,837, SHN 4,420, MC4 2,813; 813 for PPSA
+  titles), no source error, cache 2,388,153 B. Names are checked with
+  `^([A-Z]{4}\d{5})_([0-9][0-9.]*)(?:_([^/\\\x00]+?))?\.(json|shn|mc4)$`; the 706 `.mc4.xml`
+  names in the GoldHEN mc4 list and a few odd names are skipped. Search by game name or
+  title ID, source chips with counts, **Show files**, **Show more** pages of 40 games.
+- [x] **Cheat details (What's inside)** - downloads the file to `data/cheats/files/<source>/`
+  (raw.githubusercontent.com, jsDelivr fallback, max 4 MB) and reads JSON and SHN files for
+  the game name, title ID, version, process, credits and the cheat names with descriptions;
+  MC4 files are encrypted, so the page says the file is locked. "What's inside" needs the
+  PS5 to read the file only when it is not cached yet.
+- [x] **HEN and installed games** - `context` reads the HEN that runs now (`hens.detect`: nexHEN
+  running process; etaHEN or OnionHEN by config file), and the installed titles with versions
+  from `/user/appmeta/<TID>/param.json` (fallbacks `/user/app/<TID>/sce_sys/param.json` and
+  the priv appmeta folders). The running game comes from the App Dumper library; when the
+  App Dumper is off the page says so and the user picks the game. Real run 2026-12-25:
+  nexHEN running, root `/data/nexHEN/cheats`, App Dumper off, 21 titles read with versions
+  (for example PPSA01462 01.923.000, PPSA01649 01.113.000, PPSA17221 01.020.000,
+  PPSA38500 01.003.001). Four PS4 titles had no version. PS4 titles without the `PPSA`
+  prefix were listed too.
+- [x] **Version matching** - same rule as nexHEN `version_parts`: numeric parts must be equal;
+  a file name with no version fits any version; a title with no installed version needs
+  **Show and allow other versions**. Matching files are listed first and their **Send to
+  PS5** button is on; the server refuses a wrong title or wrong version (HTTP 400) and
+  accepts it only with `force: true`.
+- [x] **Send to the HEN** - `POST /api/cheats/send` (max 20 files): checks the title ID and
+  version, backs up an existing PS5 file to `data/backups/cheats/<stamp>-<source>-<file>`,
+  uploads to the HEN cheat folder (nexHEN `/data/nexHEN/cheats/<Source>/<file>`, etaHEN
+  `/data/etaHEN/cheats/<json|shn|mc4>/<file>`, OnionHEN `/data/OnionHEN/cheats/<file>` with
+  its flat name), reads the file back and checks size and SHA-256; on a failure the old file
+  is put back or the new file is deleted. One `cheat` entry per sent file goes to
+  `data/history.json`. The page shows the steps to turn the cheats on in the HEN menu on the
+  PS5 (nexHEN Toolbox > Cheats; game restart needed; nexHEN checks the game bytes first).
+- [x] **PS5 cheat folder card** - lists the cheat folder of the running HEN over FTP
+  (subfolders too, up to 50,000 names), a filter box, the first 200 rows drawn, and
+  **Remove** (`POST /api/cheats/delete`): only a `.json`, `.shn` or `.mc4` file inside the
+  active HEN cheat root, a copy is saved in `data/backups/cheats` first.
+- [x] **Live test on nexHEN (2026-12-25, temp data folder, port 8799)** - the console
+  already had 10,881 cheat files in `/data/nexHEN/cheats` (flat, 9,625 CUSA, 785 PPSA, the
+  rest SLUS/SLES/SLPM/SCUS/SLPS/SCES/LGSH; `/data/nexHEN` and `/user/data/nexHEN` list the
+  same). `GET /api/cheats/info` for the OnionHEN file `PPSA01649_01.113.000_031a3609.json`
+  read 28 cheats (God Mode, Demigod, ...) with descriptions, credit TeeKay87, process
+  `eboot.bin`. `POST /api/cheats/send` for Call of Duty (PPSA01649, installed 01.113.000)
+  returned HTTP 200 and put the 20,218-byte file at
+  `/data/nexHEN/cheats/OnionHEN/PPSA01649_01.113.000_031a3609.json` (new folder); a direct
+  FTP read showed the same size and SHA-256
+  `e9f248730287c55d037c3b9cd2164974b228c16e4c570bcc38c13b946275f112` as the PC copy. A wrong
+  version (01.000.000) and a wrong title (PPSA01462) were refused with HTTP 400, the message
+  named the installed version / the file's title. A second send of the same file returned
+  `replaced: true` and saved the old copy in `data/backups/cheats`. `POST /api/cheats/delete`
+  removed the file and saved a PC backup; history held 3 `cheat` entries. The empty
+  `OnionHEN` folder was removed over FTP: the cheat folder had no subfolders and 10,881
+  entries again, no `PPSA01649` file in the root; the user's cheat files were not touched.
+  No HEN switch, no reboot, `app.db` not changed.
+- [x] **Browser check (2026-12-25, Chromium preview)** - Cheats page loaded with 13,070 files,
+  source chips (etaHEN 2,951, GoldHEN 3,591, OnionHEN 6,528), 2,093 games, **Show more**;
+  picked Call of Duty (PPSA01649) 01.113.000, saw the 1 matching file and the steps; **What's
+  inside** opened the preview with 28 cheats; the source chip filtered (OnionHEN); the library
+  search `PPSA01649` + **Show files** expanded the file row with **Send to PS5** on; the PS5
+  card listed 10,881 files (first 200 rows) and the filter `PPSA01284` narrowed it to
+  `4 of 10881 files match`. Browser console had no messages. Fixed in this pass: the row
+  buttons carried `data-cheat-source`, the same attribute as the source filter chips, so
+  **What's inside**, **Send to PS5** and **Show files** hit the filter branch (chips now use
+  `data-cheat-filter`; UI test checks it); the PS5 folder list first kept 2,000 names, now
+  50,000 so the filter finds PPSA files too.
+- [x] **Local checks** - `python -m py_compile app.py ps5link/cheats.py`, `node --check
+  web/app.js`, `tests/test_cheats.py` 37 tests, `tests/cheats_ui_test.mjs` and the full
+  unit test suite pass.
+- [ ] **Not run on a console yet**: turning a cheat on in the nexHEN Cheats menu on the TV
+  (no game was running and the App Dumper was off, so no cheat was applied); real sends to
+  etaHEN or OnionHEN (paths and refusals are unit tested with a fake FTP only); the locked
+  MC4 message was tested with a fake file, not viewed in the browser.
+- [ ] Live cheat toggle from the PC (not built): it needs the ps5debug-NG payload on the PS5
+  and memory writes from the app; etaHEN has ps5debug off by default and nexHEN does not
+  include it. GoldHEN is a cheat source only (PS4), not a send target.

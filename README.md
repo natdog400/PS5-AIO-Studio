@@ -196,6 +196,33 @@ New in v1.11:
   `config.ini`, `payloads.ini` and `plugins.ini` back byte for byte. Saving `payloads.ini` or
   `plugins.ini` with no entries drops the trailing blank line of the original files; a snapshot
   restore puts the original bytes back.
+- **Cheats page: cheat library, cheat details and send to the PS5** (2026-12-25, source after
+  v1.11): the new **Cheats** page (`ps5link/cheats.py`, `/api/cheats/*`) joins the public file
+  lists of three GitHub repositories (etaHEN/PS5_Cheats, GoldHEN/GoldHEN_Cheat_Repository and
+  TeeKay87/HEN-Cheats-Collection, the OnionHEN source) into one local list with a 6-hour cache
+  in `data/cheats/index.json`: 13,070 files (etaHEN 2,951, GoldHEN 3,591, OnionHEN 6,528; 813
+  for PS5 titles). The page reads the HEN that runs now and the installed games with their
+  versions over FTP, shows the files for the installed version first, shows what is inside
+  JSON and SHN files (cheat names, descriptions, credits) and sends the picked files to the
+  cheat folder of the running HEN (`/data/nexHEN/cheats/<Source>/`; etaHEN
+  `cheats/<json|shn|mc4>/`; OnionHEN flat). It shows the steps to turn the cheats on in the
+  HEN menu on the PS5. Files for another version or another title are refused unless **Show
+  and allow other versions** is ticked. The old PS5 file is copied to `data/backups/cheats`
+  first; the file is downloaded from GitHub, uploaded over FTP, and checked on the PS5 by size
+  and SHA-256; on failure the old file is put back. The PS5 card lists the cheat folder with
+  a filter and **Remove** (saves a PC copy first). No cheat data is bundled with the app.
+  Local checks: 37 tests in `tests/test_cheats.py`, `tests/cheats_ui_test.mjs` and the full
+  unit test suite pass. Real PS5 check (nexHEN, 2026-12-25, temp data folder): index 13,070
+  files; 21 installed titles with versions; **What's inside** showed 28 cheats of the OnionHEN
+  file for Call of Duty (PPSA01649 01.113.000); the send put the file in
+  `/data/nexHEN/cheats/OnionHEN/` with the same SHA-256 on the PS5; a second send replaced it
+  and saved the old copy on the PC; a wrong version and a wrong title were refused (HTTP
+  400); **Remove** deleted it and kept a backup on the PC. The console was put back as before
+  (the empty test folder was removed; the 10,881 cheat files already in
+  `/data/nexHEN/cheats` were not touched). Not run: turning a cheat on in the nexHEN Cheats
+  menu on the TV, and real sends to etaHEN or OnionHEN (their paths are unit tested only).
+  GoldHEN is a cheat source only (PS4). The 706 `.mc4.xml` names in the GoldHEN mc4 list are
+  skipped. A live toggle from the PC is not built: it needs ps5debug-NG on the PS5.
 
 New in v1.10:
 
@@ -1055,7 +1082,9 @@ copy `data/dumps` or `data/payloads` over too if you need them.
   client, dump listing, copy to PC and back), `selftest.py` (read-only full PS5 test and the
   safe write test that cleans up its own test folder), `history.py` (recent
   installs), `appusb.py` (app folder backup and restore to USB), `usbcopy.py` (USB copy
-  helper; runs as a background job with progress and Stop on the Files page).
+  helper; runs as a background job with progress and Stop on the Files page), `cheats.py`
+  (cheat library from the etaHEN, GoldHEN and OnionHEN lists, installed game versions,
+  cheat details, send to the HEN cheat folder and remove).
 - `tests/` - local tests that need no PS5 and no network: `python -m unittest discover -s tests -v`.
   `tests/test_savedb.py` runs the save list (`savedata.db`) repair on copies of a real console
   database with the personal IDs replaced (`tests/fixtures/savedata.sql`): a good row, a wrong
@@ -1074,8 +1103,9 @@ copy `data/dumps` or `data/payloads` over too if you need them.
 - `catalog.json` - the homebrew list for the Store.
 - `resources.json` - the links for the Guides page.
 - `data/` - created on the first run: `config.json`, `payloads/` (your library), `apps/`
-  (app ZIPs from the Store), `dumps/` (game dumps copied to this PC), `cache/`, `tmp/`,
-  `backups/`, `autoloader/` (host tool and log), `history.json`, `custom_catalog.json`
+  (app ZIPs from the Store), `dumps/` (game dumps copied to this PC), `cheats/` (cheat list
+  cache and the cheat files downloaded for a send), `cache/`, `tmp/`, `backups/`,
+  `autoloader/` (host tool and log), `history.json`, `custom_catalog.json`
   (custom Store items), `launcher.log`.
 
 ## Credits and license
