@@ -111,8 +111,9 @@ def restart(cfg):
 
     nexHEN has no network restart command: its ACTION IPC (Restart Daemon,
     Reload ShellUI) listens on the console loopback only. Its own reload path
-    is sending nexHEN-PS5.elf to the ELF loader again: the new bootstrapper
-    replaces the daemon and ShellUI and keeps the running services. etaHEN
+    is sending nexHEN-PS5.elf to the ELF loader again: the new load replaces
+    the running daemon and keeps ShellUI and the running services (nexHEN
+    restarts ShellUI only when its ShellUI part stops answering). etaHEN
     and OnionHEN have no known reload path from the PC, so they are refused.
     """
     payload_data = services.detect_payloads(cfg)
@@ -155,8 +156,8 @@ def restart(cfg):
         "name": name,
         "size": len(data),
         "message": (
-            "Restart sent to nexHEN (%s, %d bytes). nexHEN reloads its daemon and ShellUI and keeps "
-            "its services. Wait about 30 seconds, then press Refresh." % (name, len(data))
+            "Restart sent to nexHEN (%s, %d bytes). nexHEN replaces its daemon and keeps ShellUI "
+            "and its services on. Wait about 30 seconds, then press Refresh." % (name, len(data))
         ),
     }
 

@@ -2102,7 +2102,7 @@ function renderHenRestart() {
 async function restartHen() {
   const btn = $("#hen-restart");
   if (!btn || btn.disabled) return;
-  if (!confirm("Restart nexHEN on the PS5?\nPS5-AIO-Studio sends nexHEN-PS5.elf to the ELF loader (port 9021). nexHEN reloads its daemon and ShellUI; its services stay on. The PS5 home screen can reload for a moment.")) return;
+  if (!confirm("Restart nexHEN on the PS5?\nPS5-AIO-Studio sends nexHEN-PS5.elf to the ELF loader (port 9021). nexHEN replaces its daemon and keeps ShellUI and its services on. The PS5 home screen stays the same.")) return;
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span><span>Restarting...</span>';
   try {

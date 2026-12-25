@@ -171,8 +171,17 @@ New in v1.11:
   returned HTTP 400 `... is a nexHEN service. Send confirm: true to stop it.` and shsrv stayed
   running; `nanodns.elf` with `confirm: true` returned HTTP 400 protected; `/api/hen/detect`
   returned `running_ids: ["nexhen"]`; `/api/hen/restart` with no `nexHEN-PS5.elf` in the temp
-  library returned HTTP 400 with the missing file message. The HEN restart send itself was not
-  run on the console yet (the live HEN check comes after a restart from the PS5 toolbox).
+  library returned HTTP 400 with the missing file message. Live restart check on the real PS5
+  (2026-12-25, temp data folder with `nexHEN-PS5.elf` in its payloads folder, port 8799):
+  **Restart nexHEN** on the HEN page showed the confirm dialog, `POST /api/hen/restart`
+  returned HTTP 200 with the toast `Restart sent to nexHEN (nexHEN-PS5.elf, 2108872 bytes)...`
+  and the button label came back. After 35 seconds `nexHEN Daemon` PID was 1466 (was 1347;
+  bootstrapper log: `A daemon is running (pid 1347); this load replaces it`, `nexHEN is ready,
+  it took 0.9 seconds`). `SceShellUI` stayed at PID 756 (no reload) and the services kept their
+  PIDs (shsrv 189, websrv 98, klogsrv 97, ftpsrv 96, elfldr 94, kstuff 95, nanodns 87, pldmgr
+  85); ports 2323, 2121, 9021, 3232 and 8080 stayed open. After Refresh the HEN page showed
+  nexHEN: running now, 5 of 7 services on, 5 startup payloads with none autoload, and the
+  restart card Ready.
 
 New in v1.10:
 
@@ -811,7 +820,8 @@ in `config.ini`); it can also be installed from the Store.
 
 - **Restart nexHEN** on the HEN page sends `nexHEN-PS5.elf` from the PC payload library
   (`data/payloads`) to the ELF loader (port 9021). This is nexHEN's own reload path: the new
-  bootstrapper replaces the daemon and ShellUI and keeps the running services. nexHEN has no
+  load replaces the daemon and keeps ShellUI and the running services on (nexHEN restarts
+  ShellUI only when its ShellUI part stops answering). nexHEN has no
   network restart command: its ACTION IPC (Restart Daemon, Reload ShellUI) listens on the
   console loopback only.
 - The button is enabled only when nexHEN runs alone (the same detection as the HEN page). With
@@ -819,10 +829,12 @@ in `config.ini`); it can also be installed from the Store.
   it cannot restart from the PC and asks for the PS5 toolbox.
 - `POST /api/hen/restart` does the same check on the server. It refuses when the shell server
   is off, no HEN runs, another HEN runs, or `nexHEN-PS5.elf` is missing from `data/payloads`.
-- After a restart, wait about 30 seconds and press **Refresh** on the HEN page. In the nexHEN
-  toolbox on the PS5, **Restart Daemon** replaces only the background daemon: services and the
-  home screen stay, so nothing changes on the screen (check the new `nexHEN Daemon` PID on the
-  Processes page). **Reload ShellUI** restarts the home screen, so the screen reloads visibly.
+- After a restart, wait about 30 seconds and press **Refresh** on the HEN page. Live check on
+  2026-12-25: `nexHEN Daemon` PID went 1347 -> 1466 in 0.9 seconds, `SceShellUI` stayed at
+  PID 756 (no reload) and the services kept their PIDs. In the nexHEN toolbox on the PS5,
+  **Restart Daemon** also keeps services and ShellUI, so nothing changes on the screen (check
+  the new `nexHEN Daemon` PID on the Processes page). **Reload ShellUI** kills and restarts
+  the home screen, so the screen reloads visibly.
 
 ## How game dumps work
 
