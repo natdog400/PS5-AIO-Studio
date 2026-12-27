@@ -31,19 +31,24 @@ def local_exe_sha256():
         return ""
 
 
-def _release_exe_sha256(data, tag, latest):
-    """SHA-256 digest GitHub shows for the release .exe asset, or '' when it has none."""
+def release_exe_asset(data, tag, latest):
+    """The Windows .exe asset of a release: {name, url, size, sha256}, or None."""
     names = {"PS5-AIO-Studio-%s.exe" % tag, "PS5-AIO-Studio-v%s.exe" % latest}
     assets = data.get("assets")
     if not isinstance(assets, list):
-        return ""
+        return None
     for asset in assets:
         if not isinstance(asset, dict) or str(asset.get("name") or "") not in names:
             continue
         digest = str(asset.get("digest") or "")
-        if digest.startswith("sha256:") and len(digest) == 71:
-            return digest[len("sha256:"):].lower()
-    return ""
+        sha = digest[len("sha256:"):].lower() if digest.startswith("sha256:") and len(digest) == 71 else ""
+        return {
+            "name": str(asset.get("name") or ""),
+            "url": str(asset.get("browser_download_url") or ""),
+            "size": int(asset.get("size") or 0),
+            "sha256": sha,
+        }
+    return None
 
 
 def check_release(data):
@@ -62,11 +67,11 @@ def check_release(data):
         newer = store.compare_versions(tag, __version__) > 0
     except Exception:
         newer = False
+    asset = release_exe_asset(data, tag, latest)
     rebuilt = False
-    if not newer and latest == __version__:
-        remote = _release_exe_sha256(data, tag, latest)
+    if not newer and latest == __version__ and asset and asset["sha256"]:
         local = local_exe_sha256()
-        rebuilt = bool(remote and local and remote != local)
+        rebuilt = bool(local and local != asset["sha256"])
     return {
         "ok": True,
         "current": __version__,
@@ -78,6 +83,8 @@ def check_release(data):
         "notes": str(data.get("body") or "")[:2000],
         "update_available": bool(newer or rebuilt),
         "rebuilt": rebuilt,
+        "asset": asset,
+        "self_update": bool(getattr(sys, "frozen", False)),
     }
 
 

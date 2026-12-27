@@ -1676,11 +1676,12 @@
             <div class="head-icon tint-violet"><svg class="icon"><use href="#i-refresh"/></svg></div>
             <div class="head-text">
               <h2>App updates</h2>
-              <p class="muted small">Asks GitHub Releases for the newest PS5-AIO-Studio version. It only checks and shows the result; nothing installs by itself.</p>
+              <p class="muted small">Asks GitHub Releases for the newest PS5-AIO-Studio version. Checking only shows the result. In the Windows .exe, <b>Download and restart</b> saves the new app next to the current one, checks its SHA-256, stops this app and starts the new one. Running jobs stop.</p>
             </div>
             <button id="app-update-check" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Check for app updates</span></button>
           </div>
           <div id="app-update-result" class="muted small"></div>
+          <button id="app-update-install" class="btn btn-primary btn-sm" type="button" hidden style="margin-top:8px"><svg class="icon"><use href="#i-download"/></svg><span>Download and restart</span></button>
         </div>
         <div class="card pop" style="--d:160ms">
           <div class="card-head">

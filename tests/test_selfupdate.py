@@ -1,0 +1,244 @@
+"""Tests for the app self-update: target file, download check, restart and API route."""
+import hashlib
+import io
+import os
+import shutil
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+import app
+from ps5link import appupdate, selfupdate
+
+
+class FakeResponse(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def fake_opener(payload):
+    def open_url(req, timeout=30):
+        return FakeResponse(payload)
+    return open_url
+
+
+def wait_state(state, seconds=5.0):
+    end = time.time() + seconds
+    while time.time() < end:
+        if selfupdate.status()["state"] == state:
+            return selfupdate.status()
+        time.sleep(0.02)
+    return selfupdate.status()
+
+
+class SelfUpdateTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="selfupdate_test_")
+        self.exe = os.path.join(self.tmp, "PS5-AIO-Studio-v1.13.exe")
+        with open(self.exe, "wb") as f:
+            f.write(b"old exe")
+        selfupdate.reset_job()
+
+    def tearDown(self):
+        end = time.time() + 2.0
+        while selfupdate.status()["state"] == "downloading" and time.time() < end:
+            time.sleep(0.02)
+        selfupdate.reset_job()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_target_path_is_next_to_the_running_exe(self):
+        path = selfupdate.target_path(self.exe, "PS5-AIO-Studio-v1.14.exe")
+        self.assertEqual(path, os.path.join(self.tmp, "PS5-AIO-Studio-v1.14.exe"))
+        same = selfupdate.target_path(self.exe, "PS5-AIO-Studio-v1.13.exe")
+        self.assertEqual(same, os.path.join(self.tmp, "PS5-AIO-Studio-v1.13-new.exe"))
+        with open(same, "wb") as f:
+            f.write(b"x")
+        again = selfupdate.target_path(self.exe, "PS5-AIO-Studio-v1.13.exe")
+        self.assertEqual(again, os.path.join(self.tmp, "PS5-AIO-Studio-v1.13-new2.exe"))
+        with self.assertRaises(selfupdate.SelfUpdateError):
+            selfupdate.target_path(self.exe, "notes.txt")
+
+    def test_download_checks_sha256_size_and_leaves_no_part_file(self):
+        payload = b"new exe bytes" * 100
+        sha = hashlib.sha256(payload).hexdigest()
+        dest = os.path.join(self.tmp, "PS5-AIO-Studio-v1.14.exe")
+        progress = []
+        selfupdate.download(
+            "https://example.test/app.exe", dest, sha, len(payload),
+            progress=lambda got, total: progress.append((got, total)), opener=fake_opener(payload),
+        )
+        with open(dest, "rb") as f:
+            self.assertEqual(f.read(), payload)
+        self.assertEqual(progress[-1], (len(payload), len(payload)))
+        self.assertFalse(os.path.exists(dest + ".part"))
+
+        bad = os.path.join(self.tmp, "bad.exe")
+        with self.assertRaises(selfupdate.SelfUpdateError) as ctx:
+            selfupdate.download("https://example.test/app.exe", bad, "0" * 64, len(payload), opener=fake_opener(payload))
+        self.assertIn("SHA-256", str(ctx.exception))
+        self.assertFalse(os.path.exists(bad))
+        self.assertFalse(os.path.exists(bad + ".part"))
+
+        with self.assertRaises(selfupdate.SelfUpdateError) as ctx:
+            selfupdate.download("https://example.test/app.exe", bad, sha, len(payload) + 1, opener=fake_opener(payload))
+        self.assertIn("bytes", str(ctx.exception))
+        self.assertFalse(os.path.exists(bad))
+
+        with self.assertRaises(selfupdate.SelfUpdateError) as ctx:
+            selfupdate.download("https://example.test/app.exe", bad, "", len(payload), opener=fake_opener(payload))
+        self.assertIn("SHA-256", str(ctx.exception))
+
+        def boom(req, timeout=30):
+            raise OSError("connection reset")
+
+        with self.assertRaises(selfupdate.SelfUpdateError) as ctx:
+            selfupdate.download("https://example.test/app.exe", bad, sha, len(payload), opener=boom)
+        self.assertIn("Cannot download", str(ctx.exception))
+        self.assertFalse(os.path.exists(bad + ".part"))
+
+    def test_start_downloads_to_exe_folder_and_restarts(self):
+        payload = b"new build" * 50
+        asset = {
+            "name": "PS5-AIO-Studio-v1.14.exe", "url": "https://example.test/app.exe",
+            "size": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
+        }
+        release = {"update_available": True, "asset": asset}
+        calls = []
+        done = threading.Event()
+
+        def restart(new_exe, args):
+            calls.append((new_exe, args))
+            done.set()
+
+        def download(url, dest, sha, size, progress):
+            selfupdate.download(url, dest, sha, size, progress, opener=fake_opener(payload))
+
+        job = selfupdate.start(
+            ["--run-app", "--no-browser", "--port", "8765"], restart, exe_path=self.exe,
+            check_fn=lambda: release, download_fn=download,
+        )
+        self.assertIn(job["state"], ("checking", "downloading"))
+        self.assertTrue(done.wait(5))
+        for _ in range(100):
+            if selfupdate.status()["state"] == "restarting":
+                break
+            time.sleep(0.02)
+        self.assertEqual(calls[0][1], ["--run-app", "--no-browser", "--port", "8765"])
+        self.assertEqual(calls[0][0], os.path.join(self.tmp, "PS5-AIO-Studio-v1.14.exe"))
+        with open(calls[0][0], "rb") as f:
+            self.assertEqual(f.read(), payload)
+        self.assertEqual(selfupdate.status()["state"], "restarting")
+        self.assertEqual(selfupdate.status()["percent"], 100)
+        self.assertEqual(selfupdate.status()["path"], calls[0][0])
+
+    def test_start_refuses_source_runs_and_reports_errors(self):
+        with self.assertRaises(selfupdate.SelfUpdateError) as ctx:
+            selfupdate.start([], lambda *a: None, exe_path="")
+        self.assertIn("Windows .exe", str(ctx.exception))
+
+        selfupdate.start([], lambda *a: None, exe_path=self.exe, check_fn=lambda: {"update_available": False})
+        job = wait_state("error")
+        self.assertIn("newest version", job["error"])
+
+        # A second start after an error runs again (the error state is not active).
+        selfupdate.reset_job()
+        release = {"update_available": True, "asset": {
+            "name": "PS5-AIO-Studio-v1.14.exe", "url": "https://example.test/app.exe", "size": 1, "sha256": "",
+        }}
+        selfupdate.start([], lambda *a: None, exe_path=self.exe, check_fn=lambda: release)
+        job = wait_state("error")
+        self.assertIn("SHA-256", job["error"])
+
+    def test_launch_starts_new_exe_with_its_own_environment(self):
+        with mock.patch.object(selfupdate.subprocess, "Popen") as popen:
+            popen.return_value = object()
+            selfupdate.launch(self.exe, ["--run-app", "--port", "8765"], env={"PATH": "x"})
+        args, kwargs = popen.call_args
+        self.assertEqual(args[0], [self.exe, "--run-app", "--port", "8765"])
+        self.assertEqual(kwargs["env"]["PYINSTALLER_RESET_ENVIRONMENT"], "1")
+        self.assertEqual(kwargs["cwd"], self.tmp)
+        with mock.patch.object(selfupdate.subprocess, "Popen", side_effect=OSError("no access")):
+            with self.assertRaises(selfupdate.SelfUpdateError) as ctx:
+                selfupdate.launch(self.exe, [])
+        self.assertIn("Cannot start the new app", str(ctx.exception))
+        with self.assertRaises(selfupdate.SelfUpdateError):
+            selfupdate.launch(os.path.join(self.tmp, "missing.exe"), [])
+
+
+class ReleaseAssetTest(unittest.TestCase):
+    def test_release_asset_carries_url_size_and_sha(self):
+        data = {
+            "tag_name": "v99.0",
+            "assets": [
+                {"name": "other.zip", "browser_download_url": "https://example.test/o.zip", "size": 1, "digest": "sha256:" + "c" * 64},
+                {"name": "PS5-AIO-Studio-v99.0.exe", "browser_download_url": "https://example.test/app.exe",
+                 "size": 5, "digest": "sha256:" + "d" * 64},
+            ],
+        }
+        res = appupdate.check_release(data)
+        self.assertEqual(res["asset"], {
+            "name": "PS5-AIO-Studio-v99.0.exe", "url": "https://example.test/app.exe", "size": 5, "sha256": "d" * 64,
+        })
+        self.assertTrue(res["update_available"])
+        self.assertFalse(res["self_update"])  # tests run from Python source
+        no_asset = appupdate.check_release({"tag_name": "v99.0"})
+        self.assertIsNone(no_asset["asset"])
+        no_digest = appupdate.check_release({"tag_name": "v99.0", "assets": [{"name": "PS5-AIO-Studio-v99.0.exe"}]})
+        self.assertEqual(no_digest["asset"]["sha256"], "")
+
+
+class SelfUpdateRouteTest(unittest.TestCase):
+    class FakeServer:
+        server_address = ("127.0.0.1", 8765)
+
+    class FakeHandler(app.Handler):
+        def __init__(self, bind="127.0.0.1"):
+            self.server = SelfUpdateRouteTest.FakeServer()
+            self.server.server_address = (bind, 8765)
+            self.sent = None
+
+        def send_json(self, code, data):
+            self.sent = (code, data)
+
+    def test_post_builds_restart_args_from_the_server(self):
+        handler = self.FakeHandler()
+        with mock.patch.object(selfupdate, "start", return_value={"state": "checking"}) as start:
+            app.Handler.api_app_self_update(handler, True)
+        args, restart_fn = start.call_args[0]
+        self.assertEqual(args, ["--run-app", "--no-browser", "--port", "8765"])
+        self.assertEqual(restart_fn, handler._restart_for_update)
+        self.assertEqual(handler.sent[0], 200)
+        self.assertEqual(handler.sent[1]["job"], {"state": "checking"})
+        self.assertEqual(start.call_args[1], {"restart": True})
+
+        lan = self.FakeHandler("192.0.2.5")
+        with mock.patch.object(selfupdate, "start", return_value={"state": "checking"}) as start:
+            app.Handler.api_app_self_update(lan, False)
+        self.assertEqual(start.call_args[0][0], ["--run-app", "--bind", "192.0.2.5", "--no-browser", "--port", "8765"])
+        self.assertEqual(start.call_args[1], {"restart": False})
+
+    def test_restart_launches_new_exe_and_stops_the_server(self):
+        handler = self.FakeHandler()
+        calls = []
+        handler.server.shutdown = lambda: calls.append("shutdown")
+        handler.server.server_close = lambda: calls.append("close")
+        with mock.patch.object(app.autoloader, "host_stop", side_effect=lambda: calls.append("host_stop")), \
+                mock.patch.object(selfupdate, "launch", side_effect=lambda exe, args: calls.append(("launch", exe, args))), \
+                mock.patch.object(app.threading, "Timer") as timer:
+            handler._restart_for_update("C:/new/PS5-AIO-Studio-v1.14.exe", ["--run-app", "--port", "8765"])
+        self.assertEqual(calls[0], ("launch", "C:/new/PS5-AIO-Studio-v1.14.exe", ["--run-app", "--port", "8765"]))
+        self.assertIn("host_stop", calls)
+        self.assertIn("shutdown", calls)
+        self.assertIn("close", calls)
+        self.assertEqual(timer.call_args[0][0], 0.5)
+        self.assertEqual(timer.call_args[0][1], os._exit)
+        self.assertEqual(timer.call_args[0][2], [0])
+
+
+if __name__ == "__main__":
+    unittest.main()

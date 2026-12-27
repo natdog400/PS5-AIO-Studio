@@ -45,6 +45,7 @@ const PKG_ACTIVE = new Set(["uploading", "waiting", "paused", "installing"]);
 const state = {
   config: null,
   status: null,
+  appUpdate: null,
   catalog: [],
   lib: [],
   payloadQuery: "",
@@ -3625,27 +3626,96 @@ async function importSettingsFile(file) {
 async function checkAppUpdate(btn) {
   if (!btn || btn.disabled) return;
   const box = $("#app-update-result");
+  const install = $("#app-update-install");
   const old = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span><span>Checking...</span>';
   if (box) box.textContent = "Asking GitHub Releases...";
   try {
     const res = await api("/api/app/update");
+    state.appUpdate = res;
     if (res.update_available) {
       const link = res.url ? '<a href="' + esc(res.url) + '" target="_blank" rel="noopener">Open the release page</a>' : "";
       const lead = res.rebuilt
         ? '<b>A newer build of v' + esc(res.latest) + " is out.</b> You have an older v" + esc(res.current) + " build. "
         : '<b>New version ' + esc(res.tag || res.latest) + " is out.</b> You have v" + esc(res.current) + ". ";
-      if (box) box.innerHTML = lead + link;
+      const hint = res.self_update && res.asset ? "Press <b>Download and restart</b> to update this app. " : "";
+      if (box) box.innerHTML = lead + hint + link;
       toast(res.rebuilt ? "A newer build of v" + res.latest + " is out." : "New app version " + (res.tag || res.latest) + " is out.", "ok");
     } else {
       if (box) box.textContent = "You have the newest version (v" + res.current + ").";
       toast("PS5-AIO-Studio is up to date (v" + res.current + ").", "ok");
     }
+    if (install) install.hidden = !(res.update_available && res.asset && res.self_update);
   } catch (e) {
     if (box) box.textContent = e.message;
     toast(e.message, "err");
   }
+  btn.disabled = false;
+  btn.innerHTML = old;
+}
+
+async function startSelfUpdate(btn) {
+  if (!btn || btn.disabled) return;
+  if (!confirm("Download the new app next to this one, stop PS5-AIO-Studio and start the new app? Running jobs stop.")) return;
+  const box = $("#app-update-result");
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Starting...</span>';
+  try {
+    const res = await postJSON("/api/app/self-update", { restart: true });
+    await watchSelfUpdate(btn, old, res.job || {});
+  } catch (e) {
+    if (box) box.textContent = e.message;
+    toast(e.message, "err");
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
+}
+
+async function watchSelfUpdate(btn, old, first) {
+  const box = $("#app-update-result");
+  const current = (state.appUpdate && state.appUpdate.current) || "";
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  let job = first || {};
+  let restarting = job.state === "restarting";
+  let sawDown = false;
+  for (let i = 0; i < 600; i++) {
+    await sleep(700);
+    if (!restarting) {
+      try {
+        job = (await api("/api/app/self-update")).job || {};
+      } catch (e) {
+        sawDown = true;
+      }
+      if (job.state === "error") {
+        const msg = job.error || job.message || "The update failed.";
+        if (box) box.textContent = msg;
+        toast(msg, "err");
+        btn.disabled = false;
+        btn.innerHTML = old;
+        return;
+      }
+      if (job.state === "checking" || job.state === "downloading") {
+        if (box) box.textContent = (job.message || "Downloading...") + (job.total ? " " + job.percent + "%" : "");
+      }
+      if (job.state === "restarting") {
+        restarting = true;
+        if (box) box.textContent = "Restarting with the new app...";
+      }
+      continue;
+    }
+    try {
+      const cfg = await api("/api/config");
+      if (sawDown || (cfg.version && current && cfg.version !== current)) {
+        location.reload();
+        return;
+      }
+    } catch (e) {
+      sawDown = true;   // the server stopped for the restart
+    }
+  }
+  if (box) box.textContent = "The app did not answer after the restart. Start it again from the exe or the shortcut.";
   btn.disabled = false;
   btn.innerHTML = old;
 }
@@ -10366,6 +10436,8 @@ function bindInputs() {
   });
   const appUpdateCheck = $("#app-update-check");
   if (appUpdateCheck) appUpdateCheck.addEventListener("click", () => checkAppUpdate(appUpdateCheck));
+  const appUpdateInstall = $("#app-update-install");
+  if (appUpdateInstall) appUpdateInstall.addEventListener("click", () => startSelfUpdate(appUpdateInstall));
   const henSnapshotSave = $("#hen-snapshot-save");
   if (henSnapshotSave) henSnapshotSave.addEventListener("click", saveHenSnapshot);
   const henRestart = $("#hen-restart");

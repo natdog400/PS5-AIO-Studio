@@ -29,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ps5link import (
     __version__, appupdate, appusb, autoloader, cheats, cleanup, console, debugger, discover, dlcemu, dumpcheck, dumpcompare, dumper, elnino, firmware, forge, ftpclient, guidemeta, hello, henconfig, hens, hexview,
-    history, klog, linkcheck, livecheats, media, mediapreview, monitor, nexhen, patches, payloadmeta, payloads, pkg, playtime, ports, remotecatalog, savebulk, saves, selftest, services,
+    history, klog, linkcheck, livecheats, media, mediapreview, monitor, nexhen, patches, payloadmeta, payloads, pkg, playtime, ports, remotecatalog, savebulk, saves, selfupdate, selftest, services,
     settings, shell, snapshots, store, telemetry, trophies, usbcopy,
 )
 
@@ -128,6 +128,7 @@ API_ERRORS = (
     firmware.FirmwareError, patches.PatchesError, henconfig.HenConfigError, dlcemu.DlcemuError,
     ports.PortsError, savebulk.SaveBulkError, debugger.DebuggerError, livecheats.LiveCheatsError,
     trophies.TrophiesError, playtime.PlaytimeError, telemetry.TelemetryError,
+    selfupdate.SelfUpdateError,
 )
 
 
@@ -424,6 +425,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, trophies.backups())
             if route == "/api/app/update":
                 return self.send_json(200, appupdate.latest_release())
+            if route == "/api/app/self-update":
+                return self.send_json(200, {
+                    "ok": True, "job": selfupdate.status(),
+                    "can_self_update": bool(selfupdate.current_exe()),
+                })
             if route == "/api/usb/drives":
                 return self.send_json(200, {"ok": True, **usbcopy.list_drives(settings.load())})
             if route == "/api/usb/copy/job":
@@ -787,6 +793,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"ok": True, "message": "PS5-AIO-Studio is stopping."})
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
+            if route == "/api/app/self-update":
+                body = self.read_json()
+                return self.api_app_self_update(body.get("restart", True) is not False)
             if route == "/api/pkg/upload":
                 return self.api_pkg_upload(query.get("name", [""])[0])
             if route == "/api/pkg/clear":
@@ -1012,6 +1021,32 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(500, {"ok": False, "error": "Unexpected error: %s" % exc})
 
     # -- API handlers ------------------------------------------------------
+
+    def api_app_self_update(self, restart=True):
+        bind, port = self.server.server_address[0], self.server.server_address[1]
+        args = ["--run-app"]
+        if str(bind).strip("[]") not in ("127.0.0.1", "localhost", "::1"):
+            args += ["--bind", str(bind)]
+        args += ["--no-browser", "--port", str(port)]
+        job = selfupdate.start(args, self._restart_for_update, restart=restart)
+        return self.send_json(200, {"ok": True, "job": job, "message": "The update started."})
+
+    def _restart_for_update(self, new_exe, args):
+        """Start the downloaded exe, stop this server and exit. Runs in the update thread."""
+        selfupdate.launch(new_exe, args)
+        try:
+            autoloader.host_stop()
+        except Exception:
+            pass
+        try:
+            self.server.shutdown()
+        except Exception:
+            pass
+        try:
+            self.server.server_close()
+        except Exception:
+            pass
+        threading.Timer(0.5, os._exit, [0]).start()
 
     def api_file_list(self, path):
         with ftpclient.PS5FTP(settings.load()) as client:

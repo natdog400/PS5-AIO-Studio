@@ -1163,3 +1163,31 @@ stays on firmware 13.40, so no part of ElNino was run on a real console.
   asset on the same GitHub release `v1.13`; version stays 1.13.
 - [ ] **Not run on the real PS5 or in a browser** - the folder picker and the nested upload
   were not tried with a console. Empty folders are not sent by the browser folder picker.
+
+## Self-update from GitHub for the Windows .exe (added 2026-12-27, v1.13 rebuild)
+
+- [x] **Self-update** - `ps5link/selfupdate.py` with routes `GET /api/app/self-update`
+  (job state, `can_self_update`) and `POST /api/app/self-update` (`{"restart": true}`),
+  wired in `app.py` (`api_app_self_update`, `_restart_for_update`).
+  `appupdate.release_exe_asset` returns `{name, url, size, sha256}` for the release `.exe`.
+  The job downloads to `<exe folder>/<name>.part`, checks size and SHA-256 against the GitHub
+  release digest, saves the new exe next to the running exe (`-new.exe` when the name is the
+  running exe), starts it detached with `--run-app --no-browser --port <same port>` and
+  `PYINSTALLER_RESET_ENVIRONMENT=1`, stops the host tool and this server, then exits.
+  Refuses when not frozen. Settings > App updates gets a **Download and restart** button,
+  progress text, error text and a page reload when the new server answers.
+- [x] **Local checks** - 8 tests in `tests/test_selfupdate.py` (target name, SHA-256 and size
+  checks, failed download cleanup, download + restart job, launch env, route args, restart
+  order), `tests/selfupdate_ui_test.mjs`; full suite 462 Python tests OK, all 13 Node UI tests
+  OK. Rebuilt exe smoke test: `/api/app/self-update` returned `can_self_update: true`,
+  `/api/app/update` returned the release asset with the new SHA-256, the page HTML has the
+  button, and a POST while up to date gave "You have the newest version of the app." A real
+  `selfupdate.launch` of the new exe started it detached and it still answered after the
+  starter exited.
+- [ ] **Not run end to end** - no newer release was on GitHub, so the real download of a
+  newer `.exe`, the restart and the page reload were not seen. The launcher window and a
+  real browser were not checked.
+- [x] **Rebuilt v1.13 `.exe` (2026-12-27, self-update)** - `dist/PS5-AIO-Studio-v1.13.exe`
+  (15,270,657 bytes, SHA-256
+  `c35df62cf66c6d7664d5dfdd251e9f3849d443a7646e67464c6efef530d6a46e`) replaced the asset on
+  the same GitHub release `v1.13`; version stays 1.13.

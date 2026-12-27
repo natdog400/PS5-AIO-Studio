@@ -68,6 +68,14 @@ New in v1.13 (released 2026-12-27 as a Windows .exe):
   release asset digest from GitHub. A different digest means a newer build of the same
   version, so Settings shows "A newer build of v1.13 is out." Source runs and releases without
   a digest are unchanged.
+- **Self-update from GitHub (Windows .exe)**: new `ps5link/selfupdate.py`, routes
+  `GET /api/app/self-update` and `POST /api/app/self-update`, and a **Download and restart**
+  button in Settings > App updates. The app downloads the release `.exe` next to the running
+  exe, checks its size and SHA-256 against the GitHub release digest, then starts the new
+  `.exe` with the same port and data folder, stops its server and exits. Running jobs stop.
+  For a same-version rebuild the file is saved as `PS5-AIO-Studio-v<version>-new.exe`. When
+  the new server answers, the page reloads. It works only in the Windows `.exe`, never by
+  itself. 8 tests in `tests/test_selfupdate.py`, `tests/selfupdate_ui_test.mjs`.
 - **Windows `.exe` release v1.13**: `dist/PS5-AIO-Studio-v1.13.exe` (15,259,400 bytes,
   SHA-256 `7f00b312854fd4e17e10a153cf90162ddb3176bcc7eb9f4d61e9484549f7bbd4`) is attached to
   the GitHub release `v1.13` (`PS5-AIO-Studio v1.13 - Windows app`); the GitHub asset digest
@@ -75,9 +83,12 @@ New in v1.13 (released 2026-12-27 as a Windows .exe):
   --no-browser --port 8797`): `/api/config` returned version 1.13, `/metrics` returned 200,
   the page HTML had the new cards, and `/api/telemetry?hours=6` returned an empty history.
   The new cards were not viewed in a browser and the new features were not run on a real PS5.
-  Rebuilt on 2026-12-27 with the folder upload and the rebuild check (15,260,540 bytes,
-  SHA-256 `619f6756becd843766e9c83a6a1d49851267537f5ae886b95fc6def2ded14c25`) and replaces
-  the asset on the same `v1.13` release; the version stays 1.13.
+  Rebuilt on 2026-12-27 twice, same version 1.13: first with the folder upload and the
+  rebuild check (15,260,540 bytes, SHA-256
+  `619f6756becd843766e9c83a6a1d49851267537f5ae886b95fc6def2ded14c25`), then with the
+  self-update (15,270,657 bytes, SHA-256
+  `c35df62cf66c6d7664d5dfdd251e9f3849d443a7646e67464c6efef530d6a46e`). The newest file
+  replaces the asset on the same `v1.13` release; the version stays 1.13.
 
 New in v1.12:
 
