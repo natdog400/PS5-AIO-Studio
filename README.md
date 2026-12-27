@@ -6,9 +6,43 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.12 released)
+## What it does today (v1.13 source; v1.12 is the latest Windows .exe)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+New in v1.13 (2026-12-27, source; the v1.13 Windows .exe is not built yet):
+
+- **Jailbreak map updated for all firmwares up to 14.42**: `ps5link/firmware.py` now maps
+  1.00-5.50 to UMTX + the WebKit Autoloader pinky fork, 6.00-6.50 to Y2JB (YouTube app),
+  7.00-13.60 to Relapse + WebKit Autoloader, and 14.00-14.42 to ElNino (14.40 and 14.42
+  added on 24 December 2026) + ElKerninoStuff 0.1.5 + nexHEN v1.50+. On 14.00 and 14.10
+  the Kraken (Inkjet) + AniketosHEN chain is shown as a second way. The firmware card on
+  the Jailbreak page shows the chain, kstuff build, HEN and links to each tool.
+- **etaHEN and OnionHEN settings on the HEN page**: new `ps5link/henconfig.py` reads and
+  saves `/data/etaHEN/config.ini` and `/data/OnionHEN/config.ini` over FTP (changed lines
+  only, old file kept in `data/backups/henconfig`, read-back check with rollback) and lists
+  their plugin folders. Pick the etaHEN or OnionHEN tab on the HEN page. Local tests only:
+  22 tests in `tests/test_henconfig.py`.
+- **DLC from folder dumps (dlc_emu)**: new `ps5link/dlcemu.py` and a card on the Game Dump
+  page. It reads the DLC dump folders of a PC dump, downloads drakmor/dlc_emu 0.3 (SHA-256
+  checked) to `data/tools`, stages `dlc_emu.ini`, `addcontN` files and `fakelib` modules,
+  then sends them to the game folder on the PS5 over FTP with size and SHA-256 checks and
+  rollback. 26 tests in `tests/test_dlcemu.py`; not run on a real dump or console yet.
+- **New Store and Guide entries**: Store has 103 built-in items (AniketosHEN, ElKerninoStuff,
+  CALLiONE, OnionHEN FTP plugin, PS5 Playtime Tracker, PSBox Cloud Gaming); the online
+  Guides catalog has 20 entries (Kraken, Y2JB, UMTX, ElNino page, ElKerninoStuff, PS5 Dump
+  Forge, PS5 PKG Tool, dlc_emu, PS5 DLC Tool, exFAT Image Builder, MaxPack, BrowserPS5 and
+  more) and the 18 scene guides are also in `resources.json` for offline use.
+- **Find the FTP port, HEN snapshots and Back up all saves**: `ps5link/ports.py` checks the
+  saved FTP port, 2121 and 1337 from Settings (**Find FTP port**); `ps5link/snapshots.py`
+  now saves, restores and deletes snapshots for etaHEN and OnionHEN (`data/backups/etahen`,
+  `data/backups/onionhen`); `ps5link/savebulk.py` backs up every save on the PS5 in one run
+  from the Saves & Media card (skips saves that already have a backup, or copies all again).
+- **ps5debug-NG client and live cheats**: `ps5link/debugger.py` talks to ps5debug-NG on port
+  744 (info, processes, maps, memory read/write). `ps5link/livecheats.py` and the new Live
+  cheats card on the Cheats page load a JSON or SHN cheat file of the selected game, turn
+  one cheat on or off in the running game with read-back check and rollback, and turn all
+  live cheats off. ps5debug-NG is in the Store. Local tests only; not run on a real PS5.
 
 New in v1.12:
 
@@ -713,6 +747,14 @@ New in v0.9 (not yet run on a real PS5 - the console was off during the build):
   jailbroken yet, download and start the host tool (DNS 53 + HTTPS 443), set the PS5 DNS to
   this PC, then open Settings > User's Guide on the PS5. The page also builds
   `/data/ps5_autoloader/autoload.txt` and links to other autoloaders.
+- **Higher firmware (14.00 to 14.42) - ElNino (not tested yet)**: the Jailbreak page has a
+  new ElNino card. It gets the ElNino tools from `BreadJS/elnino` into `data/elnino`, can
+  start a built-in host (DNS 53, HTTPS 443), and also shows the public DNS steps
+  (`45.56.67.85`, then `https://breadjs.github.io/elnino/`). After the chain starts, load
+  nexHEN v1.50 or newer. **Help wanted:** no console on firmware 14.xx was available for
+  testing, so this part needs testers with a PS5 on 14.00, 14.10, 14.20, 14.22, 14.23, 14.40
+  or 14.42 to try it and help build it. See the end of `CHECKLIST.md` for what still needs a
+  test.
 - **Guides** - 62 checked links in 8 categories (Jailbreak, Store, HEN, Tool, Server, Manager,
   Guide, App): catalogs, stores, Linux, emulators, remote loader, homebrew SDK and more. Search,
   category chips, Copy link and Open in Store.

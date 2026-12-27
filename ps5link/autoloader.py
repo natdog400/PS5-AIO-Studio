@@ -672,3 +672,109 @@ def save_autoload(cfg, raw_entries, destination="ps5", mount=""):
     if dest == "usb":
         out["mount"] = mount
     return out
+
+
+# -- one-press autoload package ----------------------------------------------
+
+# Roles in load order. The first payload on the PS5 or in the library that fits
+# a role goes into autoload.txt. Waits are milliseconds after that payload.
+PACKAGE_RULES = (
+    ("nexHEN", 5000, re.compile(r"^nexhen[a-z0-9._-]*\.(elf|bin|self)$", re.I)),
+    ("Payload Manager", 1500, re.compile(r"^(pldmgrx?|payload[-_]?manager)[a-z0-9._-]*\.(elf|bin|self)$", re.I)),
+    ("FTP server", 1000, re.compile(r"^ftpsrv[a-z0-9._-]*\.(elf|bin|self)$", re.I)),
+    ("Shell server", 1000, re.compile(r"^shsrv[a-z0-9._-]*\.(elf|bin|self)$", re.I)),
+    ("Kernel log server", 1000, re.compile(r"^klogsrv[a-z0-9._-]*\.(elf|bin|self)$", re.I)),
+    ("Web server", 0, re.compile(r"^websrv[a-z0-9._-]*\.(elf|bin|self)$", re.I)),
+)
+
+
+def package_entries(auto):
+    """Build the autoload list from a get_autoload() result.
+
+    The PS5 folder /data/nexHEN/payloads is checked before the local library.
+    One payload per role, in the fixed load order. nexHEN gets a 5000 ms wait so
+    its services start before the next payload.
+    """
+    auto = auto or {}
+    ps5_names = list(auto.get("ps5_payloads") or [])
+    lib_names = list(auto.get("library") or [])
+    names = []
+    for name in ps5_names + lib_names:
+        if name not in names:
+            names.append(name)
+    entries = []
+    used = set()
+    for role, wait, pattern in PACKAGE_RULES:
+        for name in names:
+            if name in used or not pattern.match(name):
+                continue
+            entries.append({
+                "name": name, "role": role, "wait": wait,
+                "where": "ps5" if name in ps5_names else "library",
+            })
+            used.add(name)
+            break
+    return entries
+
+
+def package_plan(cfg, enabled=True):
+    """Show what the autoload package will write, without changing the PS5."""
+    auto = get_autoload(cfg)
+    entries = package_entries(auto)
+    return {
+        "ok": True, "enabled": bool(enabled), "entries": entries, "found": bool(entries),
+        "path": AUTOLOAD_TXT, "exists": bool(auto.get("exists")),
+        "current": auto.get("entries") or [],
+        "files": auto.get("files") or [],
+        "library": auto.get("library") or [],
+        "ps5_payloads": auto.get("ps5_payloads") or [],
+        "message": (
+            "The autoload package is on. It saves %d payload(s) to autoload.txt." % len(entries)
+            if entries else
+            "No nexHEN, Payload Manager or server payloads were found in /data/nexHEN/payloads or your library."
+        ),
+    }
+
+
+def remove_autoload(cfg):
+    """Remove /data/ps5_autoloader/autoload.txt so the autoloader starts Payload Manager.
+
+    Payload files in /data/ps5_autoloader are not changed.
+    """
+    with ftpclient.PS5FTP(cfg) as client:
+        size = client.remote_size(AUTOLOAD_TXT)
+        if size is None:
+            return {
+                "ok": True, "removed": False, "path": AUTOLOAD_TXT, "enabled": False,
+                "message": "There was no autoload.txt on the PS5. Payload files are not changed.",
+            }
+        client.delete(AUTOLOAD_TXT)
+    return {
+        "ok": True, "removed": True, "path": AUTOLOAD_TXT, "enabled": False,
+        "message": (
+            "Removed /data/ps5_autoloader/autoload.txt. The autoloader starts Payload Manager instead "
+            "of your autoload list. Payload files in /data/ps5_autoloader are not changed."
+        ),
+    }
+
+
+def save_package(cfg, enabled=True):
+    """Save the one-press autoload package, or remove autoload.txt when it is off."""
+    if not isinstance(enabled, bool):
+        raise AutoloaderError("The autoload package setting must be on or off.")
+    if not enabled:
+        return remove_autoload(cfg)
+    auto = get_autoload(cfg)
+    entries = package_entries(auto)
+    if not entries:
+        raise AutoloaderError(
+            "No nexHEN, Payload Manager or server payloads were found in /data/nexHEN/payloads or your "
+            "library. Install nexHEN from the Store first, or turn the autoload package off."
+        )
+    result = save_autoload(cfg, [{"name": e["name"], "wait": e["wait"]} for e in entries])
+    result["enabled"] = True
+    result["package"] = entries
+    result["message"] = "Autoload package saved: %s. %s" % (
+        ", ".join(e["name"] for e in entries), result.get("message") or ""
+    )
+    return result

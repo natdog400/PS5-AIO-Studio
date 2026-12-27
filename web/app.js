@@ -50,11 +50,11 @@ const state = {
   payloadQuery: "",
   selftest: { running: false, result: null, helloBusy: false },
   history: [],
-  jail: { info: null, infoError: "", host: null, autoload: null, autoError: "", entries: [], loaded: false, timer: null },
+  jail: { info: null, infoError: "", host: null, autoload: null, autoError: "", entries: [], loaded: false, timer: null, elnino: null, elninoHost: null, elninoError: "", fw: null, fwError: "", pkg: null, pkgError: "", pkgBusy: false },
   guides: { items: [], loaded: false, error: "", q: "", cat: "All", pinned: false, check: { loading: false, results: {}, error: "" } },
   files: { path: "/", entries: [], bookmarks: [], selected: new Set(), sizes: {}, uploads: [] },
   monitor: { data: null, fan: null, timer: null, busy: false, time: 0 },
-  saves: { data: null, job: null, timer: null, loaded: false, error: "", busy: "", notified: 0 },
+  saves: { data: null, job: null, timer: null, loaded: false, error: "", busy: "", notified: 0, bulk: null, bulkNotified: 0 },
   media: { items: [], total: 0, counts: {}, truncated: false, loaded: false, error: "", loading: false },
   launch: { titles: [], loaded: false, error: "", sources: [] },
   updates: { items: [], loaded: false, loading: false, applying: false, error: "", time: 0 },
@@ -98,11 +98,21 @@ const state = {
     ctx: null, ctxLoaded: false, ctxError: "", game: "", force: false, busy: false, sent: null,
     ps5: null, ps5Loading: false, ps5Error: "", ps5q: "",
   },
+  patches: {
+    index: [], sources: [], loaded: false, loadingIndex: false, indexError: "", time: 0, stale: false, errors: [],
+    ctx: null, ctxLoaded: false, ctxError: "", game: "", target: "auto", busy: false, sent: null,
+    ps5: null, ps5Loading: false, ps5Error: "",
+  },
   hen: {
     loaded: false, error: "", services: [], entries: [], options: null, optionsError: "",
     plugins: null, pluginsError: "", detected: null, detectError: "",
     snapshots: [], snapshotsError: "",
+    tab: "nexhen",
+    other: { id: "", loading: false, data: null, error: "", plugins: null, pluginsError: "", busy: false },
+    otherSnaps: [], otherSnapsError: "",
   },
+  dlc: { data: null, error: "", game: "", remote: "", job: null, busy: false, result: "" },
+  live: { status: null, error: "", busy: false, file: "", mods: [], result: "" },
   logs: { lines: [], last: 0, connected: false, error: "", host: "", port: 3232, paused: false, loaded: false, timer: null, debug: false },
 };
 
@@ -2001,6 +2011,7 @@ async function loadHen() {
   renderHenOptions();
   renderHenPlugins();
   renderHenSnapshots();
+  if (otherHenId()) loadHenOther(otherHenId());
 }
 
 function renderHenSnapshots() {
@@ -2147,9 +2158,11 @@ function renderHenDetect() {
     const text = h.running ? "running now" : (h.config ? "config found" : "not seen");
     return `<span class="badge ${cls}">${esc(h.label)}: ${esc(text)}</span>`;
   }).join("");
+  const tabId = state.hen.tab || "nexhen";
+  if (!items.some((h) => h.id === tabId)) state.hen.tab = "nexhen";
   tabs.innerHTML = items.map((h) => {
-    const active = h.id === "nexhen";
-    const text = active ? "nexHEN settings" : (h.label + (h.supported ? " (coming soon)" : " (wait for switch)"));
+    const active = h.id === state.hen.tab;
+    const text = h.label + " settings";
     return `<button class="chip${active ? " toggle-on" : ""}" type="button" data-hen-tab="${esc(h.id)}" title="${h.running ? "Running now" : "Not running now"}">${icon("shield")}<span>${esc(text)}</span></button>`;
   }).join("");
   const lines = [];
@@ -2167,6 +2180,245 @@ function renderHenDetect() {
     }
   });
   renderHenRestart();
+  renderHenOther();
+}
+
+function otherHenId() {
+  return state.hen.tab === "etahen" || state.hen.tab === "onionhen" ? state.hen.tab : "";
+}
+
+function otherHenLabel(id) {
+  return id === "etahen" ? "etaHEN" : "OnionHEN";
+}
+
+async function loadHenOther(id, force) {
+  const hid = id || otherHenId();
+  if (!hid) return;
+  const cur = state.hen.other;
+  if (!force && cur.id === hid && (cur.data || cur.loading)) return;
+  state.hen.other = { id: hid, loading: true, data: null, error: "", plugins: null, pluginsError: "", busy: false };
+  const [cfgR, plugR, snapR] = await Promise.allSettled([
+    api("/api/hen/" + hid), api("/api/hen/" + hid + "/plugins"), api("/api/hen/snapshots?hen=" + hid),
+  ]);
+  if (state.hen.other.id !== hid) return;
+  const next = { id: hid, loading: false, data: null, error: "", plugins: null, pluginsError: "", busy: false };
+  if (cfgR.status === "fulfilled") next.data = cfgR.value;
+  else next.error = cfgR.reason.message;
+  if (plugR.status === "fulfilled") next.plugins = plugR.value;
+  else next.pluginsError = plugR.reason.message;
+  if (snapR.status === "fulfilled") {
+    state.hen.otherSnaps = snapR.value.snapshots || [];
+    state.hen.otherSnapsError = "";
+  } else {
+    state.hen.otherSnaps = [];
+    state.hen.otherSnapsError = snapR.reason.message;
+  }
+  state.hen.other = next;
+  renderHenOther();
+}
+
+function selectHenTab(id) {
+  if (!id) return;
+  state.hen.tab = id;
+  renderHenDetect();
+  if (id === "nexhen") renderHenOther();
+  else loadHenOther(id);
+}
+
+function henOtherRow(row, idx) {
+  const val = row.value == null ? "" : String(row.value);
+  const key = esc(row.key);
+  if (row.kind === "bool") {
+    return `<label class="check"><input type="checkbox" data-hc-key="${key}" data-hc-kind="bool" data-hc-idx="${idx}" ${val === "true" ? "checked" : ""}><span>${esc(row.label || row.key)}</span></label>`;
+  }
+  if (row.kind === "choice") {
+    const opts = (row.choices || []).map((c) => `<option value="${esc(c.value)}" ${String(c.value) === val ? "selected" : ""}>${esc(c.label || c.value)}</option>`).join("");
+    return `<label class="field"><span>${esc(row.label || row.key)}</span><select class="input" data-hc-key="${key}" data-hc-kind="choice" data-hc-idx="${idx}">${opts}</select></label>`;
+  }
+  if (row.kind === "number") {
+    const min = row.min == null ? "" : ` min="${esc(row.min)}"`;
+    const max = row.max == null ? "" : ` max="${esc(row.max)}"`;
+    return `<label class="field"><span>${esc(row.label || row.key)}</span><input class="input" type="number" data-hc-key="${key}" data-hc-kind="number" data-hc-idx="${idx}" value="${esc(val)}"${min}${max}></label>`;
+  }
+  return `<label class="field"><span>${esc(row.label || row.key)}</span><input class="input" type="text" data-hc-key="${key}" data-hc-kind="text" data-hc-idx="${idx}" value="${esc(val)}" autocomplete="off" spellcheck="false"></label>`;
+}
+
+function renderHenOtherSnaps(hid) {
+  const box = $("#hen-other-snapshots");
+  const btn = $("#hen-other-snap-save");
+  if (!box) return;
+  const label = otherHenLabel(hid);
+  if (btn) btn.disabled = !hid;
+  if (state.hen.otherSnapsError) {
+    box.innerHTML = '<div class="muted small">Cannot read snapshots: ' + esc(state.hen.otherSnapsError) + "</div>";
+    return;
+  }
+  const list = state.hen.otherSnaps || [];
+  if (!list.length) {
+    box.innerHTML = '<div class="muted small">No ' + esc(label) + " snapshot on this PC yet. Press Save snapshot to keep its config.ini.</div>";
+    return;
+  }
+  box.innerHTML = list.map((s) => {
+    const names = Object.keys(s.files || {});
+    return `
+    <div class="snap-row">
+      <div class="snap-main">
+        <b>${esc(s.id)}</b>
+        <span class="muted small">${esc(s.time || "")}${s.note ? " · " + esc(s.note) : ""}</span>
+        <span>${names.length ? names.map((n) => '<span class="badge b-gray">' + esc(n) + "</span>").join("") : '<span class="muted small">No files listed</span>'}</span>
+      </div>
+      <div class="snap-actions">
+        <button class="btn btn-soft btn-sm" type="button" data-othersnap-restore="${esc(s.id)}">${icon("refresh")}<span>Restore</span></button>
+        <button class="btn btn-ghost btn-icon btn-sm danger" type="button" data-othersnap-delete="${esc(s.id)}" title="Delete snapshot on this PC">${icon("trash")}</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+async function saveOtherSnap() {
+  const hid = otherHenId();
+  if (!hid) return;
+  const btn = $("#hen-other-snap-save");
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Saving...</span>'; }
+  try {
+    const res = await postJSON("/api/hen/snapshots/save", { hen: hid });
+    toast("Snapshot " + ((res.snapshot && res.snapshot.id) || "") + " saved on this PC for " + otherHenLabel(hid) + ".", "ok");
+    await loadHenOther(hid, true);
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = icon("download") + "<span>Save snapshot</span>"; }
+}
+
+async function restoreOtherSnap(btn) {
+  const hid = otherHenId();
+  const id = btn.dataset.othersnapRestore;
+  if (!hid || btn.disabled) return;
+  if (!confirm("Put snapshot " + id + " back for " + otherHenLabel(hid) + "?\nIts config.ini is written to the PS5. The console file of that moment is saved to this PC first.")) return;
+  btn.disabled = true;
+  try {
+    const res = await postJSON("/api/hen/snapshots/restore", { id, hen: hid });
+    const before = res.before ? " The file from before is kept as snapshot " + res.before + "." : " The console had no config file before.";
+    toast("Restored " + (res.restored || []).join(", ") + " for " + otherHenLabel(hid) + "." + before, "ok");
+    await loadHenOther(hid, true);
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+  }
+}
+
+async function deleteOtherSnap(btn) {
+  const hid = otherHenId();
+  const id = btn.dataset.othersnapDelete;
+  if (!hid || btn.disabled) return;
+  if (!confirm("Delete snapshot " + id + " from this PC? The PS5 is not changed.")) return;
+  btn.disabled = true;
+  try {
+    await postJSON("/api/hen/snapshots/delete", { id, hen: hid });
+    toast("Snapshot " + id + " deleted.", "ok");
+    await loadHenOther(hid, true);
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+  }
+}
+
+function renderHenOther() {
+  const card = $("#hen-other-card");
+  if (!card) return;
+  const hid = otherHenId();
+  if (!hid) { card.hidden = true; return; }
+  card.hidden = false;
+  const label = otherHenLabel(hid);
+  const title = $("#hen-other-title");
+  if (title) title.textContent = label + " settings";
+  const note = $("#hen-other-note");
+  const form = $("#hen-other-form");
+  const plugBox = $("#hen-other-plugins");
+  const saveBtn = $("#hen-other-save");
+  const o = state.hen.other || {};
+  const data = o.id === hid ? o.data : null;
+  const error = o.id === hid ? o.error : "";
+  if (o.id === hid && o.loading) {
+    note.textContent = "Reading " + label + " files from the PS5...";
+    form.innerHTML = '<div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div>';
+    if (plugBox) plugBox.innerHTML = "";
+    if (saveBtn) saveBtn.disabled = true;
+    const snaps = $("#hen-other-snapshots");
+    if (snaps) snaps.innerHTML = "";
+    return;
+  }
+  if (error || !data) {
+    note.textContent = "";
+    form.innerHTML = '<div class="notice warn" style="margin:0">' + icon("alert") +
+      "<div><b>Cannot read " + esc(label) + " settings.</b><span>" + esc(error || "The config.ini file was not found.") + "</span></div></div>";
+    if (plugBox) plugBox.innerHTML = "";
+    if (saveBtn) saveBtn.disabled = true;
+    renderHenOtherSnaps(hid);
+    return;
+  }
+  const rows = data.rows || [];
+  note.textContent = (data.path ? "File: " + data.path + ". " : "") + "Only changed settings are written. The old file is saved on this PC first, and the file is read back to check the change.";
+  form.innerHTML = rows.length ? rows.map((r, i) => henOtherRow(r, i)).join("") : '<div class="empty-state">' + icon("settings") + "<b>No settings in the file</b><span>" + esc(data.path || "") + " has no settings that this app can show.</span></div>";
+  if (saveBtn) { saveBtn.disabled = !rows.length || !!o.busy; saveBtn.innerHTML = icon("check") + "<span>Save " + esc(label) + " settings</span>"; }
+  if (plugBox) {
+    if (o.pluginsError) {
+      plugBox.innerHTML = '<div class="muted small">Cannot read plugin files: ' + esc(o.pluginsError) + "</div>";
+    } else {
+      const folders = (o.plugins && o.plugins.folders) || [];
+      plugBox.innerHTML = folders.map((f) => {
+        const files = f.files || [];
+        const chips = files.length
+          ? files.map((x) => `<span class="chip" title="${esc(x.path || "")}">${icon("file")}<span>${esc(x.name)}</span></span>`).join("")
+          : '<span class="muted small">No files</span>';
+        const subs = (f.subfolders || []).map((s) => `<div class="muted small">${esc(s.name)}: ${(s.files || []).length} file(s)</div>`).join("");
+        return `<div class="snap-row"><div class="snap-main"><b>${esc(f.label || f.path)}</b><span class="muted small">${esc(f.path)}${f.exists === false ? " - folder not found" : ""}</span><div class="chips">${chips}</div>${subs}</div></div>`;
+      }).join("");
+    }
+  }
+  renderHenOtherSnaps(hid);
+}
+
+function collectHenOtherChanges() {
+  const o = state.hen.other;
+  const data = o && o.data;
+  if (!data) return {};
+  const rows = data.rows || [];
+  const changes = {};
+  $$("#hen-other-form [data-hc-idx]").forEach((el) => {
+    const idx = Number(el.dataset.hcIdx);
+    const row = rows[idx];
+    if (!row) return;
+    let value = String(el.value == null ? "" : el.value);
+    if (el.dataset.hcKind === "bool") value = el.checked ? "true" : "false";
+    const orig = String(row.value == null ? "" : row.value);
+    if (el.dataset.hcKind === "bool") {
+      if ((value === "true") !== (orig === "true")) changes[row.key] = value;
+    } else if (value !== orig) {
+      changes[row.key] = value;
+    }
+  });
+  return changes;
+}
+
+async function saveHenOther() {
+  const hid = otherHenId();
+  const o = state.hen.other;
+  if (!hid || !o || !o.data || o.busy) return;
+  const btn = $("#hen-other-save");
+  const changes = collectHenOtherChanges();
+  if (!Object.keys(changes).length) { toast("No " + otherHenLabel(hid) + " setting changes to save.", "ok"); return; }
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Saving...</span>'; }
+  o.busy = true;
+  try {
+    const res = await postJSON("/api/hen/" + hid, { changes });
+    toast(res.message || "Settings saved.", "ok");
+    await loadHenOther(hid, true);
+  } catch (e) {
+    toast(e.message, "err");
+    if (btn) { btn.disabled = false; btn.innerHTML = icon("check") + "<span>Save " + esc(otherHenLabel(hid)) + " settings</span>"; }
+  }
+  o.busy = false;
 }
 
 function renderHenOptions() {
@@ -3386,6 +3638,33 @@ async function checkAppUpdate(btn) {
   btn.innerHTML = old;
 }
 
+async function findFtpPort() {
+  const btn = $("#find-ftp-port");
+  const note = $("#find-ftp-note");
+  if (!btn || btn.disabled) return;
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Checking...</span>';
+  if (note) note.textContent = "Checking the FTP ports on the PS5 (2121 and 1337, and the saved port)...";
+  try {
+    const res = await postJSON("/api/ftp/find", {});
+    if (res.found) {
+      const input = $("#set-ftp-port");
+      if (input) input.value = res.port;
+      if (note) note.textContent = res.message + " Press Save and test to keep it.";
+      toast(res.message, "ok");
+    } else {
+      if (note) note.textContent = res.message || "No FTP port answered.";
+      toast(res.message || "No FTP port answered.", "err");
+    }
+  } catch (e) {
+    if (note) note.textContent = e.message;
+    toast(e.message, "err");
+  }
+  btn.disabled = false;
+  btn.innerHTML = old;
+}
+
 async function findPs5() {
   const btn = $("#find-ps5");
   const box = $("#find-results");
@@ -3572,7 +3851,9 @@ const JAIL_OTHER_IDS = ["y2jb-autoloader", "bdjb-autoloader", "lua-autoloader", 
 function startJailPolling() {
   stopJailPolling();
   state.jail.timer = setInterval(() => {
-    if (state.page === "jailbreak") refreshJailHost();
+    if (state.page !== "jailbreak") return;
+    refreshJailHost();
+    refreshElninoHost();
   }, 2500);
 }
 
@@ -3667,6 +3948,9 @@ async function loadJailbreak() {
   }
   renderJailInfo();
   await refreshJailHost();
+  await loadElnino();
+  await loadFirmware();
+  await loadAutoPackage();
   await loadAutoload();
   await loadJailOthers();
 }
@@ -3924,6 +4208,278 @@ async function saveAutoload() {
   }
   btn.disabled = false;
   btn.innerHTML = old;
+}
+
+/* ---------- firmware detect (jailbreak picker) ---------- */
+
+async function loadFirmware() {
+  state.jail.fwError = "";
+  try {
+    state.jail.fw = await api("/api/firmware");
+  } catch (e) {
+    state.jail.fw = null;
+    state.jail.fwError = e.message;
+  }
+  renderFirmware();
+}
+
+function renderFirmware() {
+  const tag = $("#fw-tag");
+  const box = $("#fw-info");
+  if (!tag || !box) return;
+  if (state.jail.fwError) {
+    tag.textContent = "Not detected";
+    box.innerHTML = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>The firmware version was not read.</b><span>" + esc(state.jail.fwError) + "</span></div></div>";
+    return;
+  }
+  const fw = state.jail.fw;
+  if (!fw) {
+    tag.textContent = "Checking...";
+    box.innerHTML = "";
+    return;
+  }
+  const jb = fw.jailbreak || {};
+  const cls = jb.id === "elnino" ? "b-amber" : (jb.id === "webkit" || jb.id === "webkit-pinky") ? "b-green" : "b-gray";
+  tag.textContent = "Firmware " + fw.version;
+  const parts = [
+    fw.model ? "<span><b>Model:</b> " + esc(fw.model) + "</span>" : "",
+    fw.serial ? "<span><b>S/N:</b> " + esc(fw.serial) + "</span>" : "",
+    "<span><b>Source:</b> " + esc(fw.source || "-") + "</span>",
+  ].join("");
+  const layers = [
+    jb.chain ? '<span class="badge b-gray">Chain: ' + esc(jb.chain) + "</span>" : "",
+    jb.kstuff ? '<span class="badge b-gray">kstuff: ' + esc(jb.kstuff) + "</span>" : "",
+    jb.hen ? '<span class="badge b-gray">HEN: ' + esc(jb.hen) + "</span>" : "",
+  ].join("");
+  const link = (url) => (url ? ' <a href="' + esc(url) + '" target="_blank" rel="noopener">Open</a>' : "");
+  const tools = (jb.tools || []).length
+    ? '<div class="hint-list" style="margin-top:8px">' + jb.tools.map((t) =>
+        "<div><b>" + esc(t.name) + (t.version ? " " + esc(t.version) : "") + ":</b> " + esc(t.note || "") + link(t.url) + "</div>"
+      ).join("") + "</div>"
+    : "";
+  const options = (jb.options || []).length
+    ? '<div class="muted small" style="margin-top:8px">' + jb.options.map((o) =>
+        "<b>Other way: " + esc(o.name) + ".</b> " + esc(o.note || "") + link(o.url)
+      ).join("<br>") + "</div>"
+    : "";
+  box.innerHTML =
+    '<div class="chips" style="margin-bottom:8px">' +
+      '<span class="badge b-cyan">Firmware ' + esc(fw.version) + (fw.full ? " (" + esc(fw.full) + ")" : "") + "</span>" +
+      '<span class="badge ' + cls + '">' + icon("unlock") + " " + esc(jb.name || "Jailbreak unknown") + "</span>" +
+    "</div>" +
+    '<div class="jail-meta">' + parts + "</div>" +
+    (layers ? '<div class="chips" style="margin-top:8px">' + layers + "</div>" : "") +
+    '<div class="notice soft" style="margin-top:10px">' + icon("unlock") + "<div><b>" + esc(jb.name || "") + "</b><span>" + esc(jb.note || "") + "</span></div></div>" +
+    tools + options +
+    ((fw.notes || []).length ? '<div class="muted small" style="margin-top:8px">' + fw.notes.map(esc).join("<br>") + "</div>" : "");
+}
+
+async function refreshFirmware(btn) {
+  if (btn && btn.disabled) return;
+  const old = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Reading...</span>'; }
+  await loadFirmware();
+  if (state.jail.fwError) toast(state.jail.fwError, "err");
+  else if (state.jail.fw) toast("PS5 firmware: " + state.jail.fw.version + " (" + ((state.jail.fw.jailbreak && state.jail.fw.jailbreak.name) || "jailbreak unknown") + ").", "ok");
+  if (btn) { btn.disabled = false; btn.innerHTML = old; }
+}
+
+/* ---------- autoload package ---------- */
+
+async function loadAutoPackage() {
+  state.jail.pkgError = "";
+  if (!(state.config && state.config.host)) {
+    state.jail.pkg = null;
+    renderAutoPackage();
+    return;
+  }
+  try {
+    state.jail.pkg = await api("/api/autoloader/package");
+  } catch (e) {
+    state.jail.pkg = null;
+    state.jail.pkgError = e.message;
+  }
+  renderAutoPackage();
+}
+
+function renderAutoPackage() {
+  const list = $("#auto-pkg-list");
+  const toggle = $("#auto-pkg-toggle");
+  const note = $("#auto-pkg-note");
+  const btn = $("#auto-pkg-save");
+  if (!list || !toggle) return;
+  const pkg = state.jail.pkg;
+  toggle.disabled = !!state.jail.pkgBusy;
+  if (!pkg) {
+    list.innerHTML = "";
+    if (note) note.textContent = state.jail.pkgError || (state.config && state.config.host ? "" : "Set the PS5 address in Settings to see the package payloads.");
+    if (btn) btn.disabled = true;
+    return;
+  }
+  toggle.checked = !!pkg.enabled;
+  const entries = pkg.entries || [];
+  list.innerHTML = entries.length
+    ? entries.map((e) => '<span class="badge ' + (e.role === "nexHEN" ? "b-green" : "b-gray") + '" title="' + esc(e.role + " from " + (e.where === "ps5" ? "/data/nexHEN/payloads" : "your library")) + '">' + esc(e.name) + (e.wait ? " !" + e.wait : "") + "</span>").join("")
+    : '<span class="muted small">No nexHEN, Payload Manager or server payloads were found in /data/nexHEN/payloads or your library.</span>';
+  if (note) {
+    note.textContent = pkg.enabled
+      ? "On: Save writes autoload.txt with " + entries.length + " payload(s) in this order."
+      : "Off: autoload.txt is removed, so the autoloader starts Payload Manager instead.";
+  }
+  if (btn) {
+    btn.disabled = !!state.jail.pkgBusy || !pkg.enabled || !entries.length;
+    btn.hidden = !pkg.enabled;
+  }
+}
+
+async function saveAutoPackage() {
+  if (state.jail.pkgBusy) return;
+  const btn = $("#auto-pkg-save");
+  const old = btn ? btn.innerHTML : "";
+  state.jail.pkgBusy = true;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Saving...</span>'; }
+  renderAutoPackage();
+  try {
+    const res = await postJSON("/api/autoloader/package", { enabled: true });
+    toast(res.message || "Autoload package saved.", "ok");
+    await loadAutoPackage();
+    await loadAutoload();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  state.jail.pkgBusy = false;
+  if (btn) btn.innerHTML = old;
+  renderAutoPackage();
+}
+
+async function setAutoPackage(enabled) {
+  if (state.jail.pkgBusy) return;
+  state.jail.pkgBusy = true;
+  renderAutoPackage();
+  try {
+    const res = await postJSON("/api/autoloader/package", { enabled: !!enabled });
+    state.config = Object.assign({}, state.config || {}, { autoload_package: !!enabled });
+    toast(res.message || (enabled ? "Autoload package is on. Press Save autoload package." : "Autoload package is off."), "ok");
+    await loadAutoPackage();
+    await loadAutoload();
+  } catch (e) {
+    toast(e.message, "err");
+    await loadAutoPackage();
+  }
+  state.jail.pkgBusy = false;
+  renderAutoPackage();
+}
+
+/* ---------- elnino (higher firmware jailbreak) ---------- */
+
+async function loadElnino() {
+  state.jail.elninoError = "";
+  try {
+    state.jail.elnino = await api("/api/elnino/info");
+  } catch (e) {
+    state.jail.elnino = null;
+    state.jail.elninoError = e.message;
+  }
+  try {
+    state.jail.elninoHost = await api("/api/elnino/host");
+  } catch (e) {
+    state.jail.elninoHost = null;
+  }
+  renderElnino();
+}
+
+async function refreshElninoHost() {
+  try {
+    state.jail.elninoHost = await api("/api/elnino/host");
+  } catch (e) {
+    return;
+  }
+  renderElnino();
+}
+
+function renderElnino() {
+  const tag = $("#elnino-tag");
+  const infoBox = $("#elnino-info");
+  const status = $("#elnino-host-status");
+  const log = $("#elnino-host-log");
+  const ipEl = $("#elnino-host-ip");
+  const dlBtn = $("#elnino-download");
+  const startBtn = $("#elnino-host-start");
+  const stopBtn = $("#elnino-host-stop");
+  if (!tag || !infoBox || !status) return;
+  const info = state.jail.elnino;
+  const host = state.jail.elninoHost || {};
+  if (state.jail.elninoError) {
+    tag.textContent = "Check failed";
+    infoBox.innerHTML = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>Cannot read the ElNino tools state.</b><span>" + esc(state.jail.elninoError) + "</span></div></div>";
+  } else if (!info) {
+    tag.textContent = "Checking...";
+    infoBox.innerHTML = "";
+  } else {
+    tag.textContent = info.downloaded ? "Tools saved" : "Not downloaded";
+    const fw = (info.supported || []).map((v) => '<span class="badge b-gray">' + esc(v) + "</span>").join(" ");
+    infoBox.innerHTML =
+      '<div class="jail-meta">' +
+        "<span><b>Firmware:</b> " + fw + "</span>" +
+        "<span><b>Tools:</b> " + (info.downloaded ? esc(info.dir) + " (" + fmtBytes(info.size || 0) + ")" : "not saved on this PC yet") + "</span>" +
+        '<span><a href="' + esc(info.page || "https://breadjs.github.io/elnino/") + '" target="_blank" rel="noopener">ElNino page on GitHub</a></span>' +
+      "</div>";
+  }
+  const ip = host.lan_ip || "this PC";
+  if (ipEl) ipEl.textContent = ip;
+  if (host.running) {
+    status.className = "notice soft";
+    status.innerHTML = icon("check") + "<div><b>ElNino host is running.</b><span>Set the PS5 Primary DNS to <code>" + esc(ip) + "</code>, leave Secondary DNS empty, then open Settings &rarr; User's Guide on the PS5. Keep this PC on.</span></div>";
+  } else if (host.downloaded) {
+    status.className = "notice soft";
+    status.innerHTML = icon("unlock") + "<div><b>ElNino tools are saved.</b><span>Press Start ElNino host. It serves the ElNino page to the PS5 at <code>" + esc(ip) + "</code>. Ports 53 and 443 can need administrator rights.</span></div>";
+  } else {
+    status.className = "notice soft";
+    status.innerHTML = icon("unlock") + "<div><b>No ElNino tools saved yet.</b><span>Press Get ElNino tools to download them from GitHub. Or use the public DNS 45.56.67.85 below.</span></div>";
+  }
+  if (log) {
+    const text = host.log || "";
+    log.hidden = !text;
+    log.textContent = text;
+    if (text) log.scrollTop = log.scrollHeight;
+  }
+  if (dlBtn) dlBtn.disabled = !!host.running;
+  if (startBtn) startBtn.disabled = !host.downloaded || !!host.running;
+  if (stopBtn) stopBtn.hidden = !host.running;
+}
+
+async function elninoDownload() {
+  const btn = $("#elnino-download");
+  if (!btn || btn.disabled) return;
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Downloading...</span>';
+  try {
+    const res = await api("/api/elnino/download", { method: "POST" });
+    toast(res.message || "ElNino tools saved.", "ok");
+    await loadElnino();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  btn.disabled = false;
+  btn.innerHTML = old;
+}
+
+async function elninoHostAction(action) {
+  const btn = action === "start" ? $("#elnino-host-start") : $("#elnino-host-stop");
+  if (!btn || btn.disabled) return;
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Working...</span>';
+  try {
+    state.jail.elninoHost = await api("/api/elnino/host/" + action, { method: "POST" });
+    toast(action === "start" ? "ElNino host started." : "ElNino host stopped.", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  btn.disabled = false;
+  btn.innerHTML = old;
+  renderElnino();
 }
 
 /* ---------- guides (homebrew directory) ---------- */
@@ -4188,6 +4744,133 @@ function gamesApplyData(data) {
     if (!t || String(t.mountedFrom || "").trim() || t.installing) g.selected.delete(id);
   }
   if (data.dumper && data.dumper.online) g.probeUntil = 0;
+}
+
+/* ---------- DLC from folder dumps (dlc_emu) ---------- */
+
+async function loadDlcemu() {
+  const d = state.dlc;
+  d.error = "";
+  try {
+    d.data = await api("/api/dlcemu");
+  } catch (e) {
+    d.error = e.message;
+  }
+  if (d.game && !dlcemuPcGroup(d.game)) d.game = "";
+  if (d.remote && !dlcemuRemoteGroup(d.remote)) d.remote = "";
+  renderDlcemu();
+}
+
+function dlcemuPcGroup(folder) {
+  const groups = (state.dlc.data && state.dlc.data.groups) || [];
+  return groups.find((g) => g.source === "pc" && g.gameFolder === folder) || null;
+}
+
+function dlcemuRemoteGroup(path) {
+  const groups = (state.dlc.data && state.dlc.data.groups) || [];
+  return groups.find((g) => g.source === "ps5" && g.path === path) || null;
+}
+
+function renderDlcemu() {
+  const pc = $("#dlcemu-pc");
+  const remote = $("#dlcemu-remote");
+  const dlcBox = $("#dlcemu-dlcs");
+  const note = $("#dlcemu-note");
+  const result = $("#dlcemu-result");
+  const prepBtn = $("#dlcemu-prepare");
+  const sendBtn = $("#dlcemu-send");
+  if (!pc || !dlcBox) return;
+  const d = state.dlc;
+  const data = d.data;
+  if (d.error) {
+    note.textContent = "";
+    pc.innerHTML = '<option value="">PC dumps not read</option>';
+    if (remote) remote.innerHTML = '<option value="">Game folders on the PS5 not read</option>';
+    dlcBox.innerHTML = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>Cannot read dump folders.</b><span>" + esc(d.error) + "</span></div></div>";
+    if (prepBtn) prepBtn.disabled = true;
+    if (sendBtn) sendBtn.disabled = true;
+    return;
+  }
+  if (!data) {
+    note.textContent = "Reading dump folders...";
+    return;
+  }
+  const groups = data.groups || [];
+  const pcGroups = groups.filter((g) => g.source === "pc");
+  const ps5Groups = groups.filter((g) => g.source === "ps5");
+  pc.innerHTML = '<option value="">' + (pcGroups.length ? "Pick a game dump on this PC" : "No DLC in the PC dumps") + "</option>" +
+    pcGroups.map((g) => `<option value="${esc(g.gameFolder)}" ${g.gameFolder === d.game ? "selected" : ""}>${esc(g.title || g.titleId || g.gameFolder)} (${esc(g.titleId || "")}, ${(g.dlcs || []).length} DLC)</option>`).join("");
+  if (remote) {
+    remote.innerHTML = '<option value="">' + (ps5Groups.length ? "Pick the game folder on the PS5" : "No game folder with DLC on the PS5") + "</option>" +
+      ps5Groups.map((g) => `<option value="${esc(g.path)}" ${g.path === d.remote ? "selected" : ""}>${esc(g.gameFolder)} - ${esc(g.path)}</option>`).join("");
+  }
+  const lines = [];
+  if ((data.errors || []).length) lines.push(data.errors.join(" "));
+  if (!pcGroups.length) lines.push("No PC dump in data/dumps has DLC folders yet. Save a game dump and its DLC to this PC first.");
+  if (!ps5Groups.length) lines.push("No game folder on the PS5 has DLC dump folders. Look for the game folder under /data/homebrew or /mnt/usbN/homebrew.");
+  note.textContent = lines.join(" ");
+  const grp = d.game ? dlcemuPcGroup(d.game) : null;
+  if (result) result.innerHTML = d.result || "Pick a game dump on this PC to see its DLC folders.";
+  if (!grp) {
+    dlcBox.innerHTML = "";
+    if (prepBtn) prepBtn.disabled = true;
+    if (sendBtn) sendBtn.disabled = true;
+    return;
+  }
+  dlcBox.innerHTML = (grp.dlcs || []).map((x) => {
+    const idBadge = x.missingId
+      ? '<span class="badge b-amber">Content ID missing</span>'
+      : '<span class="badge b-green">' + esc(x.contentId || "") + "</span>";
+    return `<div class="games-row"><div class="games-ico">${icon("archive")}</div><div class="games-row-text"><div class="games-row-title"><b>${esc(x.folder)}</b>${idBadge}</div><div class="games-row-sub muted small">${esc(x.folder)} - ${esc(x.kind || "")}${x.bytes ? " - " + esc(fmtBytes(x.bytes)) : ""}${x.missingId ? " - has no Content ID, so it is left out" : ""}</div></div></div>`;
+  }).join("");
+  if (prepBtn) prepBtn.disabled = !(grp.dlcs || []).some((x) => !x.missingId && x.hasFiles) || !!d.busy;
+  if (sendBtn) sendBtn.disabled = !(d.job && d.job.token) || !d.remote || !!d.busy;
+}
+
+async function prepareDlcemu(btn) {
+  const d = state.dlc;
+  const grp = d.game ? dlcemuPcGroup(d.game) : null;
+  if (!grp) { toast("Pick a game dump on this PC first.", "err"); return; }
+  if (d.busy) return;
+  d.busy = true;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Preparing...</span>'; }
+  try {
+    const res = await postJSON("/api/dlcemu/prepare", { game: d.game });
+    d.job = res;
+    const list = (res.dlcs || []).map((x) => esc(x.contentId) + " -> " + esc(x.mountPoint)).join(", ");
+    d.result = '<div class="notice soft" style="margin:0">' + icon("archive") + "<div><b>Prepared " + (res.fileCount || 0) + " files (" + esc(fmtBytes(res.bytes || 0)) + ") for " + esc(res.title || res.titleId || d.game) + ".</b><span>" +
+      (res.dlcs || []).length + " DLC(s): " + list +
+      ((res.skipped || []).length ? " Skipped: " + esc(res.skipped.join(", ")) + "." : "") +
+      " Now pick the game folder on the PS5 and press Send to PS5. Nothing was written to the PS5 yet.</span></div></div>";
+    toast("DLC setup prepared for " + (res.title || d.game) + ".", "ok");
+  } catch (e) {
+    d.job = null;
+    d.result = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>Prepare did not run.</b><span>" + esc(e.message) + "</span></div></div>";
+    toast(e.message, "err");
+  }
+  d.busy = false;
+  if (btn && document.body.contains(btn)) btn.innerHTML = icon("check") + "<span>Prepare</span>";
+  renderDlcemu();
+}
+
+async function sendDlcemu(btn) {
+  const d = state.dlc;
+  if (!d.job || !d.job.token || !d.remote || d.busy) return;
+  if (!confirm("Send the dlc_emu files to " + d.remote + " on the PS5?\nThe DLC files go to addcontN folders inside the game folder, plus dlc_emu.ini and fakelib modules. Old files with the same name are saved on this PC first; every file is checked by size and SHA-256.")) return;
+  d.busy = true;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Sending...</span>'; }
+  try {
+    const res = await postJSON("/api/dlcemu/send", { token: d.job.token, remote: d.remote });
+    d.result = '<div class="notice ok" style="margin:0">' + icon("check") + "<div><b>" + esc(res.message || "DLC setup sent.") + "</b><span>" +
+      ((res.nextSteps || []).map(esc).join(" ")) + " Uploaded " + (res.uploadedCount || 0) + " file(s)" + (res.skipped ? ", skipped " + res.skipped + " already there" : "") + ".</span></div></div>";
+    toast(res.message || "DLC setup sent to the PS5.", "ok");
+  } catch (e) {
+    d.result = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>Send did not finish.</b><span>" + esc(e.message) + " The old files on the PS5 were put back when a check failed.</span></div></div>";
+    toast(e.message, "err");
+  }
+  d.busy = false;
+  if (btn && document.body.contains(btn)) btn.innerHTML = icon("upload") + "<span>Send to PS5</span>";
+  renderDlcemu();
 }
 
 async function loadGames(force = false) {
@@ -5731,6 +6414,87 @@ async function saveFan(body, btn) {
 
 /* ---------- saves ---------- */
 
+function renderSaveBulk() {
+  const b = state.saves.bulk;
+  const note = $("#saves-bulk-note");
+  const start = $("#saves-bulk-start"), again = $("#saves-bulk-refresh"), cancel = $("#saves-bulk-cancel");
+  if (!note) return;
+  const singleBusy = !!(state.saves.job && state.saves.job.active);
+  const active = !!(b && b.active);
+  if (start) start.disabled = active || singleBusy;
+  if (again) again.disabled = active || singleBusy;
+  if (cancel) cancel.hidden = !active;
+  if (!b) {
+    note.textContent = "Backs up every save folder on the PS5 to this PC in one run. Saves that already have a backup are skipped; Back up all again copies all of them.";
+    return;
+  }
+  const lines = [];
+  if (b.message) lines.push(b.message);
+  if (active) {
+    const cur = b.current ? (b.current.titleId + " (" + b.current.platform + ")") : "";
+    lines.push("Backup in progress: " + (b.done || 0) + " of " + (b.total || "?") + " saved" + (cur ? " - now " + cur : "") +
+      (b.filesTotal ? " - " + (b.filesDone || 0) + " / " + b.filesTotal + " files - " + fmtBytes(b.bytesDone || 0) + " / " + fmtBytes(b.bytesTotal || 0) : ""));
+  } else if (b.state && b.state !== "idle") {
+    lines.push((b.state === "done" ? "Done" : b.state === "error" ? "Failed" : "Stopped") + ": " + (b.done || 0) + " saved, " + (b.skipped || 0) + " skipped" +
+      ((b.failed || []).length ? ", " + b.failed.length + " failed" : "") + ".");
+  }
+  note.innerHTML = lines.map(esc).join("<br>") + ((b.failed || []).length
+    ? '<div class="muted small">' + b.failed.map((f) => esc((f.titleId || "") + " (" + (f.platform || "") + "): " + (f.error || ""))).join("<br>") + "</div>"
+    : "");
+}
+
+async function refreshSaveBulk() {
+  try {
+    const res = await api("/api/saves/bulk/job");
+    const job = res.job || {};
+    const prev = state.saves.bulk;
+    state.saves.bulk = job;
+    if (prev && prev.active && !job.active && job.finished && job.finished !== state.saves.bulkNotified) {
+      state.saves.bulkNotified = job.finished;
+      if (job.state === "done") {
+        toast(job.message || "All saves backed up.", "ok");
+        await loadSaves(true);
+      } else if (job.state === "error") {
+        toast(job.message || "Save backup failed.", "err");
+      } else if (job.state === "cancelled") {
+        toast(job.message || "Save backup stopped.", "ok");
+      }
+    }
+    renderSaveBulk();
+  } catch (e) {
+    /* keep the earlier note */
+  }
+}
+
+async function startSaveBulk(refresh, btn) {
+  if (btn && btn.disabled) return;
+  const old = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Starting...</span>'; }
+  try {
+    const res = await postJSON("/api/saves/bulk/start", { refresh: !!refresh });
+    state.saves.bulk = res.job || res;
+    state.saves.bulkNotified = 0;
+    toast(refresh ? "Backing up all saves again..." : "Backing up all saves that have no backup yet...", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = old; }
+  renderSaveBulk();
+}
+
+async function cancelSaveBulk(btn) {
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const res = await postJSON("/api/saves/bulk/cancel", {});
+    if (res.job) state.saves.bulk = res.job;
+    toast(res.message || "Stopping the backup...", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  renderSaveBulk();
+}
+
 function renderSavesJob() {
   const box = $("#saves-job");
   if (!box) return;
@@ -5781,6 +6545,7 @@ function renderSaves() {
   }
   const dir = $("#saves-dir");
   if (dir && data.dir) dir.textContent = data.dir;
+  renderSaveBulk();
   renderSavesJob();
   const job = s.job || data.job || {};
   const list = $("#saves-list");
@@ -5864,6 +6629,7 @@ async function pollSaveJob() {
   }
   state.saves.job = job;
   renderSavesJob();
+  if (state.saves.bulk && state.saves.bulk.active) await refreshSaveBulk();
   if (!job.active && job.state !== "idle" && job.finished && job.finished !== state.saves.notified) {
     state.saves.notified = job.finished;
     if (job.state === "done") {
@@ -6986,7 +7752,7 @@ function renderCheatsMatches() {
   const all = ch.index.filter((entry) => entry.titleId === game);
   const noHen = !(ch.ctx && ch.ctx.hen && ch.ctx.hen.id);
   const blocked = ch.busy || noHen;
-  const why = ch.busy ? "Sending..." : "No known HEN is running on the PS5.";
+  const why = ch.busy ? "Sending..." : (ch.ctx ? "No known HEN is running on the PS5." : "Still reading the HEN and games on the PS5...");
   if (!all.length) {
     box.innerHTML = '<div class="empty-state">' + icon("search") + "<b>No cheat files for " + esc(game) + "</b><span>The three sources have no cheat file for this title ID. It may be too new, or it may have no cheats yet.</span></div>";
     return;
@@ -7173,6 +7939,155 @@ function renderCheatsPs5() {
     </div>`).join("");
 }
 
+/* ---------- live cheats (ps5debug-NG) ---------- */
+
+function fillLiveFileSelect() {
+  const sel = $("#live-file");
+  if (!sel) return;
+  const ch = state.cheats;
+  const live = state.live || (state.live = { status: null, error: "", busy: false, file: "", mods: [], result: "" });
+  const game = ch.game || "";
+  const files = ch.index.filter((e) => e.titleId === game && (e.format === "json" || e.format === "shn"));
+  const opts = ['<option value="">' + (game ? (files.length ? "Pick a live cheat file (" + files.length + ")" : "No JSON/SHN cheat file for this game") : "Pick a game above first") + "</option>"];
+  files.forEach((e) => {
+    const val = [e.source, e.format, e.file].join("|");
+    opts.push('<option value="' + esc(val) + '">' + esc(e.file + " - " + (e.sourceName || e.source) + " - " + String(e.format).toUpperCase()) + "</option>");
+  });
+  sel.innerHTML = opts.join("");
+  if (live.file && files.some((e) => [e.source, e.format, e.file].join("|") === live.file)) sel.value = live.file;
+  else { sel.value = ""; live.file = ""; }
+}
+
+function renderLiveCheats() {
+  fillLiveFileSelect();
+  const live = state.live || (state.live = { status: null, error: "", busy: false, file: "", mods: [], result: "" });
+  const tag = $("#live-tag"), note = $("#live-note"), modsBox = $("#live-mods"), resBox = $("#live-result");
+  const offBtn = $("#live-off"), loadBtn = $("#live-load");
+  if (!tag) return;
+  if (live.error) {
+    tag.textContent = "ps5debug-NG not ready";
+    note.textContent = live.error;
+  } else if (live.status) {
+    const dbg = live.status.debugger || {};
+    tag.textContent = live.status.game ? "Game running" : "No game";
+    note.textContent = (live.status.message || "") + (dbg.branding ? " (" + dbg.branding + ")" : "") + " Pick a cheat file for the selected game, then press Load cheats.";
+  } else {
+    tag.textContent = "Not checked";
+    note.textContent = "Press Check debugger to see if ps5debug-NG answers on port 744.";
+  }
+  if (loadBtn) loadBtn.disabled = !live.file || !!live.busy;
+  if (offBtn) offBtn.disabled = !!live.busy || !live.mods.some((m) => m.on);
+  if (modsBox) {
+    const mods = live.mods || [];
+    modsBox.innerHTML = mods.length ? mods.map((m) => `
+      <div class="snap-row">
+        <div class="snap-main">
+          <b>${esc(m.name)}</b>${m.on ? '<span class="badge b-green">On</span>' : '<span class="badge b-gray">Off</span>'}
+          <span class="muted small">${esc(m.description || "")}${m.steps != null ? " - " + esc(m.steps) + " memory write(s)" : ""}</span>
+        </div>
+        <div class="snap-actions">
+          <button class="btn ${m.on ? "btn-soft danger" : "btn-primary"} btn-sm" type="button" data-live-mod="${esc(m.index)}"${live.busy ? " disabled" : ""}>${icon(m.on ? "stop" : "play")}<span>${m.on ? "Turn off" : "Turn on"}</span></button>
+        </div>
+      </div>`).join("") : "";
+  }
+  if (resBox) resBox.innerHTML = live.result || "";
+}
+
+async function loadLiveStatus(manual, btn) {
+  const live = state.live;
+  if (manual && btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Checking...</span>'; }
+  try {
+    live.status = await api("/api/livecheats/status");
+    live.error = "";
+    if (manual) toast(live.status.message || "ps5debug-NG is on.", "ok");
+  } catch (e) {
+    live.status = null;
+    live.error = e.message;
+    if (manual) toast(e.message, "err");
+  }
+  if (manual && btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = icon("refresh") + "<span>Check debugger</span>"; }
+  renderLiveCheats();
+}
+
+function liveFileParts() {
+  const parts = String(state.live.file || "").split("|");
+  return parts.length === 3 ? { source: parts[0], format: parts[1], file: parts[2] } : null;
+}
+
+async function loadLiveCheats(btn) {
+  const live = state.live;
+  const sel = $("#live-file");
+  const val = sel ? sel.value : "";
+  if (!val) { toast("Pick a live cheat file first.", "err"); return; }
+  const parts = val.split("|");
+  if (parts.length !== 3) return;
+  live.file = val;
+  if (live.busy) return;
+  live.busy = true;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Loading...</span>'; }
+  try {
+    const res = await postJSON("/api/livecheats/preview", { source: parts[0], format: parts[1], file: parts[2] });
+    live.mods = (res.mods || []).map((m) => Object.assign({}, m, { on: false }));
+    live.result = '<div class="notice soft" style="margin:0">' + icon("archive") + "<div><b>" + esc(res.name || parts[2]) + " (" + (res.mods || []).length + " cheats)</b><span>Module: " + esc(res.process || "eboot.bin") + ". The game must be running and ps5debug-NG must be on. Press Turn on for one cheat.</span></div></div>";
+    toast("Loaded " + (res.mods || []).length + " cheat(s) from " + parts[2] + ".", "ok");
+  } catch (e) {
+    live.mods = [];
+    live.result = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>Cannot load this cheat file.</b><span>" + esc(e.message) + "</span></div></div>";
+    toast(e.message, "err");
+  }
+  live.busy = false;
+  if (btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = icon("eye") + "<span>Load cheats</span>"; }
+  renderLiveCheats();
+}
+
+async function toggleLiveMod(btn) {
+  const live = state.live;
+  const idx = Number(btn.dataset.liveMod);
+  const mod = (live.mods || []).find((m) => Number(m.index) === idx);
+  const fp = liveFileParts();
+  if (!mod || !fp || live.busy) return;
+  const enable = !mod.on;
+  if (enable && !confirm("Turn on \"" + mod.name + "\" in the running game?\nThe app writes the cheat bytes into the game memory and reads them back to check.")) return;
+  live.busy = true;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span><span>Writing...</span>';
+  try {
+    const res = await postJSON("/api/livecheats/apply", {
+      source: fp.source, format: fp.format, file: fp.file,
+      titleId: state.cheats.game || "", mods: [idx], enable,
+    });
+    live.mods = (res.mods || live.mods).map((m) => Object.assign({}, m));
+    live.result = '<div class="notice ok" style="margin:0">' + icon("check") + "<div><b>" + esc(res.message || "Cheat updated.") + "</b><span>" +
+      ((res.skipped || []).map((x) => esc(x.modName + ": " + x.reason)).join(" ")) + "</span></div></div>";
+    toast(res.message || "Cheat updated.", "ok");
+  } catch (e) {
+    live.result = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>The cheat was not changed.</b><span>" + esc(e.message) + "</span></div></div>";
+    toast(e.message, "err");
+  }
+  live.busy = false;
+  renderLiveCheats();
+}
+
+async function turnOffAllLive(btn) {
+  const live = state.live;
+  if (live.busy) return;
+  if (!confirm("Turn off every live cheat that is on for the running game?\nThe app writes the old bytes back into the game memory and checks them.")) return;
+  live.busy = true;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Writing...</span>'; }
+  try {
+    const res = await postJSON("/api/livecheats/off", { titleId: state.cheats.game || "" });
+    live.mods = (live.mods || []).map((m) => Object.assign({}, m, { on: false }));
+    live.result = '<div class="notice ok" style="margin:0">' + icon("check") + "<div><b>" + esc(res.message || "Live cheats are off.") + "</b><span>" +
+      ((res.skipped || []).map((x) => esc(x.modName + ": " + x.reason)).join(" ")) + "</span></div></div>";
+    toast(res.message || "Live cheats are off.", "ok");
+  } catch (e) {
+    live.result = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>Turn off did not finish.</b><span>" + esc(e.message) + "</span></div></div>";
+    toast(e.message, "err");
+  }
+  live.busy = false;
+  renderLiveCheats();
+}
+
 function renderCheats() {
   fillCheatGameSelect();
   renderCheatsHen();
@@ -7180,6 +8095,7 @@ function renderCheats() {
   renderCheatsSteps();
   renderCheatsLibrary();
   renderCheatsPs5();
+  renderLiveCheats();
 }
 
 async function loadCheatsIndex(force) {
@@ -7262,6 +8178,7 @@ async function sendCheat(btn) {
   const title = cheatTitle(entry.titleId);
   const installed = title ? (title.version || "") : "";
   ch.busy = true;
+  ch.sent = null;
   renderCheats();
   try {
     const res = await postJSON("/api/cheats/send", {
@@ -7320,6 +8237,283 @@ async function removeCheatFile(btn) {
     const res = await postJSON("/api/cheats/delete", { path });
     toast(res.message || "Cheat file removed.", "ok");
     await loadCheatsPs5();
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+  }
+}
+
+/* ---------- game patches (XML) ---------- */
+
+function patchEntryFor(source, file) {
+  return (state.patches.index || []).find((e) => e.source === source && e.file === file) || null;
+}
+
+function patchTitleRow(titleId) {
+  const titles = (state.patches.ctx && state.patches.ctx.titles) || [];
+  return titles.find((t) => t.titleId === titleId) || null;
+}
+
+function patchVersionState(versions, installed) {
+  const list = (versions || []).map((v) => String(v || "").trim()).filter(Boolean);
+  if (!list.length) return "any";
+  if (list.some((v) => v.toLowerCase() === "mask")) return "any";
+  if (!String(installed || "").trim()) return "unknown";
+  return list.some((v) => cheatVersionState(v, installed) === "match") ? "match" : "other";
+}
+
+function fillPatchGameSelect() {
+  const sel = $("#patches-game-select");
+  if (!sel) return;
+  const p = state.patches;
+  const titles = (p.ctx && p.ctx.titles) || [];
+  const current = p.game || "";
+  const opts = ['<option value="">Pick an installed PS5 game...</option>'];
+  titles.forEach((t) => {
+    const bits = [t.title, "(" + t.titleId + ")", t.version || "version unknown"];
+    if (t.isRunning) bits.push("- running");
+    opts.push('<option value="' + esc(t.titleId) + '">' + esc(bits.join(" ")) + "</option>");
+  });
+  sel.innerHTML = opts.join("");
+  sel.value = titles.some((t) => t.titleId === current) ? current : "";
+  p.game = sel.value;
+  const target = $("#patches-target");
+  if (target) target.value = p.target || "auto";
+}
+
+function patchRow(entry, st, busy) {
+  const srcCls = entry.source === "vi-patch" ? "b-violet" : "b-blue";
+  const vText = (entry.versions || []).join(", ") || "no AppVer";
+  const badgeCls = st === "match" ? "b-green" : (st === "any" ? "b-cyan" : "b-amber");
+  const stText = st === "match" ? "fits installed version"
+    : st === "any" ? "any version"
+    : st === "unknown" ? "installed version unknown" : "other version";
+  const patches = entry.patches || [];
+  const names = patches.map((item) => item.name || "").filter(Boolean);
+  const attrs = ' data-patch-source="' + esc(entry.source) + '" data-patch-file="' + esc(entry.file) + '"';
+  return `
+    <div class="snap-row cheat-row">
+      <div class="snap-main">
+        <b class="fname mono">${esc(entry.file)}</b>
+        <span>
+          <span class="badge ${srcCls}">${esc(entry.sourceName || entry.source)}</span>
+          <span class="badge ${badgeCls}">${esc(stText)}</span>
+          <span class="badge b-gray" title="AppVer values in the XML file">AppVer ${esc(vText)}</span>
+        </span>
+        <span class="muted small">${esc((entry.titleIds || []).join(", "))} · ${patches.length} patch${patches.length === 1 ? "" : "es"}: ${esc(names.slice(0, 3).join(", "))}${names.length > 3 ? " and " + (names.length - 3) + " more" : ""}</span>
+      </div>
+      <div class="snap-actions cheat-actions">
+        <button class="btn btn-primary btn-sm" type="button" data-patch-send="1"${attrs}${busy ? " disabled" : ""}>${icon("upload")}<span>Send to PS5</span></button>
+      </div>
+    </div>`;
+}
+
+function renderPatchesMatches() {
+  const box = $("#patches-matches");
+  const noteBox = $("#patches-note");
+  if (!box) return;
+  const p = state.patches;
+  const sent = p.sent;
+  if (noteBox) {
+    noteBox.innerHTML = sent
+      ? '<div class="notice soft" style="margin:0">' + icon("check") + "<div><b>" + esc(sent.message || "Patch file sent.") + "</b><span>Turn the patch on in " + esc((sent.sent && sent.sent.targetLabel) || "the HEN") + " on the PS5. The steps are below.</span></div></div>"
+      : "";
+  }
+  if (p.indexError && !p.index.length) {
+    box.innerHTML = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>The patch list is not loaded.</b><span>" + esc(p.indexError) + "</span></div></div>";
+    return;
+  }
+  if (!p.loaded) {
+    box.innerHTML = '<span class="muted small">Reading the patch lists from GitHub...</span>';
+    return;
+  }
+  const game = p.game;
+  if (!game) {
+    box.innerHTML = '<span class="muted small">Pick a PS5 game above to see the patch files for it.</span>';
+    return;
+  }
+  const title = patchTitleRow(game);
+  const installed = title ? (title.version || "") : "";
+  const all = p.index.filter((entry) => (entry.titleIds || []).includes(game));
+  if (!all.length) {
+    box.innerHTML = '<div class="empty-state">' + icon("search") + "<b>No patch files for " + esc(game) + "</b><span>The two sources have no patch file for this title ID yet.</span></div>";
+    return;
+  }
+  const order = { match: 0, any: 1, unknown: 2, other: 3 };
+  const rows = all.map((entry) => ({ entry, st: patchVersionState(entry.versions, installed) }));
+  rows.sort((a, b) => (order[a.st] - order[b.st]) || a.entry.file.localeCompare(b.entry.file));
+  let html = '<div class="cheat-sub"><b>' + esc(title ? title.title : game) + " (" + esc(game) + ")" + (installed ? " - installed version " + esc(installed) : " - installed version unknown") + "</b> — " + rows.length + " patch file" + (rows.length === 1 ? "" : "s") + ".</div>";
+  html += rows.map((row) => patchRow(row.entry, row.st, p.busy)).join("");
+  html += '<div class="muted small" style="margin-top:8px">Each file has its own AppVer rules. A file for another game version is safe to send: the HEN checks the version before it applies a line.</div>';
+  box.innerHTML = html;
+}
+
+function renderPatchesSteps() {
+  const box = $("#patches-steps");
+  if (!box) return;
+  const steps = (state.patches.sent && state.patches.sent.steps) || [];
+  box.innerHTML = steps.map((line, i) => '<div class="hint-row"><span class="step-num">' + (i + 1) + "</span><span>" + esc(line) + "</span></div>").join("");
+}
+
+function renderPatchesPs5() {
+  const box = $("#patches-ps5");
+  const note = $("#patches-ps5-note");
+  if (!box) return;
+  const p = state.patches;
+  if (p.ps5Loading && !p.ps5) {
+    box.innerHTML = '<span class="muted small">Reading the patch folders on the PS5...</span>';
+    return;
+  }
+  if (p.ps5Error) {
+    box.innerHTML = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>Cannot read the patch folders on the PS5.</b><span>" + esc(p.ps5Error) + "</span></div></div>";
+    if (note) note.textContent = "";
+    return;
+  }
+  const data = p.ps5;
+  if (!data) {
+    box.innerHTML = "";
+    return;
+  }
+  if (data.error) {
+    box.innerHTML = '<div class="notice warn" style="margin:0">' + icon("alert") + "<div><b>Cannot read the patch folders on the PS5.</b><span>" + esc(data.error) + "</span></div></div>";
+    if (note) note.textContent = "";
+    return;
+  }
+  const files = data.files || [];
+  if (!files.length) {
+    box.innerHTML = '<div class="empty-state">' + icon("folder") + "<b>No patch files on the PS5</b><span>Send a patch file above. The app puts it in the OnionHEN folder, or in /data/user/patches/xml_prospero when you pick PS Patch System.</span></div>";
+  } else {
+    box.innerHTML = files.map((item) => `
+      <div class="snap-row cheat-row">
+        <div class="snap-main">
+          <b class="fname mono">${esc(item.name)}</b>
+          <span class="muted small"><span class="badge b-gray">${esc(item.targetLabel || "")}</span> ${esc(item.path)}${item.size ? " · " + fmtBytes(item.size) : ""}${item.modified ? " · " + esc(item.modified) : ""}</span>
+        </div>
+        <div class="snap-actions">
+          <button class="btn btn-ghost btn-icon btn-sm danger" type="button" data-patch-del="${esc(item.path)}" title="Remove from the PS5 (a copy is saved on this PC first)">${icon("trash")}</button>
+        </div>
+      </div>`).join("");
+  }
+  if (note) {
+    const targets = data.targets || [];
+    note.textContent = targets.map((t) => t.label + ": " + (t.exists ? (t.files || []).length + " file" + ((t.files || []).length === 1 ? "" : "s") + " in " + t.root : "folder not found (" + t.root + ")")).join(" · ");
+  }
+}
+
+function renderPatches() {
+  fillPatchGameSelect();
+  renderPatchesMatches();
+  renderPatchesSteps();
+  renderPatchesPs5();
+}
+
+async function loadPatchesIndex(force) {
+  const p = state.patches;
+  if (p.loadingIndex) return;
+  p.loadingIndex = true;
+  const btn = $("#patches-refresh");
+  const old = btn ? btn.innerHTML : "";
+  if (force && btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Reading lists...</span>'; }
+  try {
+    const data = await api("/api/patches/index" + (force ? "?refresh=1" : ""));
+    p.index = data.entries || [];
+    p.sources = data.sources || p.sources;
+    p.time = data.time || 0;
+    p.stale = !!data.stale;
+    p.errors = data.errors || [];
+    p.indexError = "";
+    p.loaded = true;
+    const countEl = $("#patches-count");
+    if (countEl) countEl.textContent = p.index.length + " file" + (p.index.length === 1 ? "" : "s");
+    if (force) toast("Loaded " + p.index.length + " PS5 patch file" + (p.index.length === 1 ? "" : "s") + " from PS-Game-Patch and VI-Patch.", "ok");
+  } catch (e) {
+    p.indexError = e.message;
+  }
+  p.loadingIndex = false;
+  if (btn) { btn.disabled = false; btn.innerHTML = old || btn.innerHTML; }
+  renderPatchesMatches();
+}
+
+async function loadPatchesContext() {
+  const p = state.patches;
+  try {
+    const data = await api("/api/patches/context");
+    p.ctx = data;
+    p.ctxError = "";
+    p.ctxLoaded = true;
+    const titles = data.titles || [];
+    if (!p.game) {
+      const running = (data.running || [])[0];
+      if (running) p.game = running.titleId;
+      else if (titles.length === 1) p.game = titles[0].titleId;
+    } else if (!titles.some((t) => t.titleId === p.game)) {
+      p.game = "";
+    }
+  } catch (e) {
+    p.ctxError = e.message;
+  }
+  renderPatches();
+}
+
+async function loadPatchesPs5() {
+  const p = state.patches;
+  if (p.ps5Loading) return;
+  p.ps5Loading = true;
+  try {
+    p.ps5 = await api("/api/patches/ps5");
+    p.ps5Error = "";
+  } catch (e) {
+    p.ps5 = null;
+    p.ps5Error = e.message;
+  }
+  p.ps5Loading = false;
+  renderPatchesPs5();
+}
+
+async function loadPatches() {
+  renderPatches();
+  const jobs = [loadPatchesContext(), loadPatchesPs5()];
+  if (!state.patches.loaded) jobs.push(loadPatchesIndex(false));
+  await Promise.all(jobs);
+  renderPatches();
+}
+
+async function sendPatch(btn) {
+  const p = state.patches;
+  if (!btn || p.busy) return;
+  const source = btn.dataset.patchSource || "";
+  const file = btn.dataset.patchFile || "";
+  const entry = patchEntryFor(source, file);
+  if (!entry) { toast("That patch file is not in the loaded list. Press Refresh list.", "err"); return; }
+  const titleId = p.game || (entry.titleIds || [])[0] || "";
+  const title = patchTitleRow(titleId);
+  const installed = title ? (title.version || "") : "";
+  p.busy = true;
+  p.sent = null;
+  renderPatches();
+  try {
+    const res = await postJSON("/api/patches/send", {
+      source, file, titleId, version: installed, target: p.target || "auto",
+    });
+    p.sent = res;
+    toast(res.message || "Patch file sent.", "ok");
+    await loadPatchesPs5();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  p.busy = false;
+  renderPatches();
+}
+
+async function removePatchFile(btn) {
+  if (!btn) return;
+  const path = btn.dataset.patchDel || "";
+  if (!confirm("Remove " + path.split("/").pop() + " from the PS5 patch folder? A copy is saved on this PC first.")) return;
+  btn.disabled = true;
+  try {
+    const res = await postJSON("/api/patches/delete", { path });
+    toast(res.message || "Patch file removed.", "ok");
+    await loadPatchesPs5();
   } catch (e) {
     toast(e.message, "err");
     btn.disabled = false;
@@ -7777,8 +8971,8 @@ async function loadPage(name) {
     if (name === "dashboard") await loadDashboard();
     else if (name === "jailbreak") await loadJailbreak();
     else if (name === "store") await loadStore();
-    else if (name === "games") { await loadGames(); refreshDumpCheck(); refreshForge(); refreshDumpCompare(); }
-    else if (name === "cheats") await loadCheats();
+    else if (name === "games") { await loadGames(); refreshDumpCheck(); refreshForge(); refreshDumpCompare(); loadDlcemu(); }
+    else if (name === "cheats") { await loadCheats(); loadPatches(); loadLiveStatus(false); }
     else if (name === "installer") { await refreshPkgStatus(); await loadHistory(); }
     else if (name === "payloads") { await loadPayloads(); loadRepos(); }
     else if (name === "processes") { await loadProcesses(); loadLaunch(); }
@@ -7787,7 +8981,7 @@ async function loadPage(name) {
     else if (name === "logs") { renderLogsStatus(); await refreshLogs(); }
     else if (name === "files") { await loadFiles(state.files.path || "/"); updateUsbFields(); loadUsbDrives(); loadAppUsb(); loadUsbCopyJob(); }
     else if (name === "monitor") await loadMonitor();
-    else if (name === "media") { await loadSaves(); await loadMedia(); }
+    else if (name === "media") { await loadSaves(); await loadMedia(); refreshSaveBulk(); }
     else if (name === "guides") await loadGuides();
     else if (name === "settings") await loadSettings();
   } catch (e) {
@@ -8242,6 +9436,12 @@ document.addEventListener("click", async (ev) => {
     postJSON("/api/saves/cancel", {}).then((res) => toast(res.message, "ok")).catch((e) => toast(e.message, "err"));
     return;
   }
+  const bulkStart = ev.target.closest("#saves-bulk-start");
+  if (bulkStart) { startSaveBulk(false, bulkStart); return; }
+  const bulkAgain = ev.target.closest("#saves-bulk-refresh");
+  if (bulkAgain) { startSaveBulk(true, bulkAgain); return; }
+  const bulkCancel = ev.target.closest("#saves-bulk-cancel");
+  if (bulkCancel) { cancelSaveBulk(bulkCancel); return; }
   const saveBackupBtn = ev.target.closest("[data-save-backup]");
   if (saveBackupBtn) { saveAction("backup", saveBackupBtn.dataset.saveBackup, saveBackupBtn); return; }
   const saveRestoreBtn = ev.target.closest("[data-save-restore]");
@@ -8374,6 +9574,31 @@ document.addEventListener("click", async (ev) => {
   const cheatDel = ev.target.closest("[data-cheat-del]");
   if (cheatDel) { removeCheatFile(cheatDel); return; }
 
+  const liveCheck = ev.target.closest("#live-check");
+  if (liveCheck) { loadLiveStatus(true, liveCheck); return; }
+  const liveLoad = ev.target.closest("#live-load");
+  if (liveLoad) { loadLiveCheats(liveLoad); return; }
+  const liveOff = ev.target.closest("#live-off");
+  if (liveOff) { turnOffAllLive(liveOff); return; }
+  const liveMod = ev.target.closest("[data-live-mod]");
+  if (liveMod) { toggleLiveMod(liveMod); return; }
+
+  if (ev.target.closest("#find-ftp-port")) { findFtpPort(); return; }
+
+  const fwRefresh = ev.target.closest("#fw-refresh");
+  if (fwRefresh) { refreshFirmware(fwRefresh); return; }
+
+  if (ev.target.closest("#auto-pkg-save")) { saveAutoPackage(); return; }
+
+  if (ev.target.closest("#patches-refresh")) { if (!state.patches.loadingIndex) loadPatchesIndex(true); return; }
+  if (ev.target.closest("#patches-ps5-refresh")) { loadPatchesPs5(); return; }
+
+  const patchSend = ev.target.closest("[data-patch-send]");
+  if (patchSend) { sendPatch(patchSend); return; }
+
+  const patchDel = ev.target.closest("[data-patch-del]");
+  if (patchDel) { removePatchFile(patchDel); return; }
+
   const startSaved = ev.target.closest("[data-start-saved]");
   if (startSaved) {
     startSavedPayload(startSaved);
@@ -8382,12 +9607,26 @@ document.addEventListener("click", async (ev) => {
 
   const henTab = ev.target.closest("[data-hen-tab]");
   if (henTab) {
-    if (henTab.dataset.henTab !== "nexhen") {
-      const label = henTab.dataset.henTab === "etahen" ? "etaHEN" : (henTab.dataset.henTab === "onionhen" ? "OnionHEN" : henTab.dataset.henTab);
-      toast(label + " settings are not built yet. Only nexHEN editing works now. I will tell you when to switch HEN.", "ok");
-    }
+    selectHenTab(henTab.dataset.henTab);
     return;
   }
+
+  if (ev.target.closest("#hen-other-refresh")) {
+    const hid = otherHenId();
+    if (hid) loadHenOther(hid, true);
+    return;
+  }
+
+  if (ev.target.closest("#hen-other-save")) { saveHenOther(); return; }
+  if (ev.target.closest("#hen-other-snap-save")) { saveOtherSnap(); return; }
+  const otherSnapRestore = ev.target.closest("[data-othersnap-restore]");
+  if (otherSnapRestore) { restoreOtherSnap(otherSnapRestore); return; }
+  const otherSnapDelete = ev.target.closest("[data-othersnap-delete]");
+  if (otherSnapDelete) { deleteOtherSnap(otherSnapDelete); return; }
+
+  if (ev.target.closest("#dlcemu-refresh")) { loadDlcemu(); return; }
+  if (ev.target.closest("#dlcemu-prepare")) { prepareDlcemu(ev.target.closest("#dlcemu-prepare")); return; }
+  if (ev.target.closest("#dlcemu-send")) { sendDlcemu(ev.target.closest("#dlcemu-send")); return; }
 
   if (ev.target.closest("#hen-refresh") || ev.target.closest("#hen-plugins-refresh")) {
     loadHen();
@@ -8483,6 +9722,20 @@ document.addEventListener("keydown", (ev) => {
 });
 
 document.addEventListener("change", (ev) => {
+  if (ev.target.id === "auto-pkg-toggle") {
+    setAutoPackage(ev.target.checked);
+    return;
+  }
+  if (ev.target.id === "patches-game-select") {
+    state.patches.game = ev.target.value;
+    state.patches.sent = null;
+    renderPatches();
+    return;
+  }
+  if (ev.target.id === "patches-target") {
+    state.patches.target = ev.target.value || "auto";
+    return;
+  }
   if (ev.target.id === "cheats-game-select") {
     state.cheats.game = ev.target.value;
     state.cheats.sent = null;
@@ -8514,6 +9767,18 @@ document.addEventListener("change", (ev) => {
     if (gPick.checked) state.games.selected.add(gPick.dataset.gamePick);
     else state.games.selected.delete(gPick.dataset.gamePick);
     renderGames();
+    return;
+  }
+  if (ev.target.id === "dlcemu-pc") {
+    state.dlc.game = ev.target.value;
+    state.dlc.job = null;
+    state.dlc.result = "";
+    renderDlcemu();
+    return;
+  }
+  if (ev.target.id === "dlcemu-remote") {
+    state.dlc.remote = ev.target.value;
+    renderDlcemu();
     return;
   }
   if (ev.target.id === "games-target") {
@@ -8747,6 +10012,12 @@ function bindInputs() {
   $("#jail-host-exe").addEventListener("click", () => jailGetHost("exe"));
   $("#jail-host-start").addEventListener("click", () => jailHostAction("start"));
   $("#jail-host-stop").addEventListener("click", () => jailHostAction("stop"));
+  const elninoDownloadBtn = $("#elnino-download");
+  if (elninoDownloadBtn) elninoDownloadBtn.addEventListener("click", elninoDownload);
+  const elninoStartBtn = $("#elnino-host-start");
+  if (elninoStartBtn) elninoStartBtn.addEventListener("click", () => elninoHostAction("start"));
+  const elninoStopBtn = $("#elnino-host-stop");
+  if (elninoStopBtn) elninoStopBtn.addEventListener("click", () => elninoHostAction("stop"));
   $("#auto-refresh").addEventListener("click", loadAutoload);
   $("#auto-save").addEventListener("click", saveAutoload);
   $("#auto-preset").addEventListener("click", applyBootPreset);

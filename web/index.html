@@ -396,6 +396,28 @@
         <p class="games-legal muted small">Dump only games you own, for your own backup. Do not share or sell dumps. A dump can run from a folder with ShadowMountPlus; keep it for personal use.</p>
       </div>
 
+      <div class="card pop" style="--d:150ms">
+        <div class="card-head">
+          <div class="head-icon tint-amber"><svg class="icon"><use href="#i-disc"/></svg></div>
+          <div class="head-text">
+            <h2>Play DLC from folder dumps (dlc_emu)</h2>
+            <p class="muted small">Sets up <code>dlc_emu</code> for a game folder: copies the DLC files into <code>addcontN</code> folders, writes <code>dlc_emu.ini</code> with each Content ID and mount point, and adds the dlc_emu modules to <code>fakelib</code>. <b>Prepare</b> reads the PC dump first; <b>Send to PS5</b> writes the files to a game folder on the PS5 over FTP and checks each file by size and SHA-256.</p>
+          </div>
+          <button id="dlcemu-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div id="dlcemu-note" class="muted small"></div>
+        <div class="alt-row">
+          <select id="dlcemu-pc" class="input" title="Game folder on this PC"><option value="">Loading PC dumps...</option></select>
+          <select id="dlcemu-remote" class="input" title="Game folder on the PS5"><option value="">Game folder on the PS5</option></select>
+        </div>
+        <div id="dlcemu-dlcs" class="games-list"></div>
+        <div class="card-foot">
+          <button id="dlcemu-prepare" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-check"/></svg><span>Prepare</span></button>
+          <button id="dlcemu-send" class="btn btn-primary" type="button" disabled><svg class="icon"><use href="#i-upload"/></svg><span>Send to PS5</span></button>
+        </div>
+        <div id="dlcemu-result" class="muted small"></div>
+      </div>
+
       <div class="card pop" style="--d:160ms">
         <div class="card-head">
           <div class="head-icon tint-violet"><svg class="icon"><use href="#i-pkg"/></svg></div>
@@ -679,13 +701,36 @@
           <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-search"/></svg></div>
           <div class="head-text">
             <h2>HEN on the PS5 now</h2>
-            <p class="muted small">Reads the running processes and known config files. PS5-AIO-Studio only saves settings for the HEN that runs now. etaHEN and OnionHEN are detected; their settings forms come later.</p>
+            <p class="muted small">Reads the running processes and known config files. nexHEN settings are below. Pick the etaHEN or OnionHEN tab to read and save its <code>config.ini</code> and list its plugin files.</p>
           </div>
           <button id="hen-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
         </div>
         <div id="hen-detect" class="chips"></div>
         <div id="hen-tabs" class="chips"></div>
         <div id="hen-detect-note" class="muted small"></div>
+      </div>
+      <div class="card pop" id="hen-other-card" style="--d:10ms" hidden>
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-settings"/></svg></div>
+          <div class="head-text">
+            <h2 id="hen-other-title">etaHEN settings</h2>
+            <p class="muted small">Reads and writes the selected HEN's <code>config.ini</code> over FTP. Press Save to write only the settings you changed. A new value takes effect after that HEN starts again or the PS5 restarts.</p>
+          </div>
+          <button id="hen-other-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div id="hen-other-note" class="muted small"></div>
+        <div id="hen-other-form" class="form"></div>
+        <div class="card-foot">
+          <button id="hen-other-save" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-check"/></svg><span>Save settings</span></button>
+        </div>
+        <h3 class="subhead">Plugin files on the PS5</h3>
+        <div id="hen-other-plugins" class="games-list"></div>
+        <h3 class="subhead">Config snapshots for this HEN</h3>
+        <div class="alt-row">
+          <span class="muted small">Saves this HEN's config file from the PS5 to this PC. Restore writes a snapshot back and saves the console file of that moment first.</span>
+          <button id="hen-other-snap-save" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-download"/></svg><span>Save snapshot</span></button>
+        </div>
+        <div id="hen-other-snapshots" class="games-list"></div>
       </div>
       <div class="card pop" style="--d:20ms">
         <div class="card-head">
@@ -792,6 +837,25 @@
         <div id="cheats-matches" class="games-list"></div>
         <div id="cheats-steps" class="hint-list"></div>
       </div>
+      <div class="card pop" style="--d:10ms">
+        <div class="card-head">
+          <div class="head-icon tint-amber"><svg class="icon"><use href="#i-cpu"/></svg></div>
+          <div class="head-text">
+            <h2>Live cheats (ps5debug-NG, port 744)</h2>
+            <p class="muted small">Turns a cheat on or off in the running game from this PC. Needs <b>ps5debug-NG</b> on the PS5 (the Store has it; install it or send its ELF to port 9021) and the game running. JSON and SHN cheat files work; MC4 is encrypted and does not work live. The app writes the cheat bytes into the game memory, reads them back to check, and keeps the on/off list in <code>data/livecheats.json</code>.</p>
+          </div>
+          <span id="live-tag" class="pill">Not checked</span>
+          <button id="live-check" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Check debugger</span></button>
+        </div>
+        <div id="live-note" class="muted small"></div>
+        <div class="alt-row">
+          <select id="live-file" class="input" title="Cheat file for the selected game"><option value="">Pick a cheat file for the game above</option></select>
+          <button id="live-load" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-eye"/></svg><span>Load cheats</span></button>
+          <button id="live-off" class="btn btn-soft danger" type="button" disabled><svg class="icon"><use href="#i-stop"/></svg><span>Turn off all</span></button>
+        </div>
+        <div id="live-mods" class="games-list"></div>
+        <div id="live-result" class="muted small"></div>
+      </div>
       <div class="card pop" style="--d:20ms">
         <div class="card-head">
           <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-search"/></svg></div>
@@ -811,6 +875,40 @@
         <div id="cheats-picked"></div>
       </div>
       <div class="card pop" style="--d:40ms">
+        <div class="card-head">
+          <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-shield"/></svg></div>
+          <div class="head-text">
+            <h2>Game patches (XML)</h2>
+            <p class="muted small">Patch files for PS5 games from PS-Game-Patch and VI-Patch on GitHub. Pick an installed PS5 game, then send the patch file to the OnionHEN folder (<code>/data/OnionHEN/patches/xml</code>) or the PS Patch System folder (<code>/data/user/patches/xml_prospero</code>). Each XML file keeps its own AppVer rules, and the HEN applies only the lines that fit the installed game version.</p>
+          </div>
+          <span id="patches-count" class="pill">-</span>
+          <button id="patches-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh list</span></button>
+        </div>
+        <div class="alt-row">
+          <select id="patches-game-select" class="input" title="Pick an installed PS5 game"></select>
+          <select id="patches-target" class="input input-inline" title="Patch folder on the PS5">
+            <option value="auto">Auto (found folder, else OnionHEN)</option>
+            <option value="onionhen">OnionHEN (/data/OnionHEN/patches/xml)</option>
+            <option value="ps-patch-system">PS Patch System (/data/user/patches/xml_prospero)</option>
+          </select>
+        </div>
+        <div id="patches-note"></div>
+        <div id="patches-matches" class="games-list"></div>
+        <div id="patches-steps" class="hint-list"></div>
+      </div>
+      <div class="card pop" style="--d:50ms">
+        <div class="card-head">
+          <div class="head-icon tint-amber"><svg class="icon"><use href="#i-folder"/></svg></div>
+          <div class="head-text">
+            <h2>Patch files on the PS5</h2>
+            <p class="muted small">Lists the XML files in the OnionHEN and PS Patch System patch folders. Remove keeps a copy on this PC in <code>data/backups/patches</code> first.</p>
+          </div>
+          <button id="patches-ps5-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div id="patches-ps5" class="games-list"></div>
+        <div id="patches-ps5-note" class="muted small"></div>
+      </div>
+      <div class="card pop" style="--d:60ms">
         <div class="card-head">
           <div class="head-icon tint-amber"><svg class="icon"><use href="#i-folder"/></svg></div>
           <div class="head-text">
@@ -1086,6 +1184,14 @@
           </div>
         </div>
         <div id="saves-notice" class="notice soft" hidden></div>
+        <div id="saves-bulk" class="saves-bulk">
+          <div class="card-foot" style="justify-content:flex-start">
+            <button id="saves-bulk-start" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-download"/></svg><span>Back up all saves</span></button>
+            <button id="saves-bulk-refresh" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Back up all again</span></button>
+            <button id="saves-bulk-cancel" class="btn btn-soft danger" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg><span>Stop</span></button>
+          </div>
+          <div id="saves-bulk-note" class="muted small"></div>
+        </div>
         <div id="saves-job" class="saves-job" hidden></div>
         <div id="saves-list" class="games-list"></div>
         <div class="saves-pc-head">
@@ -1119,6 +1225,19 @@
     <!-- Jailbreak -->
     <section id="page-jailbreak" class="page">
       <div class="card pop" style="--d:0ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-shield"/></svg></div>
+          <div class="head-text">
+            <h2>Your PS5 firmware</h2>
+            <p class="muted small">Reads the firmware version from shsrv (the S/W line in its greeting) or ps5-exporter on the PS5, then shows the jailbreak that fits it.</p>
+          </div>
+          <span id="fw-tag" class="pill">Not checked</span>
+          <button id="fw-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Detect</span></button>
+        </div>
+        <div id="fw-info" class="jail-info"></div>
+      </div>
+
+      <div class="card pop" style="--d:20ms">
         <div class="card-head">
           <div class="head-icon tint-violet"><svg class="icon"><use href="#i-unlock"/></svg></div>
           <div class="head-text">
@@ -1183,6 +1302,19 @@
           <span id="auto-state" class="pill">Not loaded</span>
         </div>
         <div id="auto-notice"></div>
+        <div class="notice soft" style="margin-bottom:12px">
+          <svg class="icon"><use href="#i-bolt"/></svg>
+          <div>
+            <b>Autoload package (one press)</b>
+            <span>Loads nexHEN, Payload Manager and the nexHEN servers (FTP, shell, kernel log, web) in the right order. nexHEN gets a 5000 ms wait so its services start first. Turn the toggle off if you do not want an autoload list.</span>
+            <div id="auto-pkg-list" class="chips" style="margin-top:8px"></div>
+            <label class="check" style="margin-top:8px" title="On: Save writes autoload.txt with the package. Off: autoload.txt is removed, so the autoloader starts Payload Manager instead."><input id="auto-pkg-toggle" type="checkbox"><span>Autoload the package after every jailbreak</span></label>
+            <div class="card-foot" style="margin-top:8px">
+              <button id="auto-pkg-save" class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-check"/></svg><span>Save autoload package</span></button>
+              <span id="auto-pkg-note" class="muted small"></span>
+            </div>
+          </div>
+        </div>
         <div class="auto-grid">
           <div class="auto-col">
             <b>Add from your library <code>data/payloads</code></b>
@@ -1211,7 +1343,47 @@
         </div>
       </div>
 
-      <div class="card pop" style="--d:120ms">
+      <div class="card pop" style="--d:100ms">
+        <div class="card-head">
+          <div class="head-icon tint-amber"><svg class="icon"><use href="#i-unlock"/></svg></div>
+          <div class="head-text">
+            <h2>Higher firmware: ElNino (14.00 to 14.42)</h2>
+            <p class="muted small">ElNino is a WebKit exploit chain by BreadJS, Ascend and GK1899. It runs in the PS5 browser on firmware 14.00 to 14.42 and starts elfldr, so you can load nexHEN v1.50 or newer (14.00 to 14.42). Source: <a href="https://github.com/BreadJS/elnino" target="_blank" rel="noopener">BreadJS/elnino</a></p>
+          </div>
+          <span id="elnino-tag" class="pill">Not downloaded</span>
+        </div>
+        <div id="elnino-info" class="jail-info"></div>
+        <div class="jail-split">
+          <div class="jail-box">
+            <h3><span class="badge b-cyan">Use this PC as the host</span></h3>
+            <p class="muted small">Gets the ElNino tools from GitHub into <code>data/elnino</code> on this PC. The host answers the PS5 DNS and serves the ElNino page on port 443. It uses ports 53 and 443, so allow it through the firewall and run this app as administrator when Windows asks.</p>
+            <div class="card-foot">
+              <button id="elnino-download" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-download"/></svg><span>Get ElNino tools</span></button>
+              <button id="elnino-host-start" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Start ElNino host</span></button>
+              <button id="elnino-host-stop" class="btn btn-soft" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg><span>Stop ElNino host</span></button>
+            </div>
+            <div id="elnino-host-status" class="notice soft" style="margin-top:10px"></div>
+            <pre id="elnino-host-log" class="term" hidden></pre>
+            <ol class="steps jail-steps">
+              <li><span class="step-num">1</span><div><b>Get and start ElNino</b><span>Press <b>Get ElNino tools</b>, then <b>Start ElNino host</b>. Keep this PC on the same network as the PS5.</span></div></li>
+              <li><span class="step-num">2</span><div><b>Set the PS5 DNS to this PC</b><span>PS5: Settings &rarr; Network &rarr; Set Up Internet Connection &rarr; edit your connection &rarr; DNS Settings &rarr; Primary DNS: <code id="elnino-host-ip">this PC</code>. Leave Secondary DNS empty.</span></div></li>
+              <li><span class="step-num">3</span><div><b>Open User's Guide on the PS5</b><span>PS5: Settings &rarr; User's Guide. The ElNino page opens and runs the chain by itself. Watch the Logs panel on screen; it takes about 20 to 30 seconds. If it fails, restart the PS5 and try again.</span></div></li>
+              <li><span class="step-num">4</span><div><b>Load nexHEN</b><span>When it finishes, elfldr is running. Send nexHEN v1.50 or newer from the Store or the Payloads page, then set the PS5 DNS back to Automatic.</span></div></li>
+            </ol>
+          </div>
+          <div class="jail-box">
+            <h3><span class="badge b-amber">Or use the public ElNino DNS</span></h3>
+            <p class="muted small">No download on this PC. ElNino runs the chain from the public page for firmware 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42.</p>
+            <ol class="steps jail-steps">
+              <li><span class="step-num">1</span><div><b>Set the PS5 DNS</b><span>PS5: Settings &rarr; Network &rarr; Set Up Internet Connection &rarr; edit your connection &rarr; Primary DNS: <code>45.56.67.85</code>. Leave Secondary DNS empty.</span></div></li>
+              <li><span class="step-num">2</span><div><b>Open the ElNino page</b><span>PS5: Settings &rarr; User's Guide opens the browser. Go to <code>https://breadjs.github.io/elnino/</code>. The chain starts on its own; watch the Logs panel. If it fails, restart the PS5 and try again.</span></div></li>
+              <li><span class="step-num">3</span><div><b>Load nexHEN and set the DNS back</b><span>When elfldr is running, set the PS5 DNS back to Automatic. Send nexHEN v1.50 or newer from the Store or the Payloads page. A reboot clears the jailbreak; run ElNino again after each reboot.</span></div></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <div class="card pop" style="--d:140ms">
         <div class="card-head">
           <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-book"/></svg></div>
           <div class="head-text">
@@ -1341,8 +1513,10 @@
             </div>
             <div class="form-row">
               <label class="field"><span>FTP port</span><input id="set-ftp-port" class="input" type="number" min="1" max="65535"></label>
+              <button id="find-ftp-port" class="btn btn-soft" type="button" style="align-self:flex-end" title="Check port 2121 (nexHEN), 1337 (etaHEN / OnionHEN FTP plugin) and the saved port"><svg class="icon"><use href="#i-search"/></svg><span>Find FTP port</span></button>
               <label class="field"><span>ELF loader port</span><input id="set-elf-port" class="input" type="number" min="1" max="65535"></label>
             </div>
+            <div id="find-ftp-note" class="muted small"></div>
             <div class="form-row three">
               <label class="field"><span>PKG installer port</span><input id="set-pkg-port" class="input" type="number" min="1" max="65535"></label>
               <label class="field"><span>Shell server port</span><input id="set-sh-port" class="input" type="number" min="1" max="65535"></label>
@@ -1376,6 +1550,8 @@
             <span>Package installer: port 9090</span>
             <span>Shell server (shsrv): port 2323</span>
             <span>Kernel log (klogsrv): port 3232</span>
+            <span>etaHEN FTP: port 1337 &middot; OnionHEN FTP plugin: port 1337</span>
+            <span>ps5debug-NG (live cheats): port 744</span>
           </div>
         </div>
         <div class="card pop" style="--d:40ms">

@@ -84,6 +84,15 @@
       "url": "https://github.com/pinkythegawd/ps5-webkit-autoloader"
     },
     {
+      "id": "elnino",
+      "name": "ElNino (firmware 14.00 to 14.42)",
+      "category": "Jailbreak",
+      "author": "BreadJS, Ascend and GK1899",
+      "description": "WebKit exploit chain for firmware 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42. Runs in the PS5 browser, starts elfldr, then you can load nexHEN v1.50 or newer.",
+      "how": "On the Jailbreak page press Get ElNino tools, start the ElNino host and set the PS5 DNS to this PC, then open User's Guide. Or set the PS5 DNS to 45.56.67.85 and open https://breadjs.github.io/elnino/ in the PS5 browser. A reboot clears the jailbreak.",
+      "url": "https://github.com/BreadJS/elnino"
+    },
+    {
       "id": "relapse",
       "name": "Relapse exploit",
       "category": "Jailbreak",
@@ -707,6 +716,168 @@
       "description": "Recent PS5 homebrew releases with dates: Home Screen Manager, PS5 Cleanup, USB Formatter, PS5 Medic, sync-clock, syslang and more.",
       "how": "Open the page to see the newest tools. Each entry links to its own page and files.",
       "url": "https://store.brewology.com/ps5/new/"
+    },
+    {
+      "id": "ps5-jailbreak-status",
+      "name": "PS5 jailbreak status by firmware",
+      "category": "Guide",
+      "author": "Better Gaming",
+      "description": "One page that shows which jailbreak fits each firmware from 1.00 to 14.42, with a guide for each range.",
+      "how": "Find your firmware number in the list and open its guide. Check the page date before you start.",
+      "url": "https://bettergamingyt.com/ps5-jailbreak-status"
+    },
+    {
+      "id": "elnino-page",
+      "name": "ElNino jailbreak page (14.00 to 14.42)",
+      "category": "Jailbreak",
+      "author": "BreadJS",
+      "description": "The ElNino browser chain page for firmware 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42. It starts elfldr, then you load nexHEN.",
+      "how": "Set the PS5 DNS to the ElNino DNS or use the ElNino card on the Jailbreak page of this app, then open this page in the PS5 browser. The chain can take a few tries.",
+      "url": "https://breadjs.github.io/elnino/"
+    },
+    {
+      "id": "kraken-jailbreak",
+      "name": "Kraken jailbreak (14.00 and 14.10)",
+      "category": "Jailbreak",
+      "author": "MotoSquid",
+      "description": "Second public chain for firmware 14.00 and 14.10. The web launcher (Inkjet) runs the exploit and loads kstuff and AniketosHEN 2.1 from the same page.",
+      "how": "Download the release from GitHub, follow its README, open the launcher in the PS5 browser and press Jailbreak, then Load HEN. The 14.10 package is newer and less tested than 14.00.",
+      "url": "https://github.com/MotoSquid/PS5-Kraken-Jailbreak"
+    },
+    {
+      "id": "aniketoshen-guide",
+      "name": "AniketosHEN",
+      "category": "HEN",
+      "author": "xS3Cx",
+      "description": "Homebrew enabler for PS5 firmware 14.00 and 14.10. It adds a toolbox, the home screen overlay and a kernel loader on top of the Kraken chain.",
+      "how": "Use it with the Kraken jailbreak. Install it from the Store or send it to the ELF loader (port 9021) after the exploit has run.",
+      "url": "https://github.com/xS3Cx/AniketosHEN"
+    },
+    {
+      "id": "y2jb",
+      "name": "Y2JB (YouTube jailbreak for 6.00 to 10.01)",
+      "category": "Jailbreak",
+      "author": "Gezine",
+      "description": "Jailbreak entry point for firmware 6.00 to 10.01 that starts from the YouTube app instead of the browser.",
+      "how": "Follow the README in the repository. The Y2JB Autoloader and the Y2JB Installer (PC app) are also listed on this page.",
+      "url": "https://github.com/Gezine/Y2JB"
+    },
+    {
+      "id": "umtx-jailbreak",
+      "name": "UMTX jailbreak (up to 5.50)",
+      "category": "Jailbreak",
+      "author": "PS5Dev",
+      "description": "Browser jailbreak for early PS5 firmware up to 5.50. The pinky fork of the WebKit Autoloader is built on this path.",
+      "how": "Use the pinky fork of the WebKit Autoloader on the Jailbreak page when your console is on 5.50 or older. This repository has the details.",
+      "url": "https://github.com/PS5Dev/PS5-UMTX-Jailbreak"
+    },
+    {
+      "id": "elkerninostuff",
+      "name": "ElKerninoStuff (kstuff for 14.00 to 14.42)",
+      "category": "HEN",
+      "author": "Fenix46",
+      "description": "kstuff build for firmware 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42. It lets backups of your own games start; version 0.1.5 also fixes a rest mode crash.",
+      "how": "Install it from the Store or send kstuff.elf to the ELF loader (port 9021) after ElNino or Kraken. Do not load the older kstuff on 14.xx.",
+      "url": "https://github.com/Fenix46/kstuff-ng-14.xx"
+    },
+    {
+      "id": "ps5-dump-forge",
+      "name": "PS5 Dump Forge",
+      "category": "Tool",
+      "author": "quer3q",
+      "description": "Converts and edits PS5 game dumps: folders, exFAT, FFPKG, FFPFSC and FPKG packages. Runs on Windows, macOS, Linux and as a PS5 payload.",
+      "how": "Download the app or payload from GitHub. The PS5 payload is also in the Store.",
+      "url": "https://github.com/quer3q/ps5-dump-forge"
+    },
+    {
+      "id": "ps5-pkg-tool",
+      "name": "PS5 PKG Tool (Windows)",
+      "category": "Tool",
+      "author": "pearlxcore",
+      "description": "Windows app that manages PS5 dumps and images, reads PS5 packages and builds a debug FPKG package from a dump folder or image.",
+      "how": "Download the ZIP from GitHub, start the app on this PC and open the Tools tab to build a package from a dump.",
+      "url": "https://github.com/pearlxcore/PS5PKGTool"
+    },
+    {
+      "id": "dlc-emu",
+      "name": "dlc_emu",
+      "category": "Tool",
+      "author": "drakmor",
+      "description": "Replacement PS5 system modules that show DLC from a dlc_emu.ini list in the game folder. Needs the game files in addcont folders.",
+      "how": "Download the modules from GitHub, put dlc_emu.ini and the fakelib modules in the game folder and list each DLC with its content ID and mount point. Easiest with PS5 DLC Tool.",
+      "url": "https://github.com/drakmor/dlc_emu"
+    },
+    {
+      "id": "ps5-dlc-tool",
+      "name": "PS5 DLC Tool",
+      "category": "Tool",
+      "author": "Twinnybum",
+      "description": "Windows tool that sets up dlc_emu for a game on a jailbroken PS5 that runs ShadowMountPlus. It writes dlc_emu.ini and puts the files over FTP, with a backup.",
+      "how": "Download the ZIP from GitHub, start it on this PC, pick the game and check the changes before it writes them to the PS5.",
+      "url": "https://github.com/Twinnybum/PS5-DLC-TOOL"
+    },
+    {
+      "id": "ps5-exfat-builder",
+      "name": "exFAT Image Builder",
+      "category": "Tool",
+      "author": "kerrdec97",
+      "description": "Windows app that builds exFAT and FPKG images from PS5 game dumps, edits images and can add DLC folders through dlc_emu.",
+      "how": "Download the Windows release from GitHub and open a dump from this app's Game Dump page.",
+      "url": "https://github.com/kerrdec97/ps5-exfat-builder"
+    },
+    {
+      "id": "maxpack",
+      "name": "MaxPack",
+      "category": "Tool",
+      "author": "DeLFuS77",
+      "description": "Packs PS5 game folders and DLC into a single compressed .p5z game file, with a dlc_emu list built in. Runs on Windows, macOS and Linux.",
+      "how": "Download the app from GitHub, pick the game folder and the DLC folders, then build the .p5z file.",
+      "url": "https://github.com/DeLFuS77/maxpack"
+    },
+    {
+      "id": "ps5-playtime-tracker-guide",
+      "name": "PS5 Playtime Tracker",
+      "category": "Tool",
+      "author": "gowithme-club",
+      "description": "Payload that records play sessions, hours and trophies for PS5 and PS4 games and syncs them to a free gowithme.club profile.",
+      "how": "Install it from the Store or send the ELF to port 9021. Link the console in the gowithme.club tile in Media with the six-digit code, or add it to your autoload list.",
+      "url": "https://github.com/gowithme-club/ps5-playtime-tracker"
+    },
+    {
+      "id": "browserps5-guide",
+      "name": "BrowserPS5",
+      "category": "App",
+      "author": "ramalhoboss",
+      "description": "Full web browser for the PS5, a port of current WebKit with the JavaScript JIT. The release file is an ELF payload.",
+      "how": "Install it from the Store or send BrowserPS5.elf to the ELF loader (port 9021).",
+      "url": "https://github.com/ramalhoboss/browserps5"
+    },
+    {
+      "id": "onionhen-ftpsrv-plugin",
+      "name": "OnionHEN FTP Server plugin",
+      "category": "HEN",
+      "author": "OnionBuddies",
+      "description": "FTP server for OnionHEN on port 1337 by default. Put FTPS00001.elf in /data/OnionHEN/plugins; OnionHEN starts it and adds a settings page.",
+      "how": "Install it from the Store (it goes to /data/OnionHEN/plugins) or copy the ELF there over FTP. Set the FTP port to 1337 in Settings of this app.",
+      "url": "https://github.com/OnionBuddies/onionHEN-ftpsrv-plugin"
+    },
+    {
+      "id": "onionhen-shadowmountplus-plugin",
+      "name": "OnionHEN ShadowMount+ plugin",
+      "category": "HEN",
+      "author": "OnionBuddies",
+      "description": "ShadowMount+ plugin for OnionHEN. It scans and mounts games and adds a scan button in the OnionHEN toolbox.",
+      "how": "Download the plugin from GitHub, put it in /data/OnionHEN/plugins and keep your own kstuff loaded.",
+      "url": "https://github.com/OnionBuddies/onionHEN-shadowmountplus-plugin"
+    },
+    {
+      "id": "onionhen-dpiv2-plugin",
+      "name": "OnionHEN DPI v2 plugin",
+      "category": "HEN",
+      "author": "OnionBuddies",
+      "description": "Direct Package Installer v2 for OnionHEN: install packages from a PC or phone browser at http://PS5-IP:12800.",
+      "how": "Download DPIV00001.elf from GitHub, put it in /data/OnionHEN/plugins and open port 12800 in a browser.",
+      "url": "https://github.com/OnionBuddies/onionHEN-dpiv2-plugin"
     }
   ]
 }

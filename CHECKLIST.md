@@ -123,8 +123,9 @@ tested against local fake services and the read-only checks above.
 - [x] Copy payloads to `/data/ps5_autoloader` when missing, and refresh a copy when the library or `/data/nexHEN/payloads` version changed _(added after audit)_ **(v0.4)**
 - [x] Links to other autoloaders and jailbreak projects: 1nk1 bundle, y2jb, bdjb, lua, unified, Wamphyre, WebKit Autoloader X, pinkythegawd, Relapse, wobkot **(v0.4)**
 - [ ] One press "jailbreak my PS5": set the DNS on the PC side, watch the host log, and confirm the console called in
-- [ ] Autoload packages: put a ready-made set (for example nexHEN + servers + Payload Manager) in `/data/ps5_autoloader` in one press
-- [ ] Detect the firmware version and point to the right jailbreak for it
+- [x] **Autoload packages with a toggle** - one press puts nexHEN (5000 ms wait), Payload Manager, ftpsrv, shsrv, klogsrv and websrv in `/data/ps5_autoloader/autoload.txt` in load order; the on/off toggle is saved as `autoload_package` in settings and, when off, removes `autoload.txt` so the autoloader starts Payload Manager instead (payload files stay on the PS5). `GET/POST /api/autoloader/package`, block on the Jailbreak page (see the section at the end)
+- [x] **Firmware detect and jailbreak picker** - `ps5link/firmware.py`, `GET /api/firmware`: reads the S/W line from the shsrv banner, then ps5-exporter. **Map updated 2026-12-27:** 1.00-5.50 UMTX + pinky fork; 6.00-6.50 Y2JB (YouTube app); 7.00-13.60 Relapse + WebKit Autoloader; 14.00-14.42 ElNino + ElKerninoStuff 0.1.5 + nexHEN v1.50+ (Kraken + AniketosHEN shown as a second way on 14.00 and 14.10); other versions no public jailbreak. The card shows the chain, kstuff, HEN and tool links. Card at the top of the Jailbreak page (see the section at the end)
+- [ ] **ElNino jailbreak for firmware 14.00 to 14.42 (source added 2026-12-26, NOT TESTED)** - `ps5link/elnino.py`, routes `/api/elnino/*` and the ElNino card on the Jailbreak page (get the tools from `BreadJS/elnino` into `data/elnino`, built-in DNS 53 / HTTPS 443 host, and the public DNS `45.56.67.85` steps). Not tested on a console because the test console stays on firmware 13.40. **Needs people with a PS5 on firmware 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 or 14.42 to test and help finish this part** (real tool download from GitHub, host on ports 53 and 443, User's Guide page load, the chain on the TV, elfldr start and nexHEN v1.50 load, and the page view in a browser)
 - [x] USB autoload helper (copy a `ps5_autoloader` folder to a USB drive) - **Save to** on the Jailbreak page offers **USB drive (ps5_autoloader folder)**; saves `autoload.txt` and the listed payloads to `/mnt/usbN/ps5_autoloader`, copies from the PC library, `/data/nexHEN/payloads` or `/data/ps5_autoloader`, skips same-size files and refreshes changed ones **(v1.8; real PS5 2026-12-24: usb0 showed 57.3 GB free; `autoload.txt` and `ps5-exporter.elf` saved to `/mnt/usb0/ps5_autoloader`, payload SHA-256 matched the console copy; `/data/ps5_autoloader` not created; USB test folder removed and drive back as it was)**
 - [x] Send `autoload.txt` to a USB folder too, not only to internal storage **(v1.8, in the same USB autoload helper above)**
 
@@ -160,7 +161,7 @@ tested against local fake services and the read-only checks above.
 - [x] Apply a service change at once (restart nexHEN or reload HEN from the PC) **(source after v1.11: HEN page **Restart the running HEN** card and `POST /api/hen/restart` - `ps5link/hens.py restart()`; when nexHEN runs alone and `nexHEN-PS5.elf` is in the PC library it sends it to the ELF loader (port 9021), nexHEN's own reload path; another HEN (etaHEN, OnionHEN, or a second HEN seen next to nexHEN), no HEN, shell off and a missing file are refused; 7 HEN tests in `tests/test_features_v15.py` and `node tests/hen_restart_ui_test.mjs`. Live check 2026-12-25 (real PS5, temp data folder with `nexHEN-PS5.elf`, port 8799): **Restart nexHEN** on the HEN page opened the confirm dialog, `POST /api/hen/restart` returned HTTP 200 with the toast `Restart sent to nexHEN (nexHEN-PS5.elf, 2108872 bytes)...`, and the button label came back. After 35 s `nexHEN Daemon` PID was 1466 (was 1347; bootstrapper log: `A daemon is running (pid 1347); this load replaces it`, `nexHEN is ready, it took 0.9 seconds`); `SceShellUI` stayed at PID 756 (not reloaded) and the services kept their PIDs. After Refresh the HEN page showed nexHEN: running now, 5 of 7 services on, 5 startup payloads with none autoload, restart card Ready. Service change test 2026-12-25 (same setup, RPC server off in `config.ini`, SHA-256 `a122804b4a01...`, port 8000 closed, 90 processes): ticked **RPC server**, **Save services** -> toast `Services saved. Restart nexHEN (or reload HEN) to apply them.` and `config.ini` changed only `rpcsrv  = false` to `rpcsrv  = true` (1,919 bytes); port 8000 still closed before the restart. **Restart nexHEN** -> toast and button label as above; after 35 s `nexHEN Daemon` PID 1466 -> 1553, new `rpcsrv.elf` PID 1552, port 8000 open, 91 processes, bootstrapper log no longer skipped rpcsrv (`services.gdbsrv is off in the config; gdbsrv.elf is skipped` only; `nexHEN is ready, it took 1.0 seconds`); HEN page after Refresh showed RPC server ticked; `SceShellUI` 756 and the other service PIDs stayed (shsrv 189, websrv 98, klogsrv 97, ftpsrv 96, elfldr 94, kstuff 95, nanodns 87, pldmgr 85). Unticked **RPC server** and **Save services** -> toast shown, `config.ini` back to the original 1,920 bytes (`a122804b4a01...`, byte for byte); `rpcsrv.elf` PID 1552 and port 8000 stayed on after the save (a restart keeps running services). Stopped `rpcsrv.elf` with **Stop** on the Processes page -> service warning dialog, `Stop signal sent to PID 1552.`, port 8000 closed, 90 processes, config unchanged. **Restart nexHEN** again -> after 35 s `nexHEN Daemon` PID 1553 -> 1598, rpcsrv not running, port 8000 closed, bootstrapper log `services.rpcsrv is off in the config; rpcsrv.elf is skipped`, `nexHEN is ready, it took 1.1 seconds`, `SceShellUI` 756 and the services kept their PIDs; HEN page after Refresh showed RPC server unticked and the restart card Ready; no browser console messages; `config.ini` equal to the first copy; temp data folder and probe script removed)**
 - [x] Overlay, fan and general nexHEN settings in a form **(live check 2026-12-25, real PS5, temp data folder, port 8799: saved `overlay.enable` false -> true -> `config.ini` 1920 -> 1919 bytes with exactly one line changed (`enable       = false` -> `enable       = true`), read-back showed `overlay.enable` true; **Restart nexHEN** -> `nexHEN Daemon` PID 1649 -> 1662, `SceShellUI` 756 and the services kept their PIDs, 89 processes; the overlay on the TV was not viewed. Snapshot restore put `config.ini` back to 1920 bytes (SHA-256 `a122804b4a01...`) and a restart (PID 1662 -> 1674) applied the restored file)**
 - [x] Plugins manager (`plugins.ini` and `/data/nexHEN/plugins`) **(live check 2026-12-25, real PS5, temp data folder, nexHEN plugins card: added `[DEFAULT]` `/data/nexHEN/plugins/test.prx?autoload` and saved -> `plugins.ini` 386 -> 435 bytes with only that rule added, `config.ini` and `payloads.ini` unchanged; the list showed the rule with `present: false` (no `test.prx` in the folder); removed the rule and saved -> 385 bytes (the trailing blank line of the original file is dropped); snapshot restore put the original 386 bytes back (`fd8d24be2671...`). No game start and no real plugin load were tested)**
-- [ ] Show and edit the same settings for other HENs (etaHEN, OnionHEN) from the HEN page
+- [x] Show and edit the same settings for other HENs (etaHEN, OnionHEN) from the HEN page - **etaHEN and OnionHEN settings tabs** (`ps5link/henconfig.py`, `GET/POST /api/hen/etahen`, `GET/POST /api/hen/onionhen`, `GET /api/hen/etahen/plugins`, `GET /api/hen/onionhen/plugins`, `#hen-other-card` on the HEN page; local tests only, see the section at the end)
 
 ## 5. PKG Installer
 
@@ -208,7 +209,7 @@ tested against local fake services and the read-only checks above.
 - [x] **Save to PC** - one click copies the game folder and all of its finished DLC folders (grouped by title ID) to `data/dumps/<folder>` over FTP in one background job, with each `.dump-info.json` file; progress, speed, ETA, current file, folder chips, **Cancel copy**, resume (same-size files skipped), free-space check before and file-size check at the end _(added after v0.4)_
 - [x] **Dumps on this PC** - grouped by game with DLC sub-rows; title, size, file count, date, info title, **Open**, **Remove** for the whole group (with confirm), and **Copy to PS5**; a **Dump** entry in the history card _(added after v0.4)_
 - [x] **Copy to PS5** - copies a PC group back over FTP: game folder to `<drive>/homebrew/<folder>` (ShadowMountPlus scan folder, one folder per title ID), DLC folders to `<drive>/homebrew/ps5-app-dumper/dumps/<folder>` (out of the game scan paths); drive picker with free space from the App Dumper, or drives found over FTP; asks first when a folder is already on the PS5 (409) with **Replace folders that are already on the PS5**; resume (same-size files skipped), size check at the end, **To PS5** history entry _(added after v0.4)_
-- [ ] Play DLC from folder dumps on the PS5 - needs dlc_emu (`addcontN/` in the game folder, `dlc_emu.ini`, fakelib modules); not set up by this app
+- [x] Play DLC from folder dumps on the PS5 - needs dlc_emu (`addcontN/` in the game folder, `dlc_emu.ini`, fakelib modules); **dlc_emu setup card on the Game Dump page** (`ps5link/dlcemu.py`, `GET /api/dlcemu`, `POST /api/dlcemu/prepare`, `POST /api/dlcemu/send`; local tests only, see the section at the end)
 - [x] **Guides** - PS5 App Dumper (with **Open in Store**), Alembic and PS5 Backup Center; the PS5Upload guide now has the port 9120 helper steps and no duplicate entry _(added after v0.4)_
 - [ ] More dump tools built in: Alembic dumps and image conversion, PS5 Backup Center transfers
 - [x] Copy a dump from the PC back to a USB drive or the console - **Copy to PS5** on the Game Dump page, game plus DLC folders _(added after v0.4)_
@@ -308,8 +309,8 @@ Everything a jailbroken PS5 user can do, and where the toolkit covers it today.
 
 - [ ] PS4 support (nexHEN works on PS4 too)
 - [x] Cheats manager files and details - **Cheats** page **(v1.12; see the cheats section at the end)**
-- [ ] Live cheat toggle from the PC - needs ps5debug-NG on the PS5 and memory writes from the app; for now cheats are turned on in the HEN Cheats menu on the PS5
-- [ ] XML patches per title
+- [x] Live cheat toggle from the PC - **Live cheats (ps5debug-NG) card on the Cheats page** (`ps5link/debugger.py`, `ps5link/livecheats.py`, `GET /api/debugger`, `GET /api/livecheats/status`, `POST /api/livecheats/preview|apply|off`; local tests only, see the section at the end)
+- [x] **XML game patches per title** - `ps5link/patches.py`, routes `/api/patches/index|context|ps5`, `POST /api/patches/send|delete`, card on the Cheats page: PS-Game-Patch (`patch1.zip`, `patches/xml_prospero`, SHA-256 checked) and VI-Patch (`src/PPSA38500.xml`); sends `<TITLE_ID>.xml` to `/data/OnionHEN/patches/xml` or `/data/user/patches/xml_prospero` (Auto picks the folder that exists, else OnionHEN), keeps a PC backup in `data/backups/patches`, checks the read-back SHA-256 and rolls back on a mismatch (see the section at the end)
 - [ ] Thermals, fan and FPS overlay controls from the PC
 
 ## Test on a real PS5 before anything else
@@ -929,3 +930,162 @@ the games on the PS5 and sends them to the running HEN. No cheat file is kept in
   Published: GitHub release `v1.12` (`PS5-AIO-Studio v1.12 - Windows app`) with
   `PS5-AIO-Studio-v1.12.exe`, tag `v1.12`; the GitHub asset digest matches. The temp data
   folder and test script were removed.
+
+## ElNino for firmware 14.00 to 14.42 (source added 2026-12-26, NOT TESTED)
+
+**Help wanted: this part needs people with a PS5 on firmware 14.00, 14.10, 14.20, 14.22,
+14.23, 14.40 or 14.42 to test it and help build it.** The test console for this project
+stays on firmware 13.40, so no part of ElNino was run on a real console.
+
+- [x] **Source added** - `ps5link/elnino.py`, routes `GET /api/elnino/info`,
+  `GET /api/elnino/host`, `POST /api/elnino/download`, `POST /api/elnino/host/start`,
+  `POST /api/elnino/host/stop`, the ElNino card on the Jailbreak page (both ways: this PC
+  as host, and the public DNS `45.56.67.85` with `https://breadjs.github.io/elnino/`), and a
+  Guides entry in `resources.json`. "Get ElNino tools" downloads the `BreadJS/elnino` archive
+  into `data/elnino` and checks `index.html`, `elfldr.elf`, `src/main.js` and
+  `certs/localhost.pem` are there. The built-in host uses DNS on port 53 and HTTPS on port
+  443 in Python (no Node needed). The page tells the user to load nexHEN v1.50 or newer
+  after the chain starts.
+- [x] **Local checks only** - `python -m py_compile app.py ps5link/elnino.py`, `node --check
+  web/app.js`, `tests/test_elnino.py` (14 tests: fake archive, path mapping, DNS answers,
+  host refusal without tools), `tests/elnino_ui_test.mjs`, the full Python suite (207 tests)
+  and all 6 Node UI tests pass.
+- [ ] **Real GitHub download not run** - "Get ElNino tools" with the real archive (size,
+  file list, `src/firmware/supported.js`, SHA-256 recorded in `data/elnino/elnino.json`).
+- [ ] **Host not started** - ports 53 and 443 on Windows (firewall prompt, administrator
+  rights, error message when a port is used by another program).
+- [ ] **Not run on a 14.xx PS5** - set the PS5 DNS to this PC (or `45.56.67.85`), open
+  Settings > User's Guide, check the ElNino page loads, the chain runs, elfldr starts, then
+  send nexHEN v1.50 (or newer) from the Store or the Payloads page and check FTP 2121 and
+  the other services come up. Also check a failed chain (restart the PS5 and try again).
+- [ ] **Page not viewed in a browser** - the new card on the Jailbreak page, its buttons and
+  the log box.
+- [ ] **Self-host path details to check with testers** - the PS5 browser may call other
+  addresses during boot; the host blocks `playstation`, `sonyentertainmentnetwork` and
+  `scea` domains and forwards the rest to `1.1.1.1` (the upstream ElNino host forwards to
+  the local gateway instead). If pages do not load on a tester's network, the upstream
+  address is the first thing to change.
+
+## Autoload package, firmware detect and XML patches (added 2026-12-26)
+
+- [x] **Autoload package + toggle** - `ps5link/autoloader.py` (`package_entries`,
+  `package_plan`, `save_package`, `remove_autoload`), setting `autoload_package`
+  (default on, exported with settings), routes `GET /api/autoloader/package` and
+  `POST /api/autoloader/package`, block at the top of the autoload card on the
+  Jailbreak page. The package keeps one payload per role: nexHEN (5000 ms wait),
+  Payload Manager (1500 ms), ftpsrv, shsrv, klogsrv, websrv. Toggle off sends
+  `enabled: false`: the app removes `/data/ps5_autoloader/autoload.txt` and leaves
+  the payload files in place, so the autoloader starts Payload Manager instead.
+- [x] **Firmware detect** - `ps5link/firmware.py`, `shell.banner(cfg)` (reads the
+  greeting before the first prompt, no command sent), `GET /api/firmware`, card at
+  the top of the Jailbreak page. Sources: shsrv `S/W:` first, then ps5-exporter
+  `ps5_info` (`firmware`, then `system_version`); a difference between the two is
+  shown as a note. Version strings like `13.400.001`, `13.40` or `11.600.005` are
+  shown as `13.40` / `11.60`.
+- [x] **XML patches per title** - `ps5link/patches.py`, routes `/api/patches/index`,
+  `/api/patches/context`, `/api/patches/ps5`, `POST /api/patches/send`,
+  `POST /api/patches/delete`, card "Game patches (XML)" and card "Patch files on the
+  PS5" on the Cheats page. Index: `illusionyy/PS-Game-Patch` release `patch1.zip`
+  (PS5 files only from `patches/xml_prospero`, SHA-256 checked against the release
+  digest, zip kept in `data/patches/patch1.zip`) and `ZiZc3/VI-Patch`
+  `src/PPSA38500.xml`; cached in `data/patches/index.json` for 6 hours and
+  `data/patches/xml/<source>/<file>`. Send needs a PS5 title ID (PPSA...) that is in
+  the file; the target is OnionHEN (`/data/OnionHEN/patches/xml/<TITLE_ID>.xml`),
+  PS Patch System (`/data/user/patches/xml_prospero/<TITLE_ID>.xml`) or Auto (the
+  OnionHEN folder if it exists, else the PS Patch System folder, else OnionHEN and
+  the folder is made). The old file is saved in `data/backups/patches`, the file is
+  read back and its SHA-256 compared, and a mismatch puts the old file back or
+  deletes the new one.
+- [x] **Local checks** - `tests/test_firmware.py` (14), `tests/test_autoload_package.py`
+  (6), `tests/test_patches.py` (24), `tests/jail_tools_ui_test.mjs`,
+  `tests/patches_ui_test.mjs`, full Python suite 251 tests OK, all 8 Node UI tests OK,
+  `python -m py_compile ...`, `node --check web/app.js`, `import app` OK.
+- [x] **Real GitHub check (patch index only)** - `patches.load_index(refresh=True)`
+  on this PC: 13 entries, 0 errors (12 PS-Game-Patch files for PPSA01339/01340/01341/
+  01342, PPSA04264, PPSA05389/05684/05685/05686, PPSA15304, PPSA30523, PPSA34015 and
+  1 VI-Patch file PPSA38500 with 33 patches).
+- [ ] **Not run on the real PS5** - shsrv on the test console did not answer during this
+  session (firmware card showed the error message), so the real firmware read, the
+  real autoload package save and the real patch folder send/remove were not run on the
+  console. Unit tests use a fake FTP only.
+- [ ] **Pages not viewed in a browser** - the firmware card, the autoload package
+  block and the two patch cards.
+
+## More releases, etaHEN/OnionHEN settings and DLC setup (added 2026-12-27)
+
+- [x] **Jailbreak map for all firmwares** - `ps5link/firmware.py` updated from the public
+  scene status on 2026-12-27: 1.00-5.50 UMTX (pinky fork), 6.00-6.50 Y2JB through YouTube,
+  7.00-13.60 Relapse + WebKit Autoloader (7.00-10.01, 10.20-11.60, 12.00-13.60),
+  14.00-14.42 ElNino + ElKerninoStuff 0.1.5 + nexHEN v1.50+ (14.40 and 14.42 added to
+  ElNino on 24 December 2026), Kraken (Inkjet) + AniketosHEN as a second way on 14.00 and
+  14.10. Each result now has `chain`, `kstuff`, `hen`, `tools` and `options`; the firmware
+  card on the Jailbreak page shows the 3 layers and links to the tools. 6.51-6.99, 5.51-5.99
+  and 14.xx versions not in the ElNino list still show no public jailbreak.
+- [x] **etaHEN and OnionHEN settings** - `ps5link/henconfig.py` (22 tests in
+  `tests/test_henconfig.py`), routes `GET/POST /api/hen/etahen`, `GET/POST /api/hen/onionhen`,
+  `GET /api/hen/etahen/plugins`, `GET /api/hen/onionhen/plugins`; HEN page tabs for all 3 HENs
+  and the `#hen-other-card` form (bool ticks, choices, numbers, text), plugin file list.
+  Only changed lines are written; the old file is saved in `data/backups/henconfig`; the
+  file is read back and rolled back on mismatch. OnionHEN section keys use `section.key`.
+- [x] **DLC from folder dumps** - `ps5link/dlcemu.py` (26 tests in `tests/test_dlcemu.py`),
+  routes `GET /api/dlcemu`, `POST /api/dlcemu/prepare`, `POST /api/dlcemu/send`; card on the
+  Game Dump page. DLC Content IDs come from `sce_sys/param.json`, the dump-info file, the
+  `-ac` folder name or `entitlements.txt` (never guessed). Prepare downloads drakmor/dlc_emu
+  0.3 (`dlc_emu_0.3.zip`, 93,638 bytes, SHA-256 `c9f353ae4c7951de57ae3b6f5b3be1683f72866e2137121bb548d061d04f265e`)
+  to `data/tools` and stages `dlc_emu.ini` (`[PSAC]`/`[PSAL]`), `addcontN` files and `fakelib`
+  modules in `data/tmp/dlcemu/<token>/stage`; Send writes them to an existing game folder on
+  the PS5 over FTP, checks size and SHA-256, keeps old files in `data/backups/dlcemu` and
+  puts them back on a mismatch. The PC dump folder is not changed.
+- [x] **New Store and Guides entries** - Store built-in items 97 -> 103 (AniketosHEN,
+  ElKerninoStuff, CALLiONE, OnionHEN FTP plugin, PS5 Playtime Tracker, PSBox Cloud Gaming);
+  online `catalogs/guides.json` 2 -> 20 entries (Kraken, Y2JB, UMTX, ElNino page, ElKerninoStuff,
+  PS5 Dump Forge, PS5 PKG Tool, dlc_emu, PS5 DLC Tool, exFAT Image Builder, MaxPack, BrowserPS5,
+  OnionHEN plugins and more); 18 of them also added to `resources.json` (77 -> 95 built-in
+  guides) with credits in `CREDITS.md`. Release assets and URLs checked live on GitHub.
+- [x] **Local checks** - full Python suite (see test counts in each item), `node --check
+  web/app.js`, `python -m py_compile app.py ps5link/*.py`, `tests/dlc_hen_ui_test.mjs`.
+- [ ] **Not run on the real PS5** - etaHEN/OnionHEN config read/save and plugin lists need a
+  console that runs etaHEN or OnionHEN (the test console runs nexHEN on 13.40, and its FTP
+  port is 2121; etaHEN FTP is 1337). DLC setup was tested with temp dumps and a fake FTP
+  only: a real game dump with DLC folders, a real PS5 game folder and a game start with
+  the DLC shown were not run.
+- [ ] **Pages not viewed in a browser** - the updated firmware card, the etaHEN/OnionHEN tab
+  form and the DLC card on the Game Dump page.
+
+## FTP port finder, HEN snapshots, bulk saves and live cheats (added 2026-12-27)
+
+- [x] **Find the FTP port** - `ps5link/ports.py` (12 tests in `tests/test_ports.py`), route
+  `POST /api/ftp/find`: checks the saved FTP port, then 2121 (nexHEN) and 1337 (etaHEN /
+  OnionHEN FTP plugin). Settings has a **Find FTP port** button next to the port field; a hit
+  fills the field and the message says to press Save and test.
+- [x] **etaHEN and OnionHEN config snapshots** - `ps5link/snapshots.py` now takes `hen`
+  (`nexhen` default, `etahen`, `onionhen`); folders `data/backups/<hen>`, manifests keep
+  `hen`, `label` and `paths`. HEN page Snapshot card saves, restores and deletes snapshots of
+  the selected etaHEN/OnionHEN `config.ini` (restore keeps the console file of that moment
+  as a snapshot first; writes are guarded to etaHEN/OnionHEN only). 9 tests in
+  `tests/test_hensnap.py`; the old nexHEN snapshot tests pass unchanged.
+- [x] **Back up all saves** - `ps5link/savebulk.py` (11 tests in `tests/test_savebulk.py`),
+  routes `GET /api/saves/bulk/job`, `POST /api/saves/bulk/start` (body `refresh`, `ids`),
+  `POST /api/saves/bulk/cancel`. Saves & Media card has **Back up all saves** (skips saves
+  that already have a backup), **Back up all again** (copies all) and **Stop**; it shows the
+  current title, files, bytes and failed saves.
+- [x] **ps5debug-NG client** - `ps5link/debugger.py` (31 tests in `tests/test_debugger.py`),
+  route `GET /api/debugger`: talks to ps5debug-NG on port 744 (PROTOCOL v1.3.3): `info`,
+  `processes`, `process_info`, `maps`, `module_base`, `read_memory`, `write_memory`.
+- [x] **Live cheats with ps5debug-NG** - `ps5link/livecheats.py` (32 tests in
+  `tests/test_livecheats.py`, 4 integration tests in `tests/test_live_integration.py`),
+  routes `GET /api/livecheats/status`, `POST /api/livecheats/preview|apply|off`. Cheats page
+  card: **Check debugger**, pick a JSON or SHN cheat file of the selected game, **Load cheats**,
+  then **Turn on** / **Turn off** each cheat (writes the bytes, reads them back, puts the other
+  bytes back on a mismatch) and **Turn off all live cheats**. MC4 files are refused. On state
+  is kept in `data/livecheats.json`. The process list has no title IDs, so the title ID is
+  read with `process_info`.
+- [x] **Local checks** - full Python suite 400 tests OK, `node --check web/app.js`, all 10
+  Node UI tests OK (`tests/tools_batch_ui_test.mjs` is new), `python -m py_compile ...`,
+  `import app` OK.
+- [ ] **Not run on the real PS5** - FTP find, etaHEN/OnionHEN snapshots (test console runs
+  nexHEN), bulk saves, ps5debug-NG status and live cheat writes were tested with fake FTP and
+  fake debugger calls only. A real check needs ps5debug-NG running on the console and a game
+  with a JSON/SHN cheat file.
+- [ ] **Pages not viewed in a browser** - the Settings FTP row, the HEN snapshot card, the
+  Saves bulk card and the Live cheats card.

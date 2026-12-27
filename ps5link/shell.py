@@ -211,6 +211,31 @@ def run(cfg, command, timeout=10.0):
             pass
 
 
+def banner(cfg, timeout=5.0):
+    """Read the greeting shsrv prints before the first prompt. No command is sent.
+
+    The greeting has the model, the S/N, the S/W version, the temperatures and
+    the CPU clock, then the prompt. Read the firmware version from it.
+    """
+    host, port = _addr(cfg)
+    try:
+        sock = socket.create_connection((host, port), timeout=min(timeout, 6.0))
+    except OSError as exc:
+        raise _unreachable(host, port, exc) from exc
+    try:
+        sock.settimeout(0.25)
+        buf = bytearray()
+        stripper = TelnetStripper()
+        return _read_until_prompt(sock, buf, time.time() + timeout, host, port, stripper)
+    except OSError as exc:
+        raise ShellError("The shell connection to %s:%s failed. [%s]" % (host, port, exc)) from exc
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
 def parse_ps(text):
     """Parse the table printed by shsrv's `ps` command."""
     rows = []

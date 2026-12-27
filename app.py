@@ -28,8 +28,8 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ps5link import (
-    __version__, appupdate, appusb, autoloader, cheats, cleanup, console, discover, dumpcheck, dumpcompare, dumper, forge, ftpclient, guidemeta, hello, hens, hexview,
-    history, klog, linkcheck, media, mediapreview, monitor, nexhen, payloadmeta, payloads, pkg, remotecatalog, saves, selftest, services,
+    __version__, appupdate, appusb, autoloader, cheats, cleanup, console, debugger, discover, dlcemu, dumpcheck, dumpcompare, dumper, elnino, firmware, forge, ftpclient, guidemeta, hello, henconfig, hens, hexview,
+    history, klog, linkcheck, livecheats, media, mediapreview, monitor, nexhen, patches, payloadmeta, payloads, pkg, ports, remotecatalog, savebulk, saves, selftest, services,
     settings, shell, snapshots, store, usbcopy,
 )
 
@@ -124,7 +124,9 @@ API_ERRORS = (
     saves.SavesError, media.MediaError, monitor.MonitorError, dumpcheck.DumpCheckError,
     services.ServiceError, snapshots.SnapshotError, appupdate.AppUpdateError,
     usbcopy.UsbCopyError, dumpcompare.DumpCompareError, remotecatalog.RemoteCatalogError,
-    appusb.AppUsbError, hello.HelloError, cheats.CheatsError,
+    appusb.AppUsbError, hello.HelloError, cheats.CheatsError, elnino.ElninoError,
+    firmware.FirmwareError, patches.PatchesError, henconfig.HenConfigError, dlcemu.DlcemuError,
+    ports.PortsError, savebulk.SaveBulkError, debugger.DebuggerError, livecheats.LiveCheatsError,
 )
 
 
@@ -381,8 +383,25 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, nexhen.list_plugins(settings.load()))
             if route == "/api/hen/detect":
                 return self.send_json(200, hens.detect(settings.load()))
+            if route == "/api/hen/etahen":
+                return self.send_json(200, henconfig.read(settings.load(), "etahen"))
+            if route == "/api/hen/onionhen":
+                return self.send_json(200, henconfig.read(settings.load(), "onionhen"))
+            if route == "/api/hen/etahen/plugins":
+                return self.send_json(200, henconfig.plugins(settings.load(), "etahen"))
+            if route == "/api/hen/onionhen/plugins":
+                return self.send_json(200, henconfig.plugins(settings.load(), "onionhen"))
+            if route == "/api/dlcemu":
+                return self.send_json(200, dlcemu.list_dlc(settings.load(), query.get("game", [""])[0]))
             if route == "/api/hen/snapshots":
-                return self.send_json(200, {"ok": True, "snapshots": snapshots.list_snapshots()})
+                hen = str(query.get("hen", ["nexhen"])[0] or "nexhen").strip().lower()
+                return self.send_json(200, {"ok": True, "hen": hen, "snapshots": snapshots.list_snapshots(hen)})
+            if route == "/api/saves/bulk/job":
+                return self.send_json(200, {"ok": True, "job": savebulk.job_status()})
+            if route == "/api/debugger":
+                return self.send_json(200, debugger.info(settings.load()))
+            if route == "/api/livecheats/status":
+                return self.send_json(200, livecheats.status(settings.load()))
             if route == "/api/app/update":
                 return self.send_json(200, appupdate.latest_release())
             if route == "/api/usb/drives":
@@ -424,6 +443,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, autoloader.host_status())
             if route == "/api/autoloader/autoload":
                 return self.send_json(200, autoloader.get_autoload(settings.load()))
+            if route == "/api/elnino/info":
+                return self.send_json(200, elnino.info())
+            if route == "/api/elnino/host":
+                return self.send_json(200, elnino.host_status())
+            if route == "/api/firmware":
+                return self.send_json(200, firmware.detect(settings.load()))
+            if route == "/api/autoloader/package":
+                cfg = settings.load()
+                return self.send_json(200, autoloader.package_plan(cfg, cfg.get("autoload_package", True)))
+            if route == "/api/patches/index":
+                result = patches.load_index(refresh=query.get("refresh", ["0"])[0] == "1")
+                result["sources"] = patches.sources()
+                return self.send_json(200, result)
+            if route == "/api/patches/context":
+                return self.send_json(200, patches.context(settings.load()))
+            if route == "/api/patches/ps5":
+                return self.send_json(200, patches.list_ps5(settings.load()))
             if route == "/api/selftest":
                 return self.send_json(200, selftest.run(settings.load()))
             if route == "/api/selftest/write":
@@ -539,20 +575,81 @@ class Handler(BaseHTTPRequestHandler):
                     "ok": True, "job": appusb.job_status(),
                     "message": "Stopping after the current file..." if stopped else "No app backup job is running.",
                 })
+            if route == "/api/ftp/find":
+                return self.send_json(200, ports.find_ftp(settings.load()))
             if route == "/api/hen/snapshots/save":
+                body = self.read_json()
+                hen = str(body.get("hen") or "nexhen").strip().lower()
                 cfg = settings.load()
-                return self.send_json(200, {"ok": True, "snapshot": snapshots.save_snapshot(cfg)})
+                snapshot = snapshots.save_snapshot(cfg, note=str(body.get("note") or ""), hen=hen)
+                return self.send_json(200, {"ok": True, "snapshot": snapshot})
             if route == "/api/hen/snapshots/restore":
                 body = self.read_json()
+                hen = str(body.get("hen") or "nexhen").strip().lower()
                 cfg = settings.load()
-                self._nexhen_write_guard(cfg)
-                result = snapshots.restore_snapshot(cfg, body.get("id"))
+                if hen == "nexhen":
+                    self._nexhen_write_guard(cfg)
+                result = snapshots.restore_snapshot(cfg, body.get("id"), hen=hen)
                 return self.send_json(200, {"ok": True, **result})
             if route == "/api/hen/snapshots/delete":
                 body = self.read_json()
-                return self.send_json(200, {"ok": True, **snapshots.delete_snapshot(body.get("id"))})
+                hen = str(body.get("hen") or "nexhen").strip().lower()
+                return self.send_json(200, {"ok": True, **snapshots.delete_snapshot(body.get("id"), hen=hen)})
+            if route == "/api/saves/bulk/start":
+                body = self.read_json()
+                return self.send_json(200, savebulk.start(
+                    settings.load(), refresh=body.get("refresh") is True, ids=body.get("ids"),
+                ))
+            if route == "/api/saves/bulk/cancel":
+                stopped = savebulk.cancel()
+                return self.send_json(200, {
+                    "ok": True, "job": savebulk.job_status(),
+                    "message": "Stopping the backup..." if stopped else "No save backup job is running.",
+                })
+            if route == "/api/livecheats/preview":
+                body = self.read_json()
+                meta = livecheats.load_file(
+                    str(body.get("source") or ""), str(body.get("format") or ""), str(body.get("file") or ""),
+                )
+                fmt = meta.get("format") or meta.get("fmt") or ""
+                cheat = livecheats.parse_cheat(fmt, meta.get("text") or "", meta.get("file") or "")
+                mods = [
+                    {"index": i, "name": m.get("name") or "", "description": m.get("description") or "",
+                     "steps": len(m.get("steps") or [])}
+                    for i, m in enumerate(cheat.get("mods") or [])
+                ]
+                return self.send_json(200, {
+                    "ok": True, "format": fmt, "file": meta.get("file") or "",
+                    "name": cheat.get("name") or "", "process": cheat.get("process") or "", "mods": mods,
+                })
+            if route == "/api/livecheats/apply":
+                body = self.read_json()
+                return self.send_json(200, livecheats.apply(
+                    settings.load(), str(body.get("source") or ""), str(body.get("format") or ""),
+                    str(body.get("file") or ""), title_id=str(body.get("titleId") or ""),
+                    mods=body.get("mods"), enable=body.get("enable") is not False,
+                ))
+            if route == "/api/livecheats/off":
+                body = self.read_json()
+                return self.send_json(200, livecheats.disable_all(settings.load(), str(body.get("titleId") or "")))
             if route == "/api/hen/restart":
                 return self.send_json(200, hens.restart(settings.load()))
+            if route == "/api/hen/etahen":
+                body = self.read_json()
+                return self.send_json(200, henconfig.save(settings.load(), "etahen", body.get("changes") or {}))
+            if route == "/api/hen/onionhen":
+                body = self.read_json()
+                return self.send_json(200, henconfig.save(settings.load(), "onionhen", body.get("changes") or {}))
+            if route == "/api/dlcemu/prepare":
+                body = self.read_json()
+                return self.send_json(200, dlcemu.prepare(
+                    str(body.get("game") or ""), body.get("dlc"), log=body.get("log") is True,
+                ))
+            if route == "/api/dlcemu/send":
+                body = self.read_json()
+                return self.send_json(200, dlcemu.setup(
+                    settings.load(), str(body.get("token") or ""), str(body.get("remote") or ""),
+                ))
             if route == "/api/cheats/send":
                 body = self.read_json()
                 result = cheats.send(
@@ -735,6 +832,44 @@ class Handler(BaseHTTPRequestHandler):
                     settings.load(), body.get("entries"),
                     destination=body.get("destination") or "ps5", mount=body.get("mount") or "",
                 ))
+            if route == "/api/elnino/download":
+                result = elnino.download()
+                history.add(
+                    "jailbreak", "ElNino tools", size=result.get("size"),
+                    sha256=result.get("sha256"), message=result.get("message"),
+                )
+                return self.send_json(200, result)
+            if route == "/api/elnino/host/start":
+                return self.send_json(200, elnino.host_start())
+            if route == "/api/elnino/host/stop":
+                return self.send_json(200, elnino.host_stop())
+            if route == "/api/autoloader/package":
+                body = self.read_json()
+                enabled = body.get("enabled")
+                if not isinstance(enabled, bool):
+                    raise ApiError(400, "The autoload package setting must be on or off.")
+                cfg = settings.save({"autoload_package": enabled})
+                result = autoloader.save_package(cfg, enabled)
+                history.add("autoloader", "Autoload package", message=result.get("message"))
+                return self.send_json(200, result)
+            if route == "/api/patches/send":
+                body = self.read_json()
+                result = patches.send(
+                    settings.load(),
+                    str(body.get("source") or ""), str(body.get("file") or ""),
+                    str(body.get("titleId") or ""),
+                    installed_version=str(body.get("version") or ""),
+                    target=str(body.get("target") or "auto"),
+                )
+                item = result.get("sent") or {}
+                history.add(
+                    "patch", item.get("file") or "", size=item.get("size"), sha256=item.get("sha256"),
+                    target=item.get("remote"), message=result.get("message"),
+                )
+                return self.send_json(200, result)
+            if route == "/api/patches/delete":
+                body = self.read_json()
+                return self.send_json(200, patches.remove(settings.load(), str(body.get("path") or "")))
             if route == "/api/history/clear":
                 history.clear()
                 return self.send_json(200, {"ok": True})

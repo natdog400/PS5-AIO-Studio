@@ -102,6 +102,12 @@ Thank you to all the developers and communities listed below.
 | TabShifter | xvvulcanvx | Tool | https://github.com/xvvulcanvx/ps5-tabshifter |
 | LiveShell | ZiZc3 | Tool | https://github.com/ZiZc3/LiveShell |
 | FuckDLPSTeam | AngelXex | Store | https://github.com/ProsperoApps/FuckDLPSTeam |
+| AniketosHEN | xS3Cx | HEN | https://github.com/xS3Cx/AniketosHEN |
+| ElKerninoStuff (kstuff for 14.xx) | Fenix46 | Tool | https://github.com/Fenix46/kstuff-ng-14.xx |
+| CALLiONE | SirenaGoloviy | Manager | https://github.com/grimmtroll2285-dot/callione |
+| OnionHEN FTP Server plugin | OnionBuddies | Server | https://github.com/OnionBuddies/onionHEN-ftpsrv-plugin |
+| PS5 Playtime Tracker | gowithme-club | Tool | https://github.com/gowithme-club/ps5-playtime-tracker |
+| PSBox Cloud Gaming | RafaelNGP | App | https://github.com/RafaelNGP/psbox-cloud-gaming |
 
 ## Cheat sources
 
@@ -191,6 +197,24 @@ inside the file, shown under **What's inside**).
 | AnchorPS5 | Kuroge | App | https://gbatemp.net/threads/anchorps5-browse-download-and-update-ps5-homebrew-from-your-pc.684934/ |
 | PlayBridge | ramalhoboss | App | https://github.com/ramalhoboss/PlayBridge |
 | Brewology: what is new (PS5) | Brewology | Guide | https://store.brewology.com/ps5/new/ |
+| PS5 jailbreak status by firmware | Better Gaming | Guide | https://bettergamingyt.com/ps5-jailbreak-status |
+| ElNino jailbreak page (14.00 to 14.42) | BreadJS | Jailbreak | https://breadjs.github.io/elnino/ |
+| Kraken jailbreak (14.00 and 14.10) | MotoSquid | Jailbreak | https://github.com/MotoSquid/PS5-Kraken-Jailbreak |
+| AniketosHEN | xS3Cx | HEN | https://github.com/xS3Cx/AniketosHEN |
+| Y2JB (YouTube jailbreak for 6.00 to 10.01) | Gezine | Jailbreak | https://github.com/Gezine/Y2JB |
+| UMTX jailbreak (up to 5.50) | PS5Dev | Jailbreak | https://github.com/PS5Dev/PS5-UMTX-Jailbreak |
+| ElKerninoStuff (kstuff for 14.00 to 14.42) | Fenix46 | HEN | https://github.com/Fenix46/kstuff-ng-14.xx |
+| PS5 Dump Forge | quer3q | Tool | https://github.com/quer3q/ps5-dump-forge |
+| PS5 PKG Tool (Windows) | pearlxcore | Tool | https://github.com/pearlxcore/PS5PKGTool |
+| dlc_emu | drakmor | Tool | https://github.com/drakmor/dlc_emu |
+| PS5 DLC Tool | Twinnybum | Tool | https://github.com/Twinnybum/PS5-DLC-TOOL |
+| exFAT Image Builder | kerrdec97 | Tool | https://github.com/kerrdec97/ps5-exfat-builder |
+| MaxPack | DeLFuS77 | Tool | https://github.com/DeLFuS77/maxpack |
+| PS5 Playtime Tracker | gowithme-club | Tool | https://github.com/gowithme-club/ps5-playtime-tracker |
+| BrowserPS5 | ramalhoboss | App | https://github.com/ramalhoboss/browserps5 |
+| OnionHEN FTP Server plugin | OnionBuddies | HEN | https://github.com/OnionBuddies/onionHEN-ftpsrv-plugin |
+| OnionHEN ShadowMount+ plugin | OnionBuddies | HEN | https://github.com/OnionBuddies/onionHEN-shadowmountplus-plugin |
+| OnionHEN DPI v2 plugin | OnionBuddies | HEN | https://github.com/OnionBuddies/onionHEN-dpiv2-plugin |
 
 ## Tools and libraries
 

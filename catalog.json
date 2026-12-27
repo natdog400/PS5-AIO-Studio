@@ -988,6 +988,68 @@
       "repo": "maxjivi05/PS5-Tools",
       "asset": "^ps5-tools\\.elf$",
       "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "aniketoshen",
+      "name": "AniketosHEN",
+      "author": "xS3Cx",
+      "category": "HEN",
+      "description": "Homebrew enabler for firmware 14.00 and 14.10. The Kraken jailbreak chain loads it after the exploit.",
+      "repo": "xS3Cx/AniketosHEN",
+      "asset": "^AniketosHEN\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "elkerninostuff",
+      "name": "ElKerninoStuff (kstuff for 14.xx)",
+      "author": "Fenix46",
+      "category": "Tool",
+      "description": "kstuff build for firmware 14.00 to 14.42. It lets your own game backups start on 14.xx, where the normal kstuff stops at 13.60. Load it after the exploit.",
+      "repo": "Fenix46/kstuff-ng-14.xx",
+      "asset": "^kstuff\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "callione",
+      "name": "CALLiONE",
+      "author": "SirenaGoloviy",
+      "category": "Manager",
+      "description": "Dashboard that keeps system FPKGs, Kraken and ShadowMount together in one app on the PS5.",
+      "repo": "grimmtroll2285-dot/callione",
+      "asset": "^CALLiONE-.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "onionhen-ftpsrv-plugin",
+      "name": "OnionHEN FTP Server plugin",
+      "author": "OnionBuddies",
+      "category": "Server",
+      "description": "FTP server plugin for OnionHEN. Goes in /data/OnionHEN/plugins as FTPS00001.elf; OnionHEN starts it and adds its settings page. Default port 1337.",
+      "repo": "OnionBuddies/onionHEN-ftpsrv-plugin",
+      "asset": "^FTPS00001\\.elf$",
+      "install_dir": "/data/OnionHEN/plugins"
+    },
+    {
+      "id": "ps5-playtime-tracker",
+      "name": "PS5 Playtime Tracker",
+      "author": "gowithme-club",
+      "category": "Tool",
+      "description": "Records your play sessions, hours and trophies for PS5 and PS4 games and syncs them to a free gowithme.club profile. The console shows a six-digit link code in Media.",
+      "repo": "gowithme-club/ps5-playtime-tracker",
+      "asset": "^gowithme\\.club_v.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
+    },
+    {
+      "id": "psbox-cloud-gaming",
+      "name": "PSBox Cloud Gaming",
+      "author": "RafaelNGP",
+      "category": "Media",
+      "kind": "app",
+      "app_id": "PPSA99810",
+      "description": "Xbox Cloud Gaming app for the PS5 with achievements synced to trophies. Native app ZIP (PPSA99810); needs ShadowMountPlus to show on the home screen.",
+      "repo": "RafaelNGP/psbox-cloud-gaming",
+      "asset": "^PPSA99810\\.zip$",
+      "install_dir": "/data/homebrew"
     }
   ]
 }

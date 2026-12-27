@@ -28,6 +28,7 @@ import posixpath
 import re
 import time
 import urllib.error
+import uuid
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -60,10 +61,10 @@ HEN_CHEATS = {
     "onionhen": {"label": "OnionHEN", "root": "/data/OnionHEN/cheats"},
 }
 
-TITLE_RE = re.compile(r"^[A-Z]{4}\d{5}$")
+TITLE_RE = re.compile(r"^[A-Z]{4}\d{5}\Z")
 # TITLEID_VERSION[_PROCESS_OR_SOURCE].json|shn|mc4, for example
 # PPSA01284_03.000.005_c25bb643.json or CUSA001234_01.01.shn.
-FILE_RE = re.compile(r"^([A-Z]{4}\d{5})_([0-9][0-9.]*)(?:_([^/\\\x00]+?))?\.(json|shn|mc4)$")
+FILE_RE = re.compile(r"^([A-Z]{4}\d{5})_([0-9][0-9.]*)(?:_([^/\\\x00]+?))?\.(json|shn|mc4)\Z")
 
 
 class CheatsError(Exception):
@@ -193,7 +194,7 @@ def _read_index_cache():
 def _write_index_cache(stamp, entries):
     os.makedirs(_cheats_dir(), exist_ok=True)
     path = index_path()
-    tmp = path + ".part"
+    tmp = path + ".%s.part" % uuid.uuid4().hex[:8]
     try:
         with open(tmp, "w", encoding="utf-8") as handle:
             json.dump({"time": stamp, "entries": entries}, handle, separators=(",", ":"))
@@ -214,6 +215,7 @@ def load_index(refresh=False):
     jobs = [(src, fmt) for src in SOURCES for fmt in FORMATS]
     fetched = []
     errors = []
+    failed = set()
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         futures = {pool.submit(_fetch_text, _index_url(src, fmt)): (src, fmt) for src, fmt in jobs}
         for future in concurrent.futures.as_completed(futures):
@@ -222,15 +224,24 @@ def load_index(refresh=False):
                 text = future.result()
             except CheatsError as exc:
                 errors.append("%s %s list: %s" % (src["name"], fmt, exc))
+                failed.add((src["id"], fmt))
                 continue
             except Exception as exc:  # keep the other lists when one fails
                 errors.append("%s %s list: %s" % (src["name"], fmt, exc))
+                failed.add((src["id"], fmt))
                 continue
             fetched.extend(parse_index(text, src["id"], fmt))
     if fetched:
         stamp = time.time()
+        entries = list(fetched)
+        if cached and failed:
+            # Keep the saved rows of a list that failed now, so its games do not vanish.
+            entries.extend(
+                entry for entry in cached["entries"]
+                if (entry["source"], entry["format"]) in failed
+            )
         entries = sorted(
-            fetched,
+            entries,
             key=lambda item: (item["game"].lower(), item["titleId"], item["source"], item["format"], item["file"]),
         )
         _write_index_cache(stamp, entries)
@@ -455,7 +466,9 @@ def context(cfg):
         with ftpclient.PS5FTP(cfg, timeout=8) as client:
             titles = _read_titles(client)
     except ftpclient.FTPError as exc:
-        notes.append("PS5 FTP: %s" % exc)
+        note = "PS5 FTP: %s" % exc
+        if note not in notes:
+            notes.append(note)
     library = _dumper_library(cfg)
     running = []
     if library:
@@ -525,7 +538,7 @@ def ensure_local(entry):
         detail = (" " + errors[-1]) if errors else ""
         raise CheatsError("Could not download %s from GitHub.%s" % (name[:80], detail))
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".part"
+    tmp = path + ".%s.part" % uuid.uuid4().hex[:8]
     try:
         with open(tmp, "wb") as handle:
             handle.write(data)
