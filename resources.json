@@ -194,8 +194,9 @@
       "category": "App",
       "author": "phantomptr",
       "description": "PC, phone and browser app with a PS5 helper: upload, install, browse files, back up, convert and dump. Firmware 1.00 to 14.10.",
-      "how": "Get the app from the GitHub releases and read its PS5 setup steps. On the console card press Send helper; the helper listens on port 9120.",
-      "url": "https://github.com/phantomptr/ps5upload"
+      "how": "Press Install on ps5upload in the Store (helper payload, port 9120) or press Send helper in the app. Get the PC, phone or browser app (v14.0.10) from the GitHub releases.",
+      "url": "https://github.com/phantomptr/ps5upload",
+      "store": "ps5upload"
     },
     {
       "id": "alembic",
@@ -340,7 +341,7 @@
       "category": "Manager",
       "author": "LightningMods",
       "description": "Home screen launcher and file manager from the PS4 and PS5 homebrew scene.",
-      "how": "Check the GitHub release files for a PS5 build that matches your firmware.",
+      "how": "The GitHub releases have no files, so get a PS5 build from the repo or the scene. Put the app folder in /data/homebrew with ShadowMountPlus on and open it once (daemon at /system/vsh/app/ITEM00002).",
       "url": "https://github.com/LightningMods/Itemzflow"
     },
     {
@@ -426,8 +427,9 @@
       "category": "App",
       "author": "RafaelNGP",
       "description": "Xbox Cloud Gaming app for a jailbroken PS5, with achievements synced to trophies.",
-      "how": "Get the package from the GitHub releases and follow the README setup steps.",
-      "url": "https://github.com/RafaelNGP/psbox-cloud-gaming"
+      "how": "Press Install on PSBox Cloud Gaming in the Store (app ZIP PPSA99810 goes to /data/homebrew; ShadowMountPlus shows the tile). Sign in with a Microsoft account that has Game Pass cloud gaming.",
+      "url": "https://github.com/RafaelNGP/psbox-cloud-gaming",
+      "store": "psbox-cloud-gaming"
     },
     {
       "id": "pswloader",
@@ -442,10 +444,11 @@
       "id": "ps5-linux-loader",
       "name": "PS5 Linux Loader",
       "category": "App",
-      "author": "EchoStretch",
+      "author": "ps5-linux",
       "description": "Experimental payload that boots a custom Linux bootloader on a compatible PS5.",
-      "how": "Read the README carefully before you try it. It is for testing and development.",
-      "url": "https://github.com/EchoStretch/ps5-linux-loader"
+      "how": "Press Install on PS5 Linux Loader in the Store (payload ps5-linux-loader.elf; v2.5). Firmware 3.00 to 7.61 and 11.00 to 13.60 on PS5 Phat and Slim. Flash a ps5-linux image to a USB drive of 64 GB or more, plug it into a back USB port and start the loader. Read the README first.",
+      "url": "https://github.com/ps5-linux/ps5-linux-loader",
+      "store": "ps5-linux-loader"
     },
     {
       "id": "brewology",
@@ -516,8 +519,9 @@
       "category": "Guide",
       "author": "itsPLK",
       "description": "Developer tool that sends and runs JavaScript payloads on port 9027. The WebKit Autoloader is based on it.",
-      "how": "Read the README on GitHub. It is for payload developers.",
-      "url": "https://github.com/itsPLK/ps5-webkit-remote-loader"
+      "how": "Install WebKit Remote Loader from the Store (installer ELF, adds a home screen app). Start the host from the GitHub release (.exe on Windows or host.py; DNS 53 and HTTPS 443). Payloads go over port 9027; firmware 3.00 to 13.60.",
+      "url": "https://github.com/itsPLK/ps5-webkit-remote-loader",
+      "store": "webkit-remote-loader"
     },
     {
       "id": "reddit-ps5homebrew",
@@ -878,6 +882,86 @@
       "description": "Direct Package Installer v2 for OnionHEN: install packages from a PC or phone browser at http://PS5-IP:12800.",
       "how": "Download DPIV00001.elf from GitHub, put it in /data/OnionHEN/plugins and open port 12800 in a browser.",
       "url": "https://github.com/OnionBuddies/onionHEN-dpiv2-plugin"
+    },
+    {
+      "id": "retroarch-ps5",
+      "name": "RetroArch (PS5)",
+      "category": "App",
+      "author": "mihawk-99",
+      "description": "RetroArch for the PS5 with 35 cores for 44 classic systems (PS1, PS2, SNES, Saturn and more). Still in beta; about 1.5 GB.",
+      "how": "Press Install in the Store (app ZIP PPSA99169 goes to /data/homebrew). Needs kstuff and ShadowMountPlus 1.7 or later. Add your own game backups and BIOS files.",
+      "url": "https://github.com/mihawk-99/PS5_RetroArch",
+      "store": "retroarch-ps5"
+    },
+    {
+      "id": "psswanstation",
+      "name": "PSSwanStation",
+      "category": "App",
+      "author": "Press5elect",
+      "description": "SwanStation PlayStation 1 emulator for the PS5 (DuckStation based).",
+      "how": "Press Install in the Store (app ZIP PPSA99248 goes to /data/homebrew). Needs kstuff and ShadowMountPlus. Bring your own PS1 backups and BIOS.",
+      "url": "https://github.com/Press5elect/PSSwanStation",
+      "store": "psswanstation"
+    },
+    {
+      "id": "crux2",
+      "name": "Crux2",
+      "category": "App",
+      "author": "Press5elect",
+      "description": "PlayStation 2 emulator for the PS5, a port of PCSX2.",
+      "how": "Press Install in the Store (app ZIP PPSA99249 goes to /data/homebrew). Needs kstuff and ShadowMountPlus. Bring your own PS2 backups and BIOS.",
+      "url": "https://github.com/Press5elect/Crux2",
+      "store": "crux2"
+    },
+    {
+      "id": "psflycast",
+      "name": "PSFlyCast",
+      "category": "App",
+      "author": "Press5elect",
+      "description": "Sega Dreamcast, NAOMI, NAOMI 2 and Atomiswave emulator for the PS5.",
+      "how": "Press Install in the Store (app ZIP PPSA99247 goes to /data/homebrew). Needs ShadowMountPlus. Bring your own game backups.",
+      "url": "https://github.com/Press5elect/PSFlyCast",
+      "store": "psflycast"
+    },
+    {
+      "id": "ogbox",
+      "name": "OGBox",
+      "category": "App",
+      "author": "Press5elect",
+      "description": "Original Xbox compatibility layer for the PS5: runs original Xbox games with native execution and system-level translation.",
+      "how": "Press Install in the Store (app ZIP PPSA99251 goes to /data/homebrew). Bring your own game files.",
+      "url": "https://github.com/Press5elect/OGBox",
+      "store": "ogbox"
+    },
+    {
+      "id": "porpoise",
+      "name": "Porpoise",
+      "category": "App",
+      "author": "elripalda",
+      "description": "GameCube and Wii emulator for the PS5, powered by Dolphin, with a cover-flow library.",
+      "how": "Press Install in the Store (app ZIP PPSA99764 goes to /data/homebrew). Needs etaHEN, kstuff and ShadowMountPlus 1.7 beta 4 or newer.",
+      "url": "https://github.com/elripalda/Porpoise",
+      "store": "porpoise"
+    },
+    {
+      "id": "vlc-ps5",
+      "name": "VLC for PS5",
+      "category": "App",
+      "author": "ZiZc3",
+      "description": "VLC 3.0 as a native PS5 app with a controller-first interface for your own films, series and music.",
+      "how": "Press Install in the Store (app ZIP PPSA85300 goes to /data/homebrew). Needs kstuff and ShadowMountPlus.",
+      "url": "https://github.com/ZiZc3/VLC",
+      "store": "vlc-ps5"
+    },
+    {
+      "id": "emby5",
+      "name": "Emby5",
+      "category": "App",
+      "author": "bornaradusin",
+      "description": "Native Emby and Jellyfin client for the PS5: films, shows, music, Live TV and Seerr requests from your own server.",
+      "how": "Press Install in the Store (app ZIP PPSA99515 goes to /data/homebrew). Needs ShadowMountPlus.",
+      "url": "https://github.com/bornaradusin/Emby5",
+      "store": "emby5"
     }
   ]
 }

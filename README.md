@@ -43,6 +43,22 @@ New in v1.13 (2026-12-27, source; the v1.13 Windows .exe is not built yet):
   cheats card on the Cheats page load a JSON or SHN cheat file of the selected game, turn
   one cheat on or off in the running game with read-back check and rollback, and turn all
   live cheats off. ps5debug-NG is in the Store. Local tests only; not run on a real PS5.
+- **Trophy read and backup**: new `ps5link/trophies.py` and a Trophies card on Saves & Media.
+  Reads `/user/home/<user>/trophy2` (PS5) and `trophy` (PS4) over FTP, copies them to
+  `data/backups/trophies` with size checks, lists and deletes PC copies. Read-only on the
+  PS5. 14 tests in `tests/test_trophies.py`.
+- **Telemetry history and Prometheus text**: new `ps5link/telemetry.py` and a Telemetry
+  history card on Monitor. Stores samples from ps5-exporter in `data/telemetry.json` (up to
+  1,440 samples, 24 hours) and serves the latest values as Prometheus text at `/metrics`.
+  22 tests in `tests/test_telemetry.py`.
+- **Playtime tracker**: new `ps5link/playtime.py` and a Playtime tracker card on Monitor.
+  Checks the running game every 15 to 60 s (ps5-exporter, then the shsrv process list) and
+  keeps totals per game in `data/playtime.json`. 16 tests in `tests/test_playtime.py`.
+- **More Store and Guide entries**: Store has 112 built-in items (RetroArch, PSSwanStation,
+  Crux2, PSFlyCast, OGBox, Porpoise, VLC, Emby5, WebKit Remote Loader v0.3.2 ELF); Guides
+  catalog has 26 entries (Linux on PS5, PS5Upload, WebKit Remote Loader, PSBox setup,
+  Itemzflow, Emulators) and `resources.json` has 103 built-in guides. Itemzflow has a guide
+  only (no release files on GitHub). Release assets were checked live on 2026-12-27.
 
 New in v1.12:
 

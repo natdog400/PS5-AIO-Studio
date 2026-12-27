@@ -1166,6 +1166,60 @@
         </div>
         <div id="fan-info" class="muted small"></div>
       </div>
+      <div class="card pop" style="--d:160ms">
+        <div class="card-head">
+          <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-pulse"/></svg></div>
+          <div class="head-text">
+            <h2>Telemetry history</h2>
+            <p class="muted small">Takes samples from ps5-exporter and keeps the last 24 hours on this PC in <code>data/telemetry.json</code>. The app also serves the last sample as Prometheus text at <code>/metrics</code>. Nothing here changes the console.</p>
+          </div>
+          <span id="tel-pill" class="pill">0</span>
+        </div>
+        <div class="saves-bulk">
+          <div class="card-foot" style="justify-content:flex-start">
+            <select id="tel-hours" class="input input-inline">
+              <option value="1">Last 1 hour</option>
+              <option value="6" selected>Last 6 hours</option>
+              <option value="24">Last 24 hours</option>
+            </select>
+            <button id="tel-sample" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Take sample now</span></button>
+            <button id="tel-refresh" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+            <button id="tel-clear" class="btn btn-soft danger" type="button"><svg class="icon"><use href="#i-trash"/></svg><span>Clear history</span></button>
+            <a id="tel-metrics" class="btn btn-ghost btn-sm" href="/metrics" target="_blank" rel="noopener"><svg class="icon"><use href="#i-link"/></svg><span>Open /metrics</span></a>
+          </div>
+          <div id="tel-note" class="muted small"></div>
+        </div>
+        <div id="tel-stats" class="stat-grid mon-grid"></div>
+        <div id="tel-list" class="games-list"></div>
+      </div>
+      <div class="card pop" style="--d:240ms">
+        <div class="card-head">
+          <div class="head-icon tint-violet"><svg class="icon"><use href="#i-clock"/></svg></div>
+          <div class="head-text">
+            <h2>Playtime tracker</h2>
+            <p class="muted small">Watches which game runs on the PS5 while the app is open and adds the time to <code>data/playtime.json</code>. It reads ps5-exporter (port 9100) first, then the shsrv process list (port 2323). Nothing here changes the console. Close the app or press Stop to end the session.</p>
+          </div>
+          <span id="play-pill" class="badge b-gray">Stopped</span>
+        </div>
+        <div class="saves-bulk">
+          <div class="card-foot" style="justify-content:flex-start">
+            <select id="play-interval" class="input input-inline">
+              <option value="15">Check every 15 s</option>
+              <option value="30" selected>Check every 30 s</option>
+              <option value="60">Check every 60 s</option>
+            </select>
+            <button id="play-start" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Start tracking</span></button>
+            <button id="play-stop" class="btn btn-soft danger" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg><span>Stop</span></button>
+            <button id="play-refresh" class="btn btn-soft" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+          </div>
+          <div id="play-note" class="muted small"></div>
+        </div>
+        <div class="saves-pc-head">
+          <div><b>Playtime on this PC</b><span class="muted small" id="play-total"></span></div>
+          <span id="play-count" class="pill">0</span>
+        </div>
+        <div id="play-list" class="games-list"></div>
+      </div>
     </section>
 
     <!-- Saves and media -->
@@ -1219,6 +1273,27 @@
         </div>
         <div id="media-notice" class="notice soft" hidden></div>
         <div id="media-list" class="games-list"></div>
+      </div>
+      <div class="card pop" style="--d:160ms">
+        <div class="card-head">
+          <div class="head-icon tint-amber"><svg class="icon"><use href="#i-archive"/></svg></div>
+          <div class="head-text">
+            <h2>Trophies (read and backup)</h2>
+            <p class="muted small">Reads the trophy folders from <code>/user/home/&lt;user&gt;/trophy2</code> (PS5) and <code>/user/home/&lt;user&gt;/trophy</code> (PS4) over FTP and copies them to this PC in <code>data/backups/trophies</code>. Read-only: it never changes trophies or unlocks anything on the PS5.</p>
+          </div>
+          <div class="queue-head-actions">
+            <span id="trophies-pc-count" class="pill">0</span>
+            <button id="trophies-scan" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-eye"/></svg><span>Check trophies on PS5</span></button>
+            <button id="trophies-backup" class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-download"/></svg><span>Back up all trophies</span></button>
+          </div>
+        </div>
+        <div id="trophies-note" class="muted small"></div>
+        <div id="trophies-list" class="games-list"></div>
+        <div class="saves-pc-head">
+          <div><b>Trophy backups on this PC</b><span class="muted small">Saved in <code>data/backups/trophies</code>.</span></div>
+          <span id="trophies-pc-pill" class="pill">0</span>
+        </div>
+        <div id="trophies-pc-list" class="games-list"></div>
       </div>
     </section>
 

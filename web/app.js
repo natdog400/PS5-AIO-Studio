@@ -54,6 +54,9 @@ const state = {
   guides: { items: [], loaded: false, error: "", q: "", cat: "All", pinned: false, check: { loading: false, results: {}, error: "" } },
   files: { path: "/", entries: [], bookmarks: [], selected: new Set(), sizes: {}, uploads: [] },
   monitor: { data: null, fan: null, timer: null, busy: false, time: 0 },
+  telemetry: { data: null, hours: 6, busy: false, error: "" },
+  playtime: { job: null, history: null, timer: null, busy: false, error: "", loaded: false },
+  trophies: { scan: null, backups: [], error: "", note: "", busy: false, loaded: false },
   saves: { data: null, job: null, timer: null, loaded: false, error: "", busy: "", notified: 0, bulk: null, bulkNotified: 0 },
   media: { items: [], total: 0, counts: {}, truncated: false, loaded: false, error: "", loading: false },
   launch: { titles: [], loaded: false, error: "", sources: [] },
@@ -6342,12 +6345,344 @@ function startMonitorPolling() {
   state.monitor.timer = setInterval(() => {
     if (state.page === "monitor" && !document.hidden) loadMonitor();
   }, 4000);
+  state.playtime.timer = setInterval(() => {
+    if (state.page === "monitor" && !document.hidden) loadPlaytime(true);
+  }, 10000);
 }
 
 function stopMonitorPolling() {
   if (state.monitor.timer) {
     clearInterval(state.monitor.timer);
     state.monitor.timer = null;
+  }
+  if (state.playtime.timer) {
+    clearInterval(state.playtime.timer);
+    state.playtime.timer = null;
+  }
+}
+
+/* ---------- telemetry history ---------- */
+
+function fmtNum(value, unit) {
+  if (value == null || value === "" || !isFinite(Number(value))) return "-";
+  return Number(value).toFixed(1) + (unit || "");
+}
+
+function renderTelemetry() {
+  const t = state.telemetry;
+  const data = t.data || {};
+  const samples = data.samples || [];
+  const stats = data.stats || {};
+  const pill = $("#tel-pill");
+  if (pill) pill.textContent = String(data.count != null ? data.count : samples.length);
+  const note = $("#tel-note");
+  if (note) {
+    note.textContent = t.error ? t.error : (t.busy ? "Reading telemetry history..." : "Samples stay on this PC. Press Take sample now to add one from ps5-exporter; the Monitor refresh does not add samples.");
+  }
+  const box = $("#tel-stats");
+  if (box) {
+    const cards = [];
+    const stat = (key, title, unit, ic, tint) => {
+      const s = stats[key];
+      if (!s) return;
+      cards.push(monCard(title, "avg " + fmtNum(s.avg, unit), "min " + fmtNum(s.min, unit) + " / max " + fmtNum(s.max, unit), tint, ic));
+    };
+    stat("hottest", "Hottest temp", " \u00b0C", "pulse", "tint-cyan");
+    stat("fan", "Fan", " %", "cpu", "tint-violet");
+    stat("cpu", "CPU load", " %", "cpu", "tint-blue");
+    stat("power", "Power", " W", "bolt", "tint-amber");
+    box.innerHTML = cards.length ? cards.join("") : '<div class="empty-state">' + icon("pulse") + "<b>No samples yet</b><span>Start ps5-exporter on the PS5, then press Take sample now.</span></div>";
+  }
+  const list = $("#tel-list");
+  if (list) {
+    const rows = samples.slice(-20).reverse();
+    list.innerHTML = rows.length ? rows.map((s) => {
+      const when = s.t ? new Date(s.t * 1000).toLocaleString() : "";
+      const parts = [];
+      if (s.hottest != null) parts.push("hottest " + fmtNum(s.hottest, " \u00b0C"));
+      if (s.fan != null) parts.push("fan " + fmtNum(s.fan, " %"));
+      if (s.cpu != null) parts.push("CPU " + fmtNum(s.cpu, " %"));
+      if (s.power != null) parts.push("power " + fmtNum(s.power, " W"));
+      if (s.fps != null) parts.push(s.fps + " fps");
+      if (s.game) parts.push("game " + s.game);
+      return `<div class="games-row"><div class="games-row-text"><div class="games-row-title"><b>${esc(when)}</b></div><div class="games-row-sub muted small">${esc(parts.join(" \u00b7 ") || "No values")}</div></div></div>`;
+    }).join("") : "";
+  }
+}
+
+async function loadTelemetry() {
+  const t = state.telemetry;
+  if (t.busy) return;
+  t.busy = true;
+  renderTelemetry();
+  try {
+    t.data = await api("/api/telemetry?hours=" + encodeURIComponent(String(t.hours || 6)));
+    t.error = "";
+  } catch (e) {
+    t.error = e.message;
+  }
+  t.busy = false;
+  renderTelemetry();
+}
+
+async function sampleTelemetry(btn) {
+  const t = state.telemetry;
+  const old = btn ? btn.innerHTML : "";
+  if (btn) { if (btn.disabled) return; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Reading...</span>'; }
+  try {
+    const res = await postJSON("/api/telemetry/sample", {});
+    toast("Sample stored (" + (res.count || 0) + " of " + (res.max || 0) + " kept).", "ok");
+    t.hours = Number(($("#tel-hours") || {}).value) || t.hours;
+    await loadTelemetry();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = old; }
+}
+
+async function clearTelemetry(btn) {
+  if (btn && btn.disabled) return;
+  if (!confirm("Delete all telemetry samples on this PC? The PS5 is not changed.")) return;
+  try {
+    const res = await postJSON("/api/telemetry/clear", {});
+    toast(res.message || "Telemetry history cleared.", "ok");
+    await loadTelemetry();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+}
+
+/* ---------- playtime tracker ---------- */
+
+function fmtDuration(total) {
+  let s = Math.max(0, Math.round(Number(total) || 0));
+  const h = Math.floor(s / 3600); s -= h * 3600;
+  const m = Math.floor(s / 60); s -= m * 60;
+  if (h) return h + " h " + m + " min";
+  if (m) return m + " min " + s + " s";
+  return s + " s";
+}
+
+function renderPlaytime() {
+  const p = state.playtime;
+  const job = p.job || {};
+  const hist = p.history || {};
+  const active = !!job.active;
+  const pill = $("#play-pill");
+  if (pill) {
+    pill.className = "badge " + (active ? (job.tracking ? "b-green" : "b-amber") : "b-gray");
+    pill.textContent = active ? (job.tracking ? "Tracking" : "Waiting for a game") : "Stopped";
+  }
+  const start = $("#play-start"), stop = $("#play-stop");
+  if (start) start.disabled = active || p.busy;
+  if (stop) stop.hidden = !active;
+  const note = $("#play-note");
+  if (note) {
+    const parts = [];
+    if (p.error) parts.push(p.error);
+    if (active) {
+      parts.push(job.tracking && job.game ? "Now: " + (job.game.name || job.game.titleId || "game") + " \u2014 " + fmtDuration(job.elapsed) + " this session (check every " + job.interval + " s)." : (job.message || "Waiting for a game on the PS5..."));
+      if (job.error) parts.push(job.error);
+    } else {
+      parts.push("Press Start tracking to record playtime while the app is open.");
+    }
+    note.textContent = parts.join(" ");
+  }
+  const total = $("#play-total");
+  if (total) total.textContent = hist.games ? (hist.games + " game(s), " + fmtDuration(hist.totalSeconds || 0) + " in total") : "";
+  const count = $("#play-count");
+  if (count) count.textContent = String((hist.items || []).length);
+  const list = $("#play-list");
+  if (list) {
+    const items = hist.items || [];
+    list.innerHTML = items.length ? items.map((it) => `
+      <div class="games-row">
+        <div class="games-row-text">
+          <div class="games-row-title"><b>${esc(it.name || it.titleId || it.key)}</b>${it.titleId ? '<span class="badge b-blue">' + esc(it.titleId) + "</span>" : ""}</div>
+          <div class="games-row-sub muted small">${esc(fmtDuration(it.seconds))} \u00b7 ${it.sessions || 0} session(s)${it.lastPlayed ? " \u00b7 last " + esc(it.lastPlayed) : ""}</div>
+        </div>
+        <div class="games-row-side">
+          <button class="btn btn-soft btn-sm danger" type="button" data-play-reset="${esc(it.key)}">${icon("trash")}<span>Reset</span></button>
+        </div>
+      </div>`).join("") : '<div class="empty-state">' + icon("clock") + "<b>No playtime recorded yet</b><span>Start tracking, then start a game on the PS5.</span></div>";
+  }
+}
+
+async function loadPlaytime(quiet) {
+  const p = state.playtime;
+  if (p.busy) return;
+  p.busy = true;
+  const [s, h] = await Promise.allSettled([api("/api/playtime"), api("/api/playtime/history")]);
+  if (s.status === "fulfilled") { p.job = s.value.job || {}; p.error = ""; }
+  else if (!quiet) p.error = s.reason.message;
+  if (h.status === "fulfilled") p.history = h.value;
+  p.busy = false;
+  p.loaded = true;
+  renderPlaytime();
+}
+
+async function startPlaytime(btn) {
+  const p = state.playtime;
+  if (btn && btn.disabled) return;
+  const old = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Starting...</span>'; }
+  try {
+    const sel = $("#play-interval");
+    const interval = Number(sel ? sel.value : 30) || 30;
+    const res = await postJSON("/api/playtime/start", { interval });
+    p.job = res.job || {};
+    p.error = "";
+    toast("Playtime tracking started (check every " + (p.job.interval || interval) + " s).", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = old; }
+  renderPlaytime();
+}
+
+async function stopPlaytime(btn) {
+  const p = state.playtime;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Stopping...</span>'; }
+  try {
+    const res = await postJSON("/api/playtime/stop", {});
+    p.job = res.job || {};
+    toast("Playtime tracking stopped.", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  await loadPlaytime(true);
+}
+
+async function resetPlaytime(btn) {
+  const key = btn.dataset.playReset || "";
+  if (!confirm("Delete the recorded playtime for this game on this PC?")) return;
+  btn.disabled = true;
+  try {
+    const res = await postJSON("/api/playtime/reset", { key });
+    toast(res.message || "Playtime reset.", "ok");
+    await loadPlaytime(true);
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+  }
+}
+
+/* ---------- trophies (read-only on the PS5) ---------- */
+
+function renderTrophies() {
+  const t = state.trophies;
+  const note = $("#trophies-note");
+  if (note) {
+    note.textContent = t.error ? t.error : (t.note || "Check reads the trophy folders over FTP. Back up copies them to this PC; the PS5 is not changed.");
+  }
+  const list = $("#trophies-list");
+  if (list) {
+    const pending = t.busy;
+    const scan = t.scan;
+    if (!scan) {
+      list.innerHTML = '<div class="empty-state">' + icon("archive") + "<b>No trophy list yet</b><span>Press Check trophies on PS5 to read the trophy folders.</span></div>";
+    } else {
+      const users = scan.users || [];
+      list.innerHTML = users.length ? users.map((u) => {
+        const names = (u.trophies || []).map((x) => x.id + " (" + x.files + " files, " + fmtBytes(x.size) + ")").join(", ");
+        return `
+        <div class="games-row">
+          <div class="games-row-text">
+            <div class="games-row-title"><b>User ${esc(u.user)}</b><span class="badge ${u.platform === "ps5" ? "b-blue" : "b-gray"}">${u.platform === "ps5" ? "PS5" : "PS4"}</span></div>
+            <div class="games-row-sub muted small">${(u.trophies || []).length} trophy folder(s) &middot; ${fmtBytes(u.size)}<br>${esc(names)}</div>
+          </div>
+          <div class="games-row-side">
+            <button class="btn btn-soft btn-sm" type="button" data-trophy-backup="1" data-user="${esc(u.user)}" data-platform="${esc(u.platform)}"${pending ? " disabled" : ""}>${icon("download")}<span>Back up</span></button>
+          </div>
+        </div>`;
+      }).join("") : '<div class="empty-state">' + icon("archive") + "<b>No trophy folders found</b><span>Looked in /user/home on the PS5. Check the FTP connection.</span></div>";
+    }
+  }
+  const pcList = $("#trophies-pc-list");
+  const backups = t.backups || [];
+  const pcCount = $("#trophies-pc-count"), pcPill = $("#trophies-pc-pill");
+  if (pcCount) pcCount.textContent = String(backups.length);
+  if (pcPill) pcPill.textContent = String(backups.length);
+  if (pcList) {
+    pcList.innerHTML = backups.length ? backups.map((b) => `
+      <div class="games-row">
+        <div class="games-row-text">
+          <div class="games-row-title"><b>${esc(b.id)}</b><span class="badge ${b.platform === "ps5" ? "b-blue" : "b-gray"}">${b.platform === "ps5" ? "PS5" : "PS4"}</span></div>
+          <div class="games-row-sub muted small">User ${esc(b.user)} &middot; ${b.files} files &middot; ${fmtBytes(b.size)}</div>
+        </div>
+        <div class="games-row-side">
+          <button class="btn btn-soft btn-sm danger" type="button" data-trophy-del="1" data-user="${esc(b.user)}" data-platform="${esc(b.platform)}" data-id="${esc(b.id)}">${icon("trash")}<span>Delete</span></button>
+        </div>
+      </div>`).join("") : '<div class="empty-state">' + icon("archive") + "<b>No trophy backups on this PC</b><span>Press Back up all trophies to copy them here.</span></div>";
+  }
+}
+
+async function loadTrophies() {
+  const t = state.trophies;
+  try {
+    const res = await api("/api/trophies");
+    t.backups = res.folders || [];
+  } catch (e) {
+    t.backups = [];
+  }
+  t.loaded = true;
+  renderTrophies();
+}
+
+async function scanTrophies(btn) {
+  const t = state.trophies;
+  const old = btn ? btn.innerHTML : "";
+  if (btn) { if (btn.disabled) return; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Reading...</span>'; }
+  t.error = "";
+  try {
+    t.scan = await postJSON("/api/trophies/scan", {});
+    const users = t.scan.users || [];
+    const folders = users.reduce((n, u) => n + (u.trophies || []).length, 0);
+    t.note = "Found " + folders + " trophy folder(s) for " + users.length + " user(s).";
+    toast(t.note, "ok");
+  } catch (e) {
+    t.error = e.message;
+    toast(e.message, "err");
+  }
+  if (btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = old; }
+  renderTrophies();
+}
+
+async function backupTrophies(btn, user, platform) {
+  const t = state.trophies;
+  if (t.busy) return;
+  t.busy = true;
+  const old = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Copying...</span>'; }
+  t.note = "Copying trophy folders to this PC...";
+  renderTrophies();
+  try {
+    const res = await postJSON("/api/trophies/backup", { user: user || "", platform: platform || "" });
+    t.note = res.message || "Trophy backup done.";
+    if ((res.failed || []).length) t.note += " " + res.failed.length + " file(s) failed: " + res.failed[0].error;
+    toast(t.note, (res.failed || []).length ? "err" : "ok");
+  } catch (e) {
+    t.note = e.message;
+    toast(e.message, "err");
+  }
+  t.busy = false;
+  if (btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = old; }
+  await loadTrophies();
+  renderTrophies();
+}
+
+async function deleteTrophyBackup(btn) {
+  const user = btn.dataset.user, platform = btn.dataset.platform, id = btn.dataset.id;
+  if (!confirm("Delete the trophy backup " + id + " for user " + user + " from this PC? The PS5 is not changed.")) return;
+  btn.disabled = true;
+  try {
+    const res = await postJSON("/api/trophies/delete", { user, platform, id });
+    toast(res.message || "Trophy backup deleted.", "ok");
+    state.trophies.note = res.message || "";
+    await loadTrophies();
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
   }
 }
 
@@ -8980,8 +9315,8 @@ async function loadPage(name) {
     else if (name === "services") await loadServices();
     else if (name === "logs") { renderLogsStatus(); await refreshLogs(); }
     else if (name === "files") { await loadFiles(state.files.path || "/"); updateUsbFields(); loadUsbDrives(); loadAppUsb(); loadUsbCopyJob(); }
-    else if (name === "monitor") await loadMonitor();
-    else if (name === "media") { await loadSaves(); await loadMedia(); refreshSaveBulk(); }
+    else if (name === "monitor") { await loadMonitor(); loadTelemetry(); loadPlaytime(); }
+    else if (name === "media") { await loadSaves(); await loadMedia(); refreshSaveBulk(); loadTrophies(); }
     else if (name === "guides") await loadGuides();
     else if (name === "settings") await loadSettings();
   } catch (e) {
@@ -9429,6 +9764,26 @@ document.addEventListener("click", async (ev) => {
   if (ev.target.closest("#fan-start")) { sendFanPayload(ev.target.closest("#fan-start")); return; }
   if (ev.target.closest("#mon-start")) { installAndSend("ps5-exporter", $("#mon-start")).then(() => setTimeout(loadMonitor, 5000)); return; }
   if (ev.target.closest("#mon-refresh")) { loadMonitor(); return; }
+  const telSample = ev.target.closest("#tel-sample");
+  if (telSample) { sampleTelemetry(telSample); return; }
+  if (ev.target.closest("#tel-refresh")) { loadTelemetry(); return; }
+  const telClear = ev.target.closest("#tel-clear");
+  if (telClear) { clearTelemetry(telClear); return; }
+  const playStart = ev.target.closest("#play-start");
+  if (playStart) { startPlaytime(playStart); return; }
+  const playStop = ev.target.closest("#play-stop");
+  if (playStop) { stopPlaytime(playStop); return; }
+  if (ev.target.closest("#play-refresh")) { loadPlaytime(); return; }
+  const playReset = ev.target.closest("[data-play-reset]");
+  if (playReset) { resetPlaytime(playReset); return; }
+  const trophyScan = ev.target.closest("#trophies-scan");
+  if (trophyScan) { scanTrophies(trophyScan); return; }
+  const trophyAll = ev.target.closest("#trophies-backup");
+  if (trophyAll) { backupTrophies(trophyAll, "", ""); return; }
+  const trophyOne = ev.target.closest("[data-trophy-backup]");
+  if (trophyOne) { backupTrophies(trophyOne, trophyOne.dataset.user || "", trophyOne.dataset.platform || ""); return; }
+  const trophyDel = ev.target.closest("[data-trophy-del]");
+  if (trophyDel) { deleteTrophyBackup(trophyDel); return; }
 
   if (ev.target.closest("#saves-refresh")) { loadSaves(); return; }
   if (ev.target.closest("#saves-garlic-start")) { installAndSend("garlic-savemgr", $("#saves-garlic-start")); return; }
@@ -9748,6 +10103,7 @@ document.addEventListener("change", (ev) => {
     return;
   }
   if (ev.target.id === "media-kind") { loadMedia(); return; }
+  if (ev.target.id === "tel-hours") { state.telemetry.hours = Number(ev.target.value) || 6; loadTelemetry(); return; }
   if (ev.target.id === "file-select-all") {
     const on = ev.target.checked;
     state.files.selected.clear();

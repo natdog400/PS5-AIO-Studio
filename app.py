@@ -29,8 +29,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ps5link import (
     __version__, appupdate, appusb, autoloader, cheats, cleanup, console, debugger, discover, dlcemu, dumpcheck, dumpcompare, dumper, elnino, firmware, forge, ftpclient, guidemeta, hello, henconfig, hens, hexview,
-    history, klog, linkcheck, livecheats, media, mediapreview, monitor, nexhen, patches, payloadmeta, payloads, pkg, ports, remotecatalog, savebulk, saves, selftest, services,
-    settings, shell, snapshots, store, usbcopy,
+    history, klog, linkcheck, livecheats, media, mediapreview, monitor, nexhen, patches, payloadmeta, payloads, pkg, playtime, ports, remotecatalog, savebulk, saves, selftest, services,
+    settings, shell, snapshots, store, telemetry, trophies, usbcopy,
 )
 
 ROOT = settings.ROOT
@@ -127,6 +127,7 @@ API_ERRORS = (
     appusb.AppUsbError, hello.HelloError, cheats.CheatsError, elnino.ElninoError,
     firmware.FirmwareError, patches.PatchesError, henconfig.HenConfigError, dlcemu.DlcemuError,
     ports.PortsError, savebulk.SaveBulkError, debugger.DebuggerError, livecheats.LiveCheatsError,
+    trophies.TrophiesError, playtime.PlaytimeError, telemetry.TelemetryError,
 )
 
 
@@ -402,6 +403,25 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, debugger.info(settings.load()))
             if route == "/api/livecheats/status":
                 return self.send_json(200, livecheats.status(settings.load()))
+            if route in ("/metrics", "/api/telemetry/prometheus"):
+                try:
+                    hours = float(query.get("hours", ["24"])[0])
+                except (TypeError, ValueError):
+                    hours = 24.0
+                text = telemetry.prometheus(hours)
+                return self.send_bytes(200, text.encode("utf-8"), "text/plain; version=0.0.4; charset=utf-8")
+            if route == "/api/telemetry":
+                try:
+                    hours = float(query.get("hours", ["6"])[0])
+                except (TypeError, ValueError):
+                    hours = 6.0
+                return self.send_json(200, telemetry.history(hours))
+            if route == "/api/playtime":
+                return self.send_json(200, playtime.status())
+            if route == "/api/playtime/history":
+                return self.send_json(200, playtime.history())
+            if route == "/api/trophies":
+                return self.send_json(200, trophies.backups())
             if route == "/api/app/update":
                 return self.send_json(200, appupdate.latest_release())
             if route == "/api/usb/drives":
@@ -632,6 +652,32 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/livecheats/off":
                 body = self.read_json()
                 return self.send_json(200, livecheats.disable_all(settings.load(), str(body.get("titleId") or "")))
+            if route == "/api/telemetry/sample":
+                return self.send_json(200, telemetry.collect(settings.load()))
+            if route == "/api/telemetry/clear":
+                return self.send_json(200, telemetry.clear())
+            if route == "/api/playtime/start":
+                body = self.read_json()
+                try:
+                    interval = int(body.get("interval") or playtime.DEFAULT_INTERVAL)
+                except (TypeError, ValueError):
+                    interval = playtime.DEFAULT_INTERVAL
+                return self.send_json(200, playtime.start(settings.load(), interval))
+            if route == "/api/playtime/stop":
+                return self.send_json(200, playtime.stop())
+            if route == "/api/playtime/reset":
+                body = self.read_json()
+                return self.send_json(200, playtime.reset(str(body.get("key") or "")))
+            if route == "/api/trophies/scan":
+                return self.send_json(200, trophies.scan(settings.load()))
+            if route == "/api/trophies/backup":
+                body = self.read_json()
+                return self.send_json(200, trophies.backup(
+                    settings.load(), str(body.get("user") or ""), str(body.get("platform") or "")))
+            if route == "/api/trophies/delete":
+                body = self.read_json()
+                return self.send_json(200, trophies.delete_backup(
+                    str(body.get("user") or ""), str(body.get("platform") or ""), str(body.get("id") or "")))
             if route == "/api/hen/restart":
                 return self.send_json(200, hens.restart(settings.load()))
             if route == "/api/hen/etahen":

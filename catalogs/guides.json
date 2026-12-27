@@ -189,6 +189,64 @@
       "description": "Direct Package Installer v2 for OnionHEN: install packages from a PC or phone browser at http://PS5-IP:12800.",
       "how": "Download DPIV00001.elf from GitHub, put it in /data/OnionHEN/plugins and open port 12800 in a browser.",
       "url": "https://github.com/OnionBuddies/onionHEN-dpiv2-plugin"
+    },
+    {
+      "id": "linux-on-ps5",
+      "name": "Linux on PS5 (ps5-linux) setup",
+      "category": "App",
+      "author": "ps5-linux",
+      "description": "Boot Ubuntu Linux on a PS5 Phat or Slim. Firmware 3.00 to 7.61 and 11.00 to 13.60. Needs a USB drive of 64 GB or more, a USB keyboard and mouse, and a wired network optional.",
+      "how": "Press Install on PS5 Linux Loader in the Store (payload ps5-linux-loader.elf). Download a Linux image from ps5-linux/ps5-linux-image, unpack the .img.xz and flash it to the USB drive (Balena Etcher on Windows). Set Settings > System > Power Saving > Supply Power to USB Ports to Always. Plug the drive into a back USB port, start the loader payload, then follow the README firmware steps.",
+      "url": "https://github.com/ps5-linux/ps5-linux-loader",
+      "store": "ps5-linux-loader"
+    },
+    {
+      "id": "ps5upload-guide",
+      "name": "PS5Upload setup",
+      "category": "App",
+      "author": "phantomptr",
+      "description": "PS5Upload: PC, phone and browser app with a PS5 helper for fast uploads, PKG install, file browsing, backups, converting and dumping.",
+      "how": "Press Install on ps5upload in the Store (helper payload ps5upload-*.elf) or press Send helper in the app; the helper listens on port 9120. Get the PC, phone or browser app from the GitHub releases. Firmware 1.00 to 14.10.",
+      "url": "https://github.com/phantomptr/ps5upload",
+      "store": "ps5upload"
+    },
+    {
+      "id": "webkit-remote-loader-guide",
+      "name": "WebKit Remote Loader setup",
+      "category": "Tool",
+      "author": "itsPLK",
+      "description": "JavaScript payload loader for the PS5. Accepts payloads over TCP on port 9027; firmware 3.00 to 13.60. The WebKit Autoloader is built on it.",
+      "how": "Install WebKit Remote Loader from the Store (installer ELF; it adds a home screen app). Start the host from the GitHub release: webkit-remote-loader-host_v*.exe on Windows or host.py with Python (DNS port 53 and HTTPS port 443 must be free and open). Open the loader on the PS5 and send a payload from the host.",
+      "url": "https://github.com/itsPLK/ps5-webkit-remote-loader",
+      "store": "webkit-remote-loader"
+    },
+    {
+      "id": "psbox-setup",
+      "name": "PSBox Cloud Gaming setup",
+      "category": "App",
+      "author": "RafaelNGP",
+      "description": "Xbox Cloud Gaming on the PS5 through a native app (PPSA99810), with Game Pass and Your games tabs and achievements synced to trophies.",
+      "how": "Press Install on PSBox Cloud Gaming in the Store (the app ZIP goes to /data/homebrew/PPSA99810 and ShadowMountPlus shows the tile). Open PSBox on the PS5 and sign in with a Microsoft account that has a Game Pass plan with cloud gaming. Pick a game from the Game Pass tab.",
+      "url": "https://github.com/RafaelNGP/psbox-cloud-gaming",
+      "store": "psbox-cloud-gaming"
+    },
+    {
+      "id": "itemzflow-guide",
+      "name": "Itemzflow setup",
+      "category": "Manager",
+      "author": "LightningMods",
+      "description": "Home screen launcher and file manager for PS4 and PS5 homebrew, with game dumping, themes and a store install view.",
+      "how": "The GitHub releases have no files, so get a PS5 build of Itemzflow from the repo or the scene (the repo has a PS5 compatibility sheet). Put the app folder in /data/homebrew with ShadowMountPlus on and open it once: its daemon installs at /system/vsh/app/ITEM00002.",
+      "url": "https://github.com/LightningMods/Itemzflow"
+    },
+    {
+      "id": "ps5-emulators-guide",
+      "name": "Emulators and media players on the PS5",
+      "category": "Guide",
+      "author": "Brewology",
+      "description": "How to put emulators and media apps on a jailbroken PS5. RetroArch, PSSwanStation, Crux2, PSFlyCast, OGBox, Porpoise, VLC and Emby5 are in the Store.",
+      "how": "Open the Store and pick the Emulator group (RetroArch, PSSwanStation, Crux2, PSFlyCast, OGBox, Porpoise) or the Media group (VLC, Emby5). An app ZIP copies the PPSA folder to /data/homebrew and needs kstuff and ShadowMountPlus 1.7 or later to show the tile. Add your own game backups and BIOS files; no games or BIOS are included. More PS5 homebrew is listed on Brewology.",
+      "url": "https://store.brewology.com/ps5/emulators"
     }
   ]
 }

@@ -1050,6 +1050,112 @@
       "repo": "RafaelNGP/psbox-cloud-gaming",
       "asset": "^PPSA99810\\.zip$",
       "install_dir": "/data/homebrew"
+    },
+    {
+      "id": "retroarch-ps5",
+      "name": "RetroArch (PS5)",
+      "author": "mihawk-99",
+      "category": "Emulator",
+      "kind": "app",
+      "app_id": "PPSA99169",
+      "description": "RetroArch homebrew port with 35 cores for 44 classic systems (PS1, PS2, SNES, Saturn and more). App ZIP PPSA99169 (about 1.5 GB); needs ShadowMountPlus 1.7 or later. No games or BIOS files are included.",
+      "repo": "mihawk-99/PS5_RetroArch",
+      "asset": "^PS5_RetroArch-.*\\.zip$",
+      "install_dir": "/data/homebrew"
+    },
+    {
+      "id": "psswanstation",
+      "name": "PSSwanStation",
+      "author": "Press5elect",
+      "category": "Emulator",
+      "kind": "app",
+      "app_id": "PPSA99248",
+      "description": "SwanStation (DuckStation based) PlayStation 1 emulator for the PS5. App ZIP PPSA99248; needs kstuff and ShadowMountPlus. Bring your own PS1 game backups and BIOS.",
+      "repo": "Press5elect/PSSwanStation",
+      "asset": "^PSSwanStation-PS5-PPSA99248-.*\\.zip$",
+      "install_dir": "/data/homebrew"
+    },
+    {
+      "id": "crux2",
+      "name": "Crux2",
+      "author": "Press5elect",
+      "category": "Emulator",
+      "kind": "app",
+      "app_id": "PPSA99249",
+      "description": "PlayStation 2 emulator for the PS5 (PCSX2 port). App ZIP PPSA99249; needs kstuff and ShadowMountPlus. Bring your own PS2 game backups and BIOS.",
+      "repo": "Press5elect/Crux2",
+      "asset": "^Crux2-.*\\.zip$",
+      "install_dir": "/data/homebrew"
+    },
+    {
+      "id": "psflycast",
+      "name": "PSFlyCast",
+      "author": "Press5elect",
+      "category": "Emulator",
+      "kind": "app",
+      "app_id": "PPSA99247",
+      "description": "Sega Dreamcast, NAOMI, NAOMI 2 and Atomiswave emulator for the PS5. App ZIP PPSA99247; needs ShadowMountPlus. Bring your own game backups.",
+      "repo": "Press5elect/PSFlyCast",
+      "asset": "^PSFlyCast-.*\\.zip$",
+      "install_dir": "/data/homebrew"
+    },
+    {
+      "id": "ogbox",
+      "name": "OGBox",
+      "author": "Press5elect",
+      "category": "Emulator",
+      "kind": "app",
+      "app_id": "PPSA99251",
+      "description": "Original Xbox compatibility layer for the PS5: runs original Xbox games with native execution and system-level translation. App ZIP PPSA99251. Bring your own game files.",
+      "repo": "Press5elect/OGBox",
+      "asset": "^OGBox-.*\\.zip$",
+      "install_dir": "/data/homebrew"
+    },
+    {
+      "id": "porpoise",
+      "name": "Porpoise",
+      "author": "elripalda",
+      "category": "Emulator",
+      "kind": "app",
+      "app_id": "PPSA99764",
+      "description": "GameCube and Wii emulator for the PS5, powered by Dolphin, with a cover-flow library. App ZIP PPSA99764; needs etaHEN, kstuff and ShadowMountPlus 1.7 beta 4 or newer.",
+      "repo": "elripalda/Porpoise",
+      "asset": "^Porpoise-.*\\.zip$",
+      "install_dir": "/data/homebrew"
+    },
+    {
+      "id": "vlc-ps5",
+      "name": "VLC for PS5",
+      "author": "ZiZc3",
+      "category": "Media",
+      "kind": "app",
+      "app_id": "PPSA85300",
+      "description": "VLC 3.0 media player as a native PS5 app, with a controller-first interface for films, series and music from your own files or network shares. App ZIP PPSA85300; needs kstuff and ShadowMountPlus.",
+      "repo": "ZiZc3/VLC",
+      "asset": "^PPSA85300\\.zip$",
+      "install_dir": "/data/homebrew"
+    },
+    {
+      "id": "emby5",
+      "name": "Emby5",
+      "author": "bornaradusin",
+      "category": "Media",
+      "kind": "app",
+      "app_id": "PPSA99515",
+      "description": "Native Emby and Jellyfin client for the PS5: films, shows, music, Live TV and Seerr requests from your own media server. App ZIP PPSA99515; needs ShadowMountPlus.",
+      "repo": "bornaradusin/Emby5",
+      "asset": "^Emby5-.*\\.zip$",
+      "install_dir": "/data/homebrew"
+    },
+    {
+      "id": "webkit-remote-loader",
+      "name": "WebKit Remote Loader",
+      "author": "itsPLK",
+      "category": "Tool",
+      "description": "Installer for the WebKit remote payload loader: sends and runs JavaScript payloads on the PS5 over port 9027. Firmware 3.00 to 13.60; the WebKit Autoloader is based on it. The PC host (.exe or host.py) is in the same GitHub release.",
+      "repo": "itsPLK/ps5-webkit-remote-loader",
+      "asset": "^webkit-remote-loader-installer_.*\\.elf$",
+      "install_dir": "/data/nexHEN/payloads"
     }
   ]
 }

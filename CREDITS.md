@@ -108,6 +108,16 @@ Thank you to all the developers and communities listed below.
 | OnionHEN FTP Server plugin | OnionBuddies | Server | https://github.com/OnionBuddies/onionHEN-ftpsrv-plugin |
 | PS5 Playtime Tracker | gowithme-club | Tool | https://github.com/gowithme-club/ps5-playtime-tracker |
 | PSBox Cloud Gaming | RafaelNGP | App | https://github.com/RafaelNGP/psbox-cloud-gaming |
+| RetroArch (PS5) | mihawk-99 | Emulator | https://github.com/mihawk-99/PS5_RetroArch |
+| PSSwanStation | Press5elect | Emulator | https://github.com/Press5elect/PSSwanStation |
+| Crux2 | Press5elect | Emulator | https://github.com/Press5elect/Crux2 |
+| PSFlyCast | Press5elect | Emulator | https://github.com/Press5elect/PSFlyCast |
+| OGBox | Press5elect | Emulator | https://github.com/Press5elect/OGBox |
+| Porpoise | elripalda | Emulator | https://github.com/elripalda/Porpoise |
+| VLC for PS5 | ZiZc3 | Media | https://github.com/ZiZc3/VLC |
+| Emby5 | bornaradusin | Media | https://github.com/bornaradusin/Emby5 |
+| WebKit Remote Loader | itsPLK | Tool | https://github.com/itsPLK/ps5-webkit-remote-loader |
+
 
 ## Cheat sources
 
@@ -171,7 +181,16 @@ inside the file, shown under **What's inside**).
 | ProsperoCraft | mateo-cogeanu | App | https://github.com/mateo-cogeanu/ProsperoCraft |
 | PSBox Cloud Gaming | RafaelNGP | App | https://github.com/RafaelNGP/psbox-cloud-gaming |
 | PSWloader | mr-Native | App | https://github.com/mr-Native/PSWloader |
-| PS5 Linux Loader | EchoStretch | App | https://github.com/EchoStretch/ps5-linux-loader |
+| PS5 Linux Loader | ps5-linux | App | https://github.com/ps5-linux/ps5-linux-loader |
+| PS5 Linux images | ps5-linux | App | https://github.com/ps5-linux/ps5-linux-image |
+| RetroArch (PS5) | mihawk-99 | Emulator | https://github.com/mihawk-99/PS5_RetroArch |
+| PSSwanStation | Press5elect | Emulator | https://github.com/Press5elect/PSSwanStation |
+| Crux2 | Press5elect | Emulator | https://github.com/Press5elect/Crux2 |
+| PSFlyCast | Press5elect | Emulator | https://github.com/Press5elect/PSFlyCast |
+| OGBox | Press5elect | Emulator | https://github.com/Press5elect/OGBox |
+| Porpoise | elripalda | Emulator | https://github.com/elripalda/Porpoise |
+| VLC for PS5 | ZiZc3 | Media | https://github.com/ZiZc3/VLC |
+| Emby5 | bornaradusin | Media | https://github.com/bornaradusin/Emby5 |
 | Brewology PS5 Store | Brewology | Guide | https://store.brewology.com/ps5/ |
 | PS5 emulators list | Brewology | Guide | https://store.brewology.com/ps5/emulators/ |
 | PS5 payloads list | Brewology | Guide | https://store.brewology.com/ps5/payloads/ |
