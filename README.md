@@ -6,11 +6,11 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.13 source; v1.12 is the latest Windows .exe)
+## What it does today (v1.13 released)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
 
-New in v1.13 (2026-12-27, source; the v1.13 Windows .exe is not built yet):
+New in v1.13 (released 2026-12-27 as a Windows .exe):
 
 - **Jailbreak map updated for all firmwares up to 14.42**: `ps5link/firmware.py` now maps
   1.00-5.50 to UMTX + the WebKit Autoloader pinky fork, 6.00-6.50 to Y2JB (YouTube app),
@@ -59,6 +59,13 @@ New in v1.13 (2026-12-27, source; the v1.13 Windows .exe is not built yet):
   catalog has 26 entries (Linux on PS5, PS5Upload, WebKit Remote Loader, PSBox setup,
   Itemzflow, Emulators) and `resources.json` has 103 built-in guides. Itemzflow has a guide
   only (no release files on GitHub). Release assets were checked live on 2026-12-27.
+- **Windows `.exe` release v1.13**: `dist/PS5-AIO-Studio-v1.13.exe` (15,259,400 bytes,
+  SHA-256 `7f00b312854fd4e17e10a153cf90162ddb3176bcc7eb9f4d61e9484549f7bbd4`) is attached to
+  the GitHub release `v1.13` (`PS5-AIO-Studio v1.13 - Windows app`); the GitHub asset digest
+  and a fresh download match the local file. Run with a temp data folder (`--run-app
+  --no-browser --port 8797`): `/api/config` returned version 1.13, `/metrics` returned 200,
+  the page HTML had the new cards, and `/api/telemetry?hours=6` returned an empty history.
+  The new cards were not viewed in a browser and the new features were not run on a real PS5.
 
 New in v1.12:
 
