@@ -129,7 +129,34 @@ class AppUpdateTest(unittest.TestCase):
         self.assertEqual(newer["url"], "https://example.test/r")
         older = appupdate.check_release({"tag_name": "v1.0"})
         self.assertFalse(older["update_available"])
+        self.assertFalse(older["rebuilt"])
         self.assertIn("/natdog400/PS5-AIO-Studio/releases/latest", appupdate.API_URL)
+
+    def test_same_version_with_a_different_exe_is_a_rebuilt_release(self):
+        ver = app_module.__version__
+        tag = "v" + ver
+        release = {
+            "tag_name": tag,
+            "html_url": "https://example.test/r",
+            "assets": [{"name": "PS5-AIO-Studio-%s.exe" % tag, "digest": "sha256:" + "b" * 64}],
+        }
+        with mock.patch.object(appupdate, "local_exe_sha256", return_value="a" * 64):
+            res = appupdate.check_release(release)
+        self.assertTrue(res["update_available"])
+        self.assertTrue(res["rebuilt"])
+        with mock.patch.object(appupdate, "local_exe_sha256", return_value="b" * 64):
+            same = appupdate.check_release(release)
+        self.assertFalse(same["update_available"])
+        self.assertFalse(same["rebuilt"])
+        # Running from Python source has no local .exe to compare.
+        with mock.patch.object(appupdate, "local_exe_sha256", return_value=""):
+            dev = appupdate.check_release(release)
+        self.assertFalse(dev["update_available"])
+        # A release with no exe asset or no digest is not treated as rebuilt.
+        with mock.patch.object(appupdate, "local_exe_sha256", return_value="a" * 64):
+            self.assertFalse(appupdate.check_release({"tag_name": tag})["update_available"])
+            plain = {"tag_name": tag, "assets": [{"name": "PS5-AIO-Studio-%s.exe" % tag}]}
+            self.assertFalse(appupdate.check_release(plain)["update_available"])
 
     def test_latest_release_reads_github_and_handles_errors(self):
         payload = json.dumps({"tag_name": "v99.1", "name": "New", "html_url": "https://example.test/new"}).encode()

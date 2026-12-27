@@ -1,6 +1,9 @@
 """Check GitHub Releases for a newer PS5-AIO-Studio app version. Read-only."""
 
+import hashlib
 import json
+import os
+import sys
 import urllib.error
 import urllib.request
 
@@ -14,8 +17,41 @@ class AppUpdateError(Exception):
     pass
 
 
+def local_exe_sha256():
+    """SHA-256 of the running .exe, or '' when the app runs from Python source."""
+    if not getattr(sys, "frozen", False):
+        return ""
+    try:
+        digest = hashlib.sha256()
+        with open(sys.executable, "rb") as f:
+            for block in iter(lambda: f.read(1024 * 1024), b""):
+                digest.update(block)
+        return digest.hexdigest()
+    except OSError:
+        return ""
+
+
+def _release_exe_sha256(data, tag, latest):
+    """SHA-256 digest GitHub shows for the release .exe asset, or '' when it has none."""
+    names = {"PS5-AIO-Studio-%s.exe" % tag, "PS5-AIO-Studio-v%s.exe" % latest}
+    assets = data.get("assets")
+    if not isinstance(assets, list):
+        return ""
+    for asset in assets:
+        if not isinstance(asset, dict) or str(asset.get("name") or "") not in names:
+            continue
+        digest = str(asset.get("digest") or "")
+        if digest.startswith("sha256:") and len(digest) == 71:
+            return digest[len("sha256:"):].lower()
+    return ""
+
+
 def check_release(data):
-    """Build the update result from a GitHub release JSON object."""
+    """Build the update result from a GitHub release JSON object.
+
+    A newer version tag is an update. When the tag matches the running version, a
+    different .exe digest marks a rebuilt release (same version, newer build).
+    """
     if not isinstance(data, dict):
         raise AppUpdateError("GitHub did not send a release.")
     tag = str(data.get("tag_name") or data.get("name") or "").strip()
@@ -26,6 +62,11 @@ def check_release(data):
         newer = store.compare_versions(tag, __version__) > 0
     except Exception:
         newer = False
+    rebuilt = False
+    if not newer and latest == __version__:
+        remote = _release_exe_sha256(data, tag, latest)
+        local = local_exe_sha256()
+        rebuilt = bool(remote and local and remote != local)
     return {
         "ok": True,
         "current": __version__,
@@ -35,7 +76,8 @@ def check_release(data):
         "url": str(data.get("html_url") or ""),
         "published": str(data.get("published_at") or ""),
         "notes": str(data.get("body") or "")[:2000],
-        "update_available": bool(newer),
+        "update_available": bool(newer or rebuilt),
+        "rebuilt": rebuilt,
     }
 
 

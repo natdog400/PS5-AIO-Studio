@@ -1039,7 +1039,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             size = self.read_raw(tmp)
             with ftpclient.PS5FTP(settings.load()) as client:
-                client.upload(tmp, remote_path)
+                client.upload(tmp, remote_path, ensure_parent=True)
             return self.send_json(200, {"ok": True, "path": ftpclient.norm(remote_path), "size": size})
         finally:
             self.remove_quietly(tmp)

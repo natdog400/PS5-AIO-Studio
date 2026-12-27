@@ -59,6 +59,15 @@ New in v1.13 (released 2026-12-27 as a Windows .exe):
   catalog has 26 entries (Linux on PS5, PS5Upload, WebKit Remote Loader, PSBox setup,
   Itemzflow, Emulators) and `resources.json` has 103 built-in guides. Itemzflow has a guide
   only (no release files on GitHub). Release assets were checked live on 2026-12-27.
+- **Upload folder on the Files page**: new **Upload folder** button beside **Upload file**
+  opens the browser folder picker and sends a whole folder with its subfolders to the current
+  PS5 folder. Each file keeps its relative path (`MyHomebrew/sce_sys/param.sfo`), goes through
+  the same 4 MB chunked queue, and the server makes missing folders for every file.
+- **App update check notices a rebuilt `.exe`**: when the latest release tag matches the
+  running version, `ps5link/appupdate.py` compares the SHA-256 of the running `.exe` with the
+  release asset digest from GitHub. A different digest means a newer build of the same
+  version, so Settings shows "A newer build of v1.13 is out." Source runs and releases without
+  a digest are unchanged.
 - **Windows `.exe` release v1.13**: `dist/PS5-AIO-Studio-v1.13.exe` (15,259,400 bytes,
   SHA-256 `7f00b312854fd4e17e10a153cf90162ddb3176bcc7eb9f4d61e9484549f7bbd4`) is attached to
   the GitHub release `v1.13` (`PS5-AIO-Studio v1.13 - Windows app`); the GitHub asset digest
@@ -66,6 +75,9 @@ New in v1.13 (released 2026-12-27 as a Windows .exe):
   --no-browser --port 8797`): `/api/config` returned version 1.13, `/metrics` returned 200,
   the page HTML had the new cards, and `/api/telemetry?hours=6` returned an empty history.
   The new cards were not viewed in a browser and the new features were not run on a real PS5.
+  Rebuilt on 2026-12-27 with the folder upload and the rebuild check (15,260,540 bytes,
+  SHA-256 `619f6756becd843766e9c83a6a1d49851267537f5ae886b95fc6def2ded14c25`) and replaces
+  the asset on the same `v1.13` release; the version stays 1.13.
 
 New in v1.12:
 
@@ -718,7 +730,9 @@ New in v0.9 (not yet run on a real PS5 - the console was off during the build):
   queue, progress, Cancel and Retry (the `.part` file stays on the PC so Retry, or a new
   upload of the same name, resumes); the **Unpack archive on the PS5** switch and the
   archive button unpack `.zip` (and `.7z`/`.rar` when 7-Zip or unrar is installed on the PC)
-  to a folder next to the archive.
+  to a folder next to the archive. The **Upload folder** button on the Files page sends a whole
+  folder with its subfolders (from the browser's folder picker) to the current folder on the
+  PS5; each file goes through the same chunked queue, and the unpack switch is ignored.
 - **Network sources**: on PKG Installer, send a `.pkg` from an `http(s)` link or a
   Windows/network path to nexHEN's installer; on Store, install a PS5 app `.zip` from a link
   or network path with the same safe update as the Store.

@@ -3295,12 +3295,18 @@ function dismissUpload(id) {
   renderUploads();
 }
 
-async function uploadToPs5(files) {
+function folderRelPath(file) {
+  return String(file.webkitRelativePath || "").replace(/\\/g, "/").split("/")
+    .filter((part) => part && part !== "." && part !== "..").join("/");
+}
+
+async function uploadToPs5(files, fromFolder) {
   if (!files.length) return;
-  const unpackAll = !!($("#file-unpack") && $("#file-unpack").checked);
+  const unpackAll = !fromFolder && !!($("#file-unpack") && $("#file-unpack").checked);
   const queue = [];
   for (const file of files) {
-    const target = joinPath(state.files.path, file.name);
+    const rel = fromFolder ? (folderRelPath(file) || file.name) : file.name;
+    const target = joinPath(state.files.path, rel);
     const item = {
       id: newUploadId(), file, target, unpack: unpackAll && ARCHIVE_EXTS_RE.test(file.name),
       total: file.size || 0, offset: 0, sent: 0, status: "waiting", message: "", cancelled: false,
@@ -3627,8 +3633,11 @@ async function checkAppUpdate(btn) {
     const res = await api("/api/app/update");
     if (res.update_available) {
       const link = res.url ? '<a href="' + esc(res.url) + '" target="_blank" rel="noopener">Open the release page</a>' : "";
-      if (box) box.innerHTML = '<b>New version ' + esc(res.tag || res.latest) + " is out.</b> You have v" + esc(res.current) + ". " + link;
-      toast("New app version " + (res.tag || res.latest) + " is out.", "ok");
+      const lead = res.rebuilt
+        ? '<b>A newer build of v' + esc(res.latest) + " is out.</b> You have an older v" + esc(res.current) + " build. "
+        : '<b>New version ' + esc(res.tag || res.latest) + " is out.</b> You have v" + esc(res.current) + ". ";
+      if (box) box.innerHTML = lead + link;
+      toast(res.rebuilt ? "A newer build of v" + res.latest + " is out." : "New app version " + (res.tag || res.latest) + " is out.", "ok");
     } else {
       if (box) box.textContent = "You have the newest version (v" + res.current + ").";
       toast("PS5-AIO-Studio is up to date (v" + res.current + ").", "ok");
@@ -10316,6 +10325,12 @@ function bindInputs() {
     const files = Array.from(ev.target.files || []);
     ev.target.value = "";
     if (files.length) await uploadToPs5(files);
+  });
+  const folderUpload = $("#folder-upload");
+  if (folderUpload) folderUpload.addEventListener("change", async (ev) => {
+    const files = Array.from(ev.target.files || []);
+    ev.target.value = "";
+    if (files.length) await uploadToPs5(files, true);
   });
   $("#file-newfolder").addEventListener("click", makeFolder);
   $("#usb-refresh").addEventListener("click", loadUsbDrives);

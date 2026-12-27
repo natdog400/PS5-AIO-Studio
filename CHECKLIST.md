@@ -1140,3 +1140,26 @@ stays on firmware 13.40, so no part of ElNino was run on a real console.
   (`--run-app --no-browser --port 8797`): `/api/config` returned version 1.13, `/metrics`
   returned 200, `/api/telemetry?hours=6` returned an empty history and the page HTML had the
   new card elements. The real console and the browser view of the new cards were not checked.
+
+## Upload folder on the Files page (added 2026-12-27)
+
+- [x] **Upload folder** - new **Upload folder** button on the Files page (`web/index.html`
+  `#folder-upload`, `webkitdirectory`) sends a whole folder with its subfolders to the current
+  folder on the PS5. `uploadToPs5(files, true)` in `web/app.js` builds each target
+  from `file.webkitRelativePath` (empty, `.` and `..` parts are removed), so
+  `MyHomebrew/sce_sys/param.sfo` lands in `<current>/MyHomebrew/sce_sys/param.sfo`. Each file
+  uses the same 4 MB chunked queue, progress, Cancel and Retry; the **Unpack archive on the
+  PS5** switch is ignored for folder uploads. The server creates missing folders for every
+  file; the empty-file path (`/api/files/upload`) now passes `ensure_parent=True` too. Tests:
+  `tests/test_folder_upload.py`, `tests/folder_upload_ui_test.mjs`.
+- [x] **App update check sees a rebuilt `.exe`** - `ps5link/appupdate.py` now compares the
+  SHA-256 of the running `.exe` (`local_exe_sha256`, frozen builds only) with the GitHub
+  release asset `digest` when the release tag matches `__version__`. A different digest sets
+  `rebuilt: true` and `update_available: true`; Settings then shows "A newer build of v1.13
+  is out." Test in `tests/test_features_v16.py`.
+- [x] **Rebuilt v1.13 `.exe` (2026-12-27)** - `build_windows.py` built
+  `dist/PS5-AIO-Studio-v1.13.exe` (15,260,540 bytes, SHA-256
+  `619f6756becd843766e9c83a6a1d49851267537f5ae886b95fc6def2ded14c25`) and it replaced the
+  asset on the same GitHub release `v1.13`; version stays 1.13.
+- [ ] **Not run on the real PS5 or in a browser** - the folder picker and the nested upload
+  were not tried with a console. Empty folders are not sent by the browser folder picker.
