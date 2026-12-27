@@ -28,7 +28,9 @@ New in v1.14 (released 2026-12-27 as a Windows .exe):
 - **Windows `.exe` release v1.14**: `dist/PS5-AIO-Studio-v1.14.exe` (15,266,694 bytes, SHA-256
   `91f25dcc62ba16299af4bc44f9311a5d15120252ceae17583b432473265b55b5`) is attached to the GitHub release `v1.14` (`PS5-AIO-Studio v1.14 - Windows
   app`). An app on v1.13 or older sees the new version in Settings > App updates and can
-  press **Download and restart**.
+  press **Download and restart**. Real check on 2026-12-27: the v1.13 exe downloaded the
+  v1.14 exe from the release next to itself, restarted on the same port and answered as
+  version 1.14. The browser view of the button and the page reload were not checked.
 
 New in v1.13 (released 2026-12-27 as a Windows .exe):
 

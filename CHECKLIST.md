@@ -1184,9 +1184,15 @@ stays on firmware 13.40, so no part of ElNino was run on a real console.
   button, and a POST while up to date gave "You have the newest version of the app." A real
   `selfupdate.launch` of the new exe started it detached and it still answered after the
   starter exited.
-- [ ] **Not run end to end** - no newer release was on GitHub, so the real download of a
-  newer `.exe`, the restart and the page reload were not seen. The launcher window and a
-  real browser were not checked.
+- [x] **Real self-update check (2026-12-27)** - copied `dist/PS5-AIO-Studio-v1.13.exe` to a
+  temp folder and started it on port 8797. `POST /api/app/self-update` downloaded
+  `PS5-AIO-Studio-v1.14.exe` from the GitHub `v1.14` release next to it, the old server
+  stopped, and the new v1.14 exe answered on the same port 6 s later (`/api/config` version
+  1.14). The v1.13 exe update check returned `update_available: true` with the v1.14 asset;
+  the v1.14 exe returned `update_available: false` with the matching SHA-256.
+- [ ] **Not checked in a browser** - the Settings button, its progress text and the page
+  reload after the restart were not viewed in a real browser. The launcher window was not
+  checked.
 - [x] **v1.14 Windows `.exe` and GitHub release (2026-12-27)** - `ps5link/__init__.py`
   bumped to `1.14`; `build_windows.py` built `dist/PS5-AIO-Studio-v1.14.exe` (15,266,694
   bytes, SHA-256 `91f25dcc62ba16299af4bc44f9311a5d15120252ceae17583b432473265b55b5`); published as GitHub release `v1.14`
