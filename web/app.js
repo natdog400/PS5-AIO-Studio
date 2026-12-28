@@ -3494,6 +3494,7 @@ async function loadSettings() {
   $("#set-github-token").value = cfg.github_token || "";
   $("#set-keep-app-backup").checked = cfg.keep_app_backup !== false;
   $("#set-auto-update-apps").checked = !!cfg.auto_update_apps;
+  $("#set-auto-update-app").checked = !!cfg.auto_update_app;
   $("#set-check-updates").checked = cfg.check_updates_startup !== false;
   $("#set-store-betas").checked = !!cfg.store_betas;
   loadBackups();
@@ -3525,6 +3526,7 @@ async function saveSettings(ev) {
         github_token: $("#set-github-token").value.trim(),
         keep_app_backup: $("#set-keep-app-backup").checked,
         auto_update_apps: $("#set-auto-update-apps").checked,
+        auto_update_app: $("#set-auto-update-app").checked,
         check_updates_startup: $("#set-check-updates").checked,
         store_betas: $("#set-store-betas").checked,
       }),
@@ -3550,7 +3552,7 @@ async function resetSettings() {
       body: JSON.stringify({
         host: "", ftp_port: 2121, elf_port: 9021, pkg_port: 9090, sh_port: 2323, klog_port: 3232,
         ftp_user: "anonymous", ftp_pass: "anonymous", github_token: "",
-        keep_app_backup: true, auto_update_apps: false, check_updates_startup: true, store_betas: false,
+        keep_app_backup: true, auto_update_apps: false, auto_update_app: false, check_updates_startup: true, store_betas: false,
       }),
     });
     state.config = cfg;
@@ -3623,17 +3625,48 @@ async function importSettingsFile(file) {
   }
 }
 
-async function checkAppUpdate(btn) {
-  if (!btn || btn.disabled) return;
+function renderAppUpdateBanner(res) {
+  const banner = $("#app-update-banner");
+  if (!banner) return;
+  const show = !!(res && res.update_available);
+  banner.hidden = !show;
+  const install = $("#app-update-banner-install");
+  if (!show) {
+    if (install) install.hidden = true;
+    return;
+  }
+  const text = $("#app-update-banner-text");
+  const note = $("#app-update-banner-note");
+  const can = !!(res.self_update && res.asset);
+  const lead = res.rebuilt
+    ? "A newer build of v" + res.latest + " is out"
+    : "v" + res.latest + " is out";
+  if (text) text.innerHTML = esc(lead) + (can ? " - Download and restart" : "");
+  if (note) {
+    const link = res.url ? ' <a href="' + esc(res.url) + '" target="_blank" rel="noopener">Open the release page</a>' : "";
+    const extra = can
+      ? "You have v" + esc(res.current) + ". Running jobs stop during the restart."
+      : (res.self_update ? "GitHub has no .exe file for this release." : "Download the new version from the release page.");
+    note.innerHTML = extra + link;
+  }
+  if (install) install.hidden = !can;
+}
+
+async function checkAppUpdate(btn, opts) {
+  const silent = !!(opts && opts.silent);
+  if (btn && btn.disabled) return null;
   const box = $("#app-update-result");
   const install = $("#app-update-install");
-  const old = btn.innerHTML;
-  btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span><span>Checking...</span>';
-  if (box) box.textContent = "Asking GitHub Releases...";
+  const old = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span><span>Checking...</span>';
+  }
+  if (box && !silent) box.textContent = "Asking GitHub Releases...";
   try {
     const res = await api("/api/app/update");
     state.appUpdate = res;
+    renderAppUpdateBanner(res);
     if (res.update_available) {
       const link = res.url ? '<a href="' + esc(res.url) + '" target="_blank" rel="noopener">Open the release page</a>' : "";
       const lead = res.rebuilt
@@ -3641,40 +3674,70 @@ async function checkAppUpdate(btn) {
         : '<b>New version ' + esc(res.tag || res.latest) + " is out.</b> You have v" + esc(res.current) + ". ";
       const hint = res.self_update && res.asset ? "Press <b>Download and restart</b> to update this app. " : "";
       if (box) box.innerHTML = lead + hint + link;
-      toast(res.rebuilt ? "A newer build of v" + res.latest + " is out." : "New app version " + (res.tag || res.latest) + " is out.", "ok");
+      if (!silent) toast(res.rebuilt ? "A newer build of v" + res.latest + " is out." : "New app version " + (res.tag || res.latest) + " is out.", "ok");
     } else {
-      if (box) box.textContent = "You have the newest version (v" + res.current + ").";
-      toast("PS5-AIO-Studio is up to date (v" + res.current + ").", "ok");
+      if (box && !silent) box.textContent = "You have the newest version (v" + res.current + ").";
+      if (!silent) toast("PS5-AIO-Studio is up to date (v" + res.current + ").", "ok");
     }
     if (install) install.hidden = !(res.update_available && res.asset && res.self_update);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = old;
+    }
+    return res;
   } catch (e) {
-    if (box) box.textContent = e.message;
-    toast(e.message, "err");
+    if (box && !silent) box.textContent = e.message;
+    if (!silent) toast(e.message, "err");
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = old;
+    }
+    return null;
   }
-  btn.disabled = false;
-  btn.innerHTML = old;
 }
 
-async function startSelfUpdate(btn) {
-  if (!btn || btn.disabled) return;
-  if (!confirm("Download the new app next to this one, stop PS5-AIO-Studio and start the new app? Running jobs stop.")) return;
+async function checkAppUpdateOnStart() {
+  const res = await checkAppUpdate(null, { silent: true });
+  if (!res || !res.update_available) return;
+  const can = !!(res.self_update && res.asset);
+  const cfg = state.config || {};
+  if (can && cfg.auto_update_app) {
+    await startSelfUpdate(null, { auto: true });
+  }
+}
+
+async function startSelfUpdate(btn, opts) {
+  const auto = !!(opts && opts.auto);
+  if (btn && btn.disabled) return;
+  if (!auto && !confirm("Download the new app next to this one, stop PS5-AIO-Studio and start the new app? Running jobs stop.")) return;
   const box = $("#app-update-result");
-  const old = btn.innerHTML;
-  btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span><span>Starting...</span>';
+  const note = $("#app-update-banner-note");
+  const old = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span><span>Starting...</span>';
+  }
   try {
     const res = await postJSON("/api/app/self-update", { restart: true });
+    if (auto) {
+      const latest = (state.appUpdate && state.appUpdate.latest) || "";
+      toast(latest ? "Updating the app to v" + latest + "..." : "Updating the app...", "ok");
+    }
     await watchSelfUpdate(btn, old, res.job || {});
   } catch (e) {
     if (box) box.textContent = e.message;
+    if (note) note.textContent = e.message;
     toast(e.message, "err");
-    btn.disabled = false;
-    btn.innerHTML = old;
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = old;
+    }
   }
 }
 
 async function watchSelfUpdate(btn, old, first) {
   const box = $("#app-update-result");
+  const note = $("#app-update-banner-note");
   const current = (state.appUpdate && state.appUpdate.current) || "";
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   let job = first || {};
@@ -3691,17 +3754,23 @@ async function watchSelfUpdate(btn, old, first) {
       if (job.state === "error") {
         const msg = job.error || job.message || "The update failed.";
         if (box) box.textContent = msg;
+        if (note) note.textContent = msg;
         toast(msg, "err");
-        btn.disabled = false;
-        btn.innerHTML = old;
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = old;
+        }
         return;
       }
       if (job.state === "checking" || job.state === "downloading") {
-        if (box) box.textContent = (job.message || "Downloading...") + (job.total ? " " + job.percent + "%" : "");
+        const line = (job.message || "Downloading...") + (job.total ? " " + job.percent + "%" : "");
+        if (box) box.textContent = line;
+        if (note) note.textContent = line;
       }
       if (job.state === "restarting") {
         restarting = true;
         if (box) box.textContent = "Restarting with the new app...";
+        if (note) note.textContent = "Restarting with the new app...";
       }
       continue;
     }
@@ -3716,8 +3785,11 @@ async function watchSelfUpdate(btn, old, first) {
     }
   }
   if (box) box.textContent = "The app did not answer after the restart. Start it again from the exe or the shortcut.";
-  btn.disabled = false;
-  btn.innerHTML = old;
+  if (note) note.textContent = "The app did not answer after the restart. Start it again from the exe or the shortcut.";
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
 }
 
 async function findFtpPort() {
@@ -10438,6 +10510,8 @@ function bindInputs() {
   if (appUpdateCheck) appUpdateCheck.addEventListener("click", () => checkAppUpdate(appUpdateCheck));
   const appUpdateInstall = $("#app-update-install");
   if (appUpdateInstall) appUpdateInstall.addEventListener("click", () => startSelfUpdate(appUpdateInstall));
+  const bannerInstall = $("#app-update-banner-install");
+  if (bannerInstall) bannerInstall.addEventListener("click", () => startSelfUpdate(bannerInstall));
   const henSnapshotSave = $("#hen-snapshot-save");
   if (henSnapshotSave) henSnapshotSave.addEventListener("click", saveHenSnapshot);
   const henRestart = $("#hen-restart");
@@ -10505,6 +10579,7 @@ async function init() {
   await refreshStatus();
   showPage("dashboard");
   refreshPkgStatus();
+  checkAppUpdateOnStart();
   setInterval(() => {
     if (document.hidden) return;
     if (state.page === "dashboard" || state.page === "settings") refreshStatus();

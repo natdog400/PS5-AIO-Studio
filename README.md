@@ -6,9 +6,26 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.14 released)
+## What it does today (v1.15 released)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+New in v1.15 (released 2026-12-28 as a Windows .exe):
+
+- **App update check at start and Dashboard banner**: when the app starts, it asks GitHub
+  for app updates and shows a banner at the top of the Dashboard ("v1.15 is out - Download
+  and restart") with a **Download and restart** button. With no update the banner stays
+  hidden. The start check shows no pop-up message. Source runs show the release link only.
+- **Auto-install app updates at start switch**: new Settings switch **Install PS5-AIO-Studio
+  updates automatically when the app starts (Windows .exe)** (`auto_update_app`, off by
+  default). When the switch is on and a newer version is out, the app downloads it, stops
+  and starts the new app at start without a confirm. Progress and errors show in the banner.
+  Tests: `tests/selfupdate_ui_test.mjs`, `tests/test_selfupdate.py`.
+- **Windows `.exe` release v1.15**: `dist/PS5-AIO-Studio-v1.15.exe` (15,270,974 bytes, SHA-256
+  `2a5562aba5bea2bcc2dce07a93b54a2891c08258d3606df4715f7dccb1c2857d`) is attached to the GitHub release `v1.15` (`PS5-AIO-Studio v1.15 - Windows
+  app`). An app on v1.14 or older finds the v1.15 release in Settings > App updates.
+- **Not viewed in a browser** - the Dashboard banner and the Settings switch were not seen
+  in a browser yet.
 
 New in v1.14 (released 2026-12-27 as a Windows .exe):
 

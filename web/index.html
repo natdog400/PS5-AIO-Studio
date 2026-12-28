@@ -111,6 +111,14 @@
 
     <!-- Dashboard -->
     <section id="page-dashboard" class="page active">
+      <div id="app-update-banner" class="notice soft" style="margin-bottom:14px" hidden>
+        <svg class="icon"><use href="#i-download"/></svg>
+        <div>
+          <b id="app-update-banner-text"></b>
+          <span id="app-update-banner-note"></span>
+        </div>
+        <button id="app-update-banner-install" class="btn btn-primary btn-sm" type="button" hidden><svg class="icon"><use href="#i-download"/></svg><span>Download and restart</span></button>
+      </div>
       <div class="dash-grid">
         <div class="card conn-card pop" style="--d:0ms">
           <div class="card-head">
@@ -1611,6 +1619,8 @@
               <span class="muted small">Only for apps with a version check, like Padrino Store. Off by default, so apps that update themselves can do it. Automatic updates use the same safe update with staging and checks.</span>
               <label class="check"><input id="set-check-updates" type="checkbox"><span>Check for app, payload and HEN updates when the app opens</span></label>
               <span class="muted small">Checks GitHub for newer releases of installed PS5 apps, payloads on the PS5 and files in your payload library, and shows them on the Dashboard. Nothing installs until you press Update.</span>
+              <label class="check"><input id="set-auto-update-app" type="checkbox"><span>Install PS5-AIO-Studio updates automatically when the app starts (Windows .exe)</span></label>
+              <span class="muted small">When on, the app checks GitHub at start. If a newer version is out, it downloads the new .exe, stops this app and starts the new one. Running jobs stop. The Dashboard banner and <b>Download and restart</b> work with this switch off.</span>
               <label class="check"><input id="set-store-betas" type="checkbox"><span>Include beta (pre-release) releases in the Store</span></label>
               <span class="muted small">When on, the Store's latest version and <b>Check latest versions</b> pick pre-release files too. You can still pick any older release with <b>Versions</b>.</span>
             </div>

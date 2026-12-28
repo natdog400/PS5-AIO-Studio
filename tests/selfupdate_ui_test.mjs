@@ -14,13 +14,17 @@ assert.ok(html.includes('id="app-update-install"'), "Settings needs the Download
 assert.ok(src.includes('$("#app-update-install").addEventListener("click"')
   || (src.includes('$("#app-update-install")') && src.includes("startSelfUpdate(appUpdateInstall)")),
   "app.js must bind the Download and restart button");
+assert.ok(html.includes('id="app-update-banner"'), "Dashboard needs the app update banner");
+assert.ok(html.includes('id="app-update-banner-install"'), "Banner needs the Download and restart button");
+assert.ok(html.includes('id="set-auto-update-app"'), "Settings needs the auto-install app switch");
+assert.ok(src.includes("checkAppUpdateOnStart();"), "app.js must check for app updates at start");
 
-const from = src.indexOf("async function checkAppUpdate");
+const from = src.indexOf("function renderAppUpdateBanner");
 const to = src.indexOf("async function findFtpPort", from);
 assert.ok(from >= 0 && to > from, "Cannot find the app update functions");
 const code = src.slice(from, to);
 
-function makeEnv(apiImpl, postImpl) {
+function makeEnv(apiImpl, postImpl, extra) {
   const elements = {};
   const el = (sel) => {
     if (!elements[sel]) elements[sel] = { id: sel, innerHTML: "", textContent: "", hidden: true, disabled: false };
@@ -28,7 +32,7 @@ function makeEnv(apiImpl, postImpl) {
   };
   const toasts = [];
   const env = {
-    state: { appUpdate: null },
+    state: { appUpdate: null, config: {} },
     elements, el, toasts,
     reloads: 0,
     location: { reload: () => { env.reloads += 1; } },
@@ -39,6 +43,7 @@ function makeEnv(apiImpl, postImpl) {
     setTimeout: (fn) => { Promise.resolve().then(fn); return 0; },
     api: (url) => apiImpl(url),
     postJSON: (url, body) => postImpl(url, body),
+    ...(extra || {}),
   };
   vm.createContext(env);
   vm.runInContext(code, env);
@@ -120,6 +125,81 @@ const release = {
   assert.equal(env.toasts.at(-1).kind, "err");
   assert.equal(install.disabled, false);
   assert.equal(env.reloads, 0);
+}
+
+/* Start check: banner shows "v1.14 is out - Download and restart", no toast, no confirm. */
+{
+  const env = makeEnv(async () => release, async () => ({}), { confirm: () => { throw new Error("no confirm at start"); } });
+  const res = await vm.runInContext("checkAppUpdate", env)(null, { silent: true });
+  assert.equal(res.tag, "v1.14");
+  assert.equal(env.el("#app-update-banner").hidden, false);
+  assert.equal(env.el("#app-update-banner-text").innerHTML, "v1.14 is out - Download and restart");
+  assert.equal(env.el("#app-update-banner-install").hidden, false);
+  assert.equal(env.toasts.length, 0, "the start check must not toast");
+}
+
+/* Rebuilt exe: banner says a newer build is out. */
+{
+  const env = makeEnv(async () => Object.assign({}, release, { current: "1.14", latest: "1.14", tag: "v1.14", rebuilt: true }), async () => ({}));
+  await vm.runInContext("checkAppUpdate", env)(null, { silent: true });
+  assert.equal(env.el("#app-update-banner-text").innerHTML, "A newer build of v1.14 is out - Download and restart");
+}
+
+/* No update: banner hidden. */
+{
+  const env = makeEnv(async () => Object.assign({}, release, { update_available: false, asset: null }), async () => ({}));
+  await vm.runInContext("checkAppUpdate", env)(null, { silent: true });
+  assert.equal(env.el("#app-update-banner").hidden, true);
+  assert.equal(env.el("#app-update-banner-install").hidden, true);
+}
+
+/* Source run: banner shows the version and the release link, no restart button. */
+{
+  const env = makeEnv(async () => Object.assign({}, release, { self_update: false }), async () => ({}));
+  await vm.runInContext("checkAppUpdate", env)(null, { silent: true });
+  assert.equal(env.el("#app-update-banner").hidden, false);
+  assert.equal(env.el("#app-update-banner-text").innerHTML, "v1.14 is out");
+  assert.equal(env.el("#app-update-banner-install").hidden, true);
+}
+
+/* Auto-install at start: switch on starts the update with no confirm. */
+{
+  const calls = [];
+  let configCalls = 0;
+  const env = makeEnv(async (url) => {
+    calls.push(url);
+    if (url === "/api/app/update") return release;
+    if (url === "/api/app/self-update") return { ok: true, job: { state: "restarting", message: "Starting the new app..." } };
+    if (url === "/api/config") {
+      configCalls += 1;
+      if (configCalls === 1) throw new Error("Failed to fetch");
+      return { version: "1.14" };
+    }
+    throw new Error("Unexpected GET " + url);
+  }, async (url, body) => {
+    calls.push(url + " " + JSON.stringify(body));
+    return { ok: true, job: { state: "downloading", message: "Downloading PS5-AIO-Studio-v1.14.exe...", total: 100, percent: 10 } };
+  }, { state: { appUpdate: null, config: { auto_update_app: true } }, confirm: () => { throw new Error("no confirm for auto update"); } });
+  await vm.runInContext("checkAppUpdateOnStart", env)();
+  assert.ok(calls.includes('/api/app/self-update {"restart":true}'), "auto-install must start the self-update");
+  assert.equal(env.reloads, 1, "the page must reload when the new app answers");
+  assert.equal(env.toasts[0].msg, "Updating the app to v1.14...");
+}
+
+/* Auto-install off: start check shows the banner only. */
+{
+  const calls = [];
+  const env = makeEnv(async (url) => {
+    calls.push(url);
+    if (url === "/api/app/update") return release;
+    throw new Error("Unexpected GET " + url);
+  }, async (url, body) => {
+    calls.push(url + " " + JSON.stringify(body));
+    return { ok: true, job: { state: "downloading" } };
+  }, { state: { appUpdate: null, config: { auto_update_app: false } } });
+  await vm.runInContext("checkAppUpdateOnStart", env)();
+  assert.deepEqual(calls, ["/api/app/update"]);
+  assert.equal(env.el("#app-update-banner").hidden, false);
 }
 
 console.log("Self-update UI checks passed.");

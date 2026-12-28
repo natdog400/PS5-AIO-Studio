@@ -1,6 +1,7 @@
 """Tests for the app self-update: target file, download check, restart and API route."""
 import hashlib
 import io
+import json
 import os
 import shutil
 import tempfile
@@ -10,7 +11,7 @@ import unittest
 from unittest import mock
 
 import app
-from ps5link import appupdate, selfupdate
+from ps5link import appupdate, selfupdate, settings
 
 
 class FakeResponse(io.BytesIO):
@@ -238,6 +239,31 @@ class SelfUpdateRouteTest(unittest.TestCase):
         self.assertEqual(timer.call_args[0][0], 0.5)
         self.assertEqual(timer.call_args[0][1], os._exit)
         self.assertEqual(timer.call_args[0][2], [0])
+
+
+class AutoUpdateSettingTest(unittest.TestCase):
+    def setUp(self):
+        self.work = tempfile.mkdtemp(prefix="aio-autoupdate-")
+        self.old = (settings.DATA_DIR, settings.CONFIG_PATH)
+        settings.DATA_DIR = self.work
+        settings.CONFIG_PATH = os.path.join(self.work, "config.json")
+        settings.ensure_dirs()
+
+    def tearDown(self):
+        settings.DATA_DIR, settings.CONFIG_PATH = self.old
+        shutil.rmtree(self.work, ignore_errors=True)
+
+    def test_auto_update_app_defaults_off_and_round_trips(self):
+        self.assertFalse(settings.load()["auto_update_app"])
+        saved = settings.save({"host": "192.0.2.10", "auto_update_app": True})
+        self.assertTrue(saved["auto_update_app"])
+        self.assertTrue(settings.load()["auto_update_app"])
+        exported = settings.export_settings()
+        self.assertTrue(exported["settings"]["auto_update_app"])
+        exported["settings"]["auto_update_app"] = False
+        imported = settings.import_settings(json.loads(json.dumps(exported)))
+        self.assertFalse(imported["auto_update_app"])
+        self.assertFalse(settings.load()["auto_update_app"])
 
 
 if __name__ == "__main__":
