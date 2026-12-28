@@ -3652,8 +3652,21 @@ function renderAppUpdateBanner(res) {
   if (install) install.hidden = !can;
 }
 
+/* After an update stops or fails: turn the buttons back on. */
+function finishSelfUpdate(btn, old) {
+  state.selfUpdating = false;
+  const bannerBtn = $("#app-update-banner-install");
+  const settingsBtn = $("#app-update-install");
+  [bannerBtn, settingsBtn].forEach((b) => { if (b) b.disabled = false; });
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
+}
+
 async function checkAppUpdate(btn, opts) {
   const silent = !!(opts && opts.silent);
+  if (state.selfUpdating) return null;
   if (btn && btn.disabled) return null;
   const box = $("#app-update-result");
   const install = $("#app-update-install");
@@ -3664,7 +3677,7 @@ async function checkAppUpdate(btn, opts) {
   }
   if (box && !silent) box.textContent = "Asking GitHub Releases...";
   try {
-    const res = await api("/api/app/update");
+    const res = await api("/api/app/update" + (opts && opts.refresh ? "?refresh=1" : ""));
     state.appUpdate = res;
     renderAppUpdateBanner(res);
     if (res.update_available) {
@@ -3708,30 +3721,33 @@ async function checkAppUpdateOnStart() {
 
 async function startSelfUpdate(btn, opts) {
   const auto = !!(opts && opts.auto);
+  if (state.selfUpdating) return;
   if (btn && btn.disabled) return;
   if (!auto && !confirm("Download the new app next to this one, stop PS5-AIO-Studio and start the new app? Running jobs stop.")) return;
+  state.selfUpdating = true;
   const box = $("#app-update-result");
   const note = $("#app-update-banner-note");
+  const bannerBtn = $("#app-update-banner-install");
+  const settingsBtn = $("#app-update-install");
+  [bannerBtn, settingsBtn].forEach((b) => { if (b) b.disabled = true; });
   const old = btn ? btn.innerHTML : "";
   if (btn) {
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner"></span><span>Starting...</span>';
   }
+  const latest = (state.appUpdate && state.appUpdate.latest) || "";
+  if (auto && note) note.textContent = latest ? "Updating to v" + latest + "..." : "Updating the app...";
   try {
     const res = await postJSON("/api/app/self-update", { restart: true });
     if (auto) {
-      const latest = (state.appUpdate && state.appUpdate.latest) || "";
       toast(latest ? "Updating the app to v" + latest + "..." : "Updating the app...", "ok");
     }
     await watchSelfUpdate(btn, old, res.job || {});
   } catch (e) {
+    finishSelfUpdate(btn, old);
     if (box) box.textContent = e.message;
     if (note) note.textContent = e.message;
     toast(e.message, "err");
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = old;
-    }
   }
 }
 
@@ -3743,7 +3759,8 @@ async function watchSelfUpdate(btn, old, first) {
   let job = first || {};
   let restarting = job.state === "restarting";
   let sawDown = false;
-  for (let i = 0; i < 600; i++) {
+  let restartWaited = 0;
+  for (let i = 0; i < 1200; i++) {
     await sleep(700);
     if (!restarting) {
       try {
@@ -3756,10 +3773,7 @@ async function watchSelfUpdate(btn, old, first) {
         if (box) box.textContent = msg;
         if (note) note.textContent = msg;
         toast(msg, "err");
-        if (btn) {
-          btn.disabled = false;
-          btn.innerHTML = old;
-        }
+        finishSelfUpdate(btn, old);
         return;
       }
       if (job.state === "checking" || job.state === "downloading") {
@@ -3769,11 +3783,14 @@ async function watchSelfUpdate(btn, old, first) {
       }
       if (job.state === "restarting") {
         restarting = true;
+        restartWaited = 0;
         if (box) box.textContent = "Restarting with the new app...";
         if (note) note.textContent = "Restarting with the new app...";
       }
       continue;
     }
+    restartWaited += 1;
+    if (restartWaited > 60) break;
     try {
       const cfg = await api("/api/config");
       if (sawDown || (cfg.version && current && cfg.version !== current)) {
@@ -3784,12 +3801,10 @@ async function watchSelfUpdate(btn, old, first) {
       sawDown = true;   // the server stopped for the restart
     }
   }
-  if (box) box.textContent = "The app did not answer after the restart. Start it again from the exe or the shortcut.";
-  if (note) note.textContent = "The app did not answer after the restart. Start it again from the exe or the shortcut.";
-  if (btn) {
-    btn.disabled = false;
-    btn.innerHTML = old;
-  }
+  const stuck = "The app did not answer after the restart. Start it again from the exe or the shortcut.";
+  if (box) box.textContent = stuck;
+  if (note) note.textContent = stuck;
+  finishSelfUpdate(btn, old);
 }
 
 async function findFtpPort() {
@@ -10507,7 +10522,7 @@ function bindInputs() {
     importSettingsFile(file);
   });
   const appUpdateCheck = $("#app-update-check");
-  if (appUpdateCheck) appUpdateCheck.addEventListener("click", () => checkAppUpdate(appUpdateCheck));
+  if (appUpdateCheck) appUpdateCheck.addEventListener("click", () => checkAppUpdate(appUpdateCheck, { refresh: true }));
   const appUpdateInstall = $("#app-update-install");
   if (appUpdateInstall) appUpdateInstall.addEventListener("click", () => startSelfUpdate(appUpdateInstall));
   const bannerInstall = $("#app-update-banner-install");

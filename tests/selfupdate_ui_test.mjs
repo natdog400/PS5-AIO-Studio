@@ -202,4 +202,50 @@ const release = {
   assert.equal(env.el("#app-update-banner").hidden, false);
 }
 
+/* Second start while an update runs: no second POST, banner button stays off. */
+{
+  const posts = [];
+  const env = makeEnv(async (url) => {
+    if (url === "/api/app/self-update") return { ok: true, job: { state: "restarting" } };
+    if (url === "/api/config") { const e = new Error("down"); e.down = true; throw e; }
+    throw new Error("Unexpected GET " + url);
+  }, async (url, body) => {
+    posts.push(url + " " + JSON.stringify(body));
+    return { ok: true, job: { state: "downloading" } };
+  });
+  env.confirm = () => true;
+  env.state.selfUpdating = true;
+  await vm.runInContext("startSelfUpdate", env)(env.el("#app-update-banner-install"));
+  assert.equal(posts.length, 0, "a second start must not post again");
+  env.state.selfUpdating = false;
+}
+
+/* Auto-install writes progress in the banner before the POST. */
+{
+  const notes = [];
+  const env = makeEnv(async (url) => {
+    if (url === "/api/app/update") return release;
+    if (url === "/api/app/self-update") return { ok: true, job: { state: "restarting" } };
+    if (url === "/api/config") return { version: "1.14" };
+    throw new Error("Unexpected GET " + url);
+  }, async () => {
+    notes.push(env.el("#app-update-banner-note").textContent);
+    return { ok: true, job: { state: "downloading" } };
+  }, { state: { appUpdate: { current: "1.13", latest: "1.14" }, config: { auto_update_app: true } } });
+  env.confirm = () => { throw new Error("no confirm for auto update"); };
+  await vm.runInContext("startSelfUpdate", env)(null, { auto: true });
+  assert.equal(notes[0], "Updating to v1.14...");
+}
+
+/* Manual check asks GitHub again (refresh=1). */
+{
+  const calls = [];
+  const env = makeEnv(async (url) => {
+    calls.push(url);
+    return Object.assign({}, release, { update_available: false, asset: null });
+  }, async () => ({}));
+  await vm.runInContext("checkAppUpdate", env)(env.el("#app-update-check"), { refresh: true });
+  assert.equal(calls[0], "/api/app/update?refresh=1");
+}
+
 console.log("Self-update UI checks passed.");

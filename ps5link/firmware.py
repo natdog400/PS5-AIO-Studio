@@ -5,14 +5,14 @@ Two sources, in this order:
   2. ps5-exporter /metrics on port 9100 (ps5_info firmware label)
 
 The version is shown as "13.40" (major.minor). The jailbreak map follows the
-public projects checked on 2026-12-27:
+public projects checked on 2026-12-28:
 
   1.00 to 5.50       UMTX browser chain, WebKit Autoloader (pinky fork)
   6.00 to 6.50       Y2JB through the YouTube app
   7.00 to 13.60      Relapse, WebKit Autoloader (7.00-10.01, 10.20-11.60, 12.00-13.60)
   14.00 to 14.42     ElNino (14.00, 14.10, 14.20, 14.22, 14.23, 14.40, 14.42)
                      + Kraken/AniketosHEN option on 14.00 and 14.10
-  all 14.xx         kstuff layer: ElKerninoStuff 0.1.5; HEN: nexHEN v1.50+
+  all 14.xx         kstuff layer: ElKerninoStuff 0.1.6; HEN: nexHEN v1.50+
   other versions     no public jailbreak in this app
 """
 
@@ -107,7 +107,7 @@ def _elnino_jailbreak(parsed):
     kraken = pair in KRAKEN_PAIRS
     tools = [
         _tool("ElNino", "14.00 to 14.42", URL_ELNINO, "WebKit chain from the browser; can take a few tries."),
-        _tool("ElKerninoStuff", "0.1.5", URL_KSTUFF_14, "kstuff for 14.00 to 14.42; lets your own game backups start."),
+        _tool("ElKerninoStuff", "0.1.6", URL_KSTUFF_14, "kstuff for 14.00 to 14.42; lets your own game backups start."),
         _tool("nexHEN", "v1.50+", URL_NEXHEN, "PS5 HEN with full 14.00 to 14.42 support."),
     ]
     options = []
@@ -133,7 +133,7 @@ def _elnino_jailbreak(parsed):
         note += " Kraken (Inkjet) also works on %s, with AniketosHEN." % label
     return {
         "id": "elnino", "name": "ElNino + nexHEN v1.50+", "page": "jailbreak", "note": note,
-        "chain": "ElNino (browser)", "kstuff": "ElKerninoStuff 0.1.5",
+        "chain": "ElNino (browser)", "kstuff": "ElKerninoStuff 0.1.6",
         "hen": "nexHEN v1.50+ (or AniketosHEN with Kraken)" if kraken else "nexHEN v1.50+",
         "tools": tools, "options": options,
     }
@@ -166,12 +166,12 @@ def jailbreak_for(version):
                 "the Relapse chain; this version is in the %s range." % (label, relapse_span)
             ),
             "chain": "Relapse + WebKit Autoloader",
-            "kstuff": "kstuff-ng v1.05 (1.00 to 13.60)",
+            "kstuff": "kstuff-ng v1.06 (1.00 to 14.42)",
             "hen": "etaHEN or nexHEN (run one HEN at a time)",
             "tools": [
                 _tool("WebKit Autoloader", "v0.9.x", URL_WEBKIT, "Home screen app: exploit, Relapse, elfldr, autoload."),
                 _tool("Relapse", "exploit", URL_RELAPSE, "Browser chain for %s." % relapse_span),
-                _tool("kstuff-ng", "v1.05", URL_KSTUFF, "kstuff for 1.00 to 13.60."),
+                _tool("kstuff-ng", "v1.06", URL_KSTUFF, "kstuff for 1.00 to 14.42; use kstuff-14xx.elf on 14.xx."),
                 _tool("nexHEN", "v1.10+ (v1.50 adds 14.xx)", URL_NEXHEN, "HEN with FTP, ELF loader, cheats and plugins."),
                 _tool("etaHEN", "1.00 to 10.01", URL_ETAHEN, "Other HEN for older firmware."),
             ],
@@ -182,14 +182,14 @@ def jailbreak_for(version):
             "id": "y2jb", "name": "Y2JB (YouTube app)", "page": "jailbreak",
             "note": (
                 "Firmware %s has no Relapse chain. Use Y2JB through the YouTube app. After elfldr starts, "
-                "load kstuff-ng (1.00 to 13.60) and a HEN (etaHEN or nexHEN)." % label
+                "load kstuff-ng (1.00 to 14.42) and a HEN (etaHEN or nexHEN)." % label
             ),
             "chain": "Y2JB (YouTube app)",
-            "kstuff": "kstuff-ng v1.05 (1.00 to 13.60)",
+            "kstuff": "kstuff-ng v1.06 (1.00 to 14.42)",
             "hen": "etaHEN or nexHEN",
             "tools": [
                 _tool("Y2JB", "YouTube entry (6.00 to 10.01)", URL_Y2JB, "Starts the exploit from the YouTube app."),
-                _tool("kstuff-ng", "v1.05", URL_KSTUFF, "kstuff for 1.00 to 13.60."),
+                _tool("kstuff-ng", "v1.06", URL_KSTUFF, "kstuff for 1.00 to 14.42; use kstuff-14xx.elf on 14.xx."),
                 _tool("etaHEN", "1.00 to 10.01", URL_ETAHEN, "HEN for older firmware."),
                 _tool("nexHEN", "v1.10+", URL_NEXHEN, "HEN with FTP, ELF loader, cheats and plugins."),
             ],
@@ -203,12 +203,12 @@ def jailbreak_for(version):
                 "listed in Other ways to jailbreak on this page and in the Guides page." % label
             ),
             "chain": "UMTX browser chain",
-            "kstuff": "kstuff-ng v1.05 (1.00 to 13.60)",
+            "kstuff": "kstuff-ng v1.06 (1.00 to 14.42)",
             "hen": "etaHEN (older builds) or nexHEN",
             "tools": [
                 _tool("UMTX Jailbreak", "up to 5.50", URL_UMTX, "Browser chain for early firmware."),
                 _tool("WebKit Autoloader (pinky fork)", "v0.4", URL_WEBKIT, "Fork for 1.00 to 5.50."),
-                _tool("kstuff-ng", "v1.05", URL_KSTUFF, "kstuff for 1.00 to 13.60."),
+                _tool("kstuff-ng", "v1.06", URL_KSTUFF, "kstuff for 1.00 to 14.42; use kstuff-14xx.elf on 14.xx."),
             ],
             "options": [],
         }

@@ -82,7 +82,7 @@
       "name": "ElKerninoStuff (kstuff for 14.00 to 14.42)",
       "category": "HEN",
       "author": "Fenix46",
-      "description": "kstuff build for firmware 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42. It lets backups of your own games start; version 0.1.5 also fixes a rest mode crash.",
+      "description": "kstuff build for firmware 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42. It lets backups of your own games start; version 0.1.6 is the newest; rest mode problems on 14.23 and 14.42 are still reported.",
       "how": "Install it from the Store or send kstuff.elf to the ELF loader (port 9021) after ElNino or Kraken. Do not load the older kstuff on 14.xx.",
       "url": "https://github.com/Fenix46/kstuff-ng-14.xx",
       "store": "elkerninostuff"

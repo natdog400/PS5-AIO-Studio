@@ -230,15 +230,35 @@ class SelfUpdateRouteTest(unittest.TestCase):
         handler.server.server_close = lambda: calls.append("close")
         with mock.patch.object(app.autoloader, "host_stop", side_effect=lambda: calls.append("host_stop")), \
                 mock.patch.object(selfupdate, "launch", side_effect=lambda exe, args: calls.append(("launch", exe, args))), \
+                mock.patch.object(selfupdate, "wait_ready", side_effect=lambda port, timeout=25: calls.append(("wait", port, timeout)) or True), \
+                mock.patch.object(selfupdate, "current_exe", return_value="C:/old/PS5-AIO-Studio-v1.13.exe"), \
                 mock.patch.object(app.threading, "Timer") as timer:
             handler._restart_for_update("C:/new/PS5-AIO-Studio-v1.14.exe", ["--run-app", "--port", "8765"])
-        self.assertEqual(calls[0], ("launch", "C:/new/PS5-AIO-Studio-v1.14.exe", ["--run-app", "--port", "8765"]))
+        # The server stops first so the new app can take the same port.
         self.assertIn("host_stop", calls)
         self.assertIn("shutdown", calls)
         self.assertIn("close", calls)
+        self.assertLess(calls.index("close"), calls.index(("launch", "C:/new/PS5-AIO-Studio-v1.14.exe", ["--run-app", "--port", "8765"])))
+        self.assertIn(("wait", 8765, 25), calls)
+        self.assertEqual([c for c in calls if isinstance(c, tuple) and c[0] == "launch"],
+                         [("launch", "C:/new/PS5-AIO-Studio-v1.14.exe", ["--run-app", "--port", "8765"])])
         self.assertEqual(timer.call_args[0][0], 0.5)
         self.assertEqual(timer.call_args[0][1], os._exit)
         self.assertEqual(timer.call_args[0][2], [0])
+
+    def test_restart_starts_the_old_exe_again_when_the_new_one_does_not_answer(self):
+        handler = self.FakeHandler()
+        launched = []
+        handler.server.shutdown = lambda: None
+        handler.server.server_close = lambda: None
+        with mock.patch.object(app.autoloader, "host_stop", lambda: None), \
+                mock.patch.object(selfupdate, "launch", side_effect=lambda exe, args: launched.append(exe)), \
+                mock.patch.object(selfupdate, "wait_ready", return_value=False), \
+                mock.patch.object(selfupdate, "current_exe", return_value="C:/old/PS5-AIO-Studio-v1.13.exe"), \
+                mock.patch.object(app.threading, "Timer") as timer:
+            handler._restart_for_update("C:/new/PS5-AIO-Studio-v1.14.exe", ["--run-app", "--port", "8765"])
+        self.assertEqual(launched, ["C:/new/PS5-AIO-Studio-v1.14.exe", "C:/old/PS5-AIO-Studio-v1.13.exe"])
+        self.assertEqual(timer.call_args[0][1], os._exit)
 
 
 class AutoUpdateSettingTest(unittest.TestCase):
@@ -264,6 +284,74 @@ class AutoUpdateSettingTest(unittest.TestCase):
         imported = settings.import_settings(json.loads(json.dumps(exported)))
         self.assertFalse(imported["auto_update_app"])
         self.assertFalse(settings.load()["auto_update_app"])
+
+
+class AppUpdateCacheTest(unittest.TestCase):
+    class FakeRes:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def read(self, n=-1):
+            return json.dumps(self.payload).encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def setUp(self):
+        appupdate.clear_cache()
+
+    def tearDown(self):
+        appupdate.clear_cache()
+
+    def test_saved_answer_is_used_until_refresh(self):
+        calls = []
+
+        def fake_urlopen(req, timeout=8):
+            calls.append(req.full_url)
+            return self.FakeRes({"tag_name": "v99.0", "assets": []})
+
+        with mock.patch.object(appupdate.urllib.request, "urlopen", side_effect=fake_urlopen):
+            first = appupdate.latest_release()
+            second = appupdate.latest_release()
+            self.assertEqual(len(calls), 1)
+            third = appupdate.latest_release(refresh=True)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(first["tag"], "v99.0")
+        self.assertEqual(second["tag"], "v99.0")
+        self.assertEqual(third["tag"], "v99.0")
+
+    def test_error_is_not_saved(self):
+        calls = []
+
+        def fake_urlopen(req, timeout=8):
+            calls.append(req.full_url)
+            if len(calls) == 1:
+                raise OSError("offline")
+            return AppUpdateCacheTest.FakeRes({"tag_name": "v99.0", "assets": []})
+
+        with mock.patch.object(appupdate.urllib.request, "urlopen", side_effect=fake_urlopen):
+            with self.assertRaises(appupdate.AppUpdateError):
+                appupdate.latest_release()
+            result = appupdate.latest_release()
+        self.assertEqual(result["tag"], "v99.0")
+        self.assertEqual(len(calls), 2)
+
+    def test_wait_ready_waits_for_an_answer(self):
+        replies = [OSError("not yet"), self.FakeRes({})]
+
+        def fake_urlopen(req, timeout=1.5):
+            item = replies.pop(0)
+            if isinstance(item, Exception):
+                raise item
+            return item
+
+        with mock.patch.object(selfupdate.urllib.request, "urlopen", side_effect=fake_urlopen), \
+                mock.patch.object(selfupdate.time, "sleep", lambda s: None):
+            self.assertTrue(selfupdate.wait_ready(8765, timeout=5))
+        self.assertEqual(replies, [])
 
 
 if __name__ == "__main__":

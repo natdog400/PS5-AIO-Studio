@@ -10,6 +10,26 @@ Right now it works with PS5 only. Other consoles can be added later.
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
 
+Source after v1.15 (2026-12-28, not in the v1.15 exe yet):
+
+- **Update banner button text**: the Dashboard banner button text was dark on the purple
+  button (`.notice span` overrode the button color). Fixed in `web/style.css`.
+- **Self-update safety and stability**: one update at a time (`state.selfUpdating`, both
+  **Download and restart** buttons turn off during an update), auto-install writes
+  "Updating to vX..." in the banner before the download starts, the restart wait is 42 s
+  instead of 7 min, the old app stops its server first, starts the new exe and checks that
+  it answers `/api/config` within 25 s; if it does not answer, the old exe starts again.
+  The update check is saved for 10 minutes so starts do not use up the GitHub API limit;
+  the Settings button asks GitHub again (`/api/app/update?refresh=1`) and the download
+  always checks fresh. `GET /api/selftest` and `GET /api/selftest/write` now need the
+  `X-Studio: 1` header. A failed backup of an old PS5 payload now stops the install
+  instead of overwriting it without a copy. Tests in `tests/test_selfupdate.py`.
+- **Jailbreak map checked again (2026-12-28)**: `kstuff-ng` v1.06 (26 December, 1.00 to
+  14.42; use `kstuff-14xx.elf` on 14.xx) and ElKerninoStuff 0.1.6 (27 December, 14.00 to
+  14.42; rest mode problems on 14.23 and 14.42 are still reported). ElNino, ElNino
+  autoloader v1.0.7, nexHEN v1.50 and WebKit Autoloader v0.9.0 are the newest checked
+  releases. There is no PS5 15.xx firmware yet.
+
 New in v1.15 (released 2026-12-28 as a Windows .exe):
 
 - **App update check at start and Dashboard banner**: when the app starts, it asks GitHub

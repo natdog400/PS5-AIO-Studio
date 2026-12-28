@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 import sys
+import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -11,6 +13,11 @@ from . import __version__, store
 
 REPO = "natdog400/PS5-AIO-Studio"
 API_URL = "https://api.github.com/repos/%s/releases/latest" % REPO
+# A saved answer keeps the start check from using up the GitHub API limit (60 calls
+# an hour without a token). The Settings button asks again with refresh=True.
+CACHE_SECONDS = 600
+_cache = {"time": 0.0, "result": None}
+_cache_lock = threading.Lock()
 
 
 class AppUpdateError(Exception):
@@ -88,7 +95,19 @@ def check_release(data):
     }
 
 
-def latest_release(timeout=8):
+def clear_cache():
+    with _cache_lock:
+        _cache["time"] = 0.0
+        _cache["result"] = None
+
+
+def latest_release(timeout=8, refresh=False):
+    now = time.time()
+    if not refresh:
+        with _cache_lock:
+            saved = _cache["result"]
+            if saved is not None and now - _cache["time"] < CACHE_SECONDS:
+                return dict(saved)
     req = urllib.request.Request(
         API_URL,
         headers={
@@ -105,4 +124,8 @@ def latest_release(timeout=8):
     except (urllib.error.URLError, OSError, ValueError) as exc:
         reason = getattr(exc, "reason", exc)
         raise AppUpdateError("Cannot reach GitHub for the app update check: %s" % (str(reason)[:160] or "no answer"))
-    return check_release(data)
+    result = check_release(data)
+    with _cache_lock:
+        _cache["time"] = time.time()
+        _cache["result"] = dict(result)
+    return result

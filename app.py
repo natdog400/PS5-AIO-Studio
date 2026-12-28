@@ -321,6 +321,11 @@ class Handler(BaseHTTPRequestHandler):
         if post and self.headers.get("X-Studio") != "1":
             raise ApiError(403, "The request is missing the app header.")
 
+    def require_app_header(self):
+        """GET routes that change the PS5 state need the app header too (no bare link or image)."""
+        if self.headers.get("X-Studio") != "1":
+            raise ApiError(403, "The request is missing the app header.")
+
     def do_GET(self):
         parsed = urllib.parse.urlsplit(self.path)
         route = parsed.path
@@ -424,7 +429,9 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/trophies":
                 return self.send_json(200, trophies.backups())
             if route == "/api/app/update":
-                return self.send_json(200, appupdate.latest_release())
+                return self.send_json(200, appupdate.latest_release(
+                    refresh=query.get("refresh", ["0"])[0] == "1"
+                ))
             if route == "/api/app/self-update":
                 return self.send_json(200, {
                     "ok": True, "job": selfupdate.status(),
@@ -487,8 +494,10 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/patches/ps5":
                 return self.send_json(200, patches.list_ps5(settings.load()))
             if route == "/api/selftest":
+                self.require_app_header()
                 return self.send_json(200, selftest.run(settings.load()))
             if route == "/api/selftest/write":
+                self.require_app_header()
                 return self.send_json(200, selftest.run_safe_write(settings.load()))
             if route == "/api/cheats/index":
                 result = cheats.load_index(refresh=query.get("refresh", ["0"])[0] == "1")
@@ -1032,8 +1041,14 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(200, {"ok": True, "job": job, "message": "The update started."})
 
     def _restart_for_update(self, new_exe, args):
-        """Start the downloaded exe, stop this server and exit. Runs in the update thread."""
-        selfupdate.launch(new_exe, args)
+        """Start the downloaded exe, stop this server and exit. Runs in the update thread.
+
+        The server is stopped first, so the new app can take the same port. Then the
+        new exe is started and must answer /api/config within 25 seconds. When it does
+        not, the old exe is started again so the user still has a running app.
+        """
+        old_exe = selfupdate.current_exe()
+        port = self.server.server_address[1]
         try:
             autoloader.host_stop()
         except Exception:
@@ -1046,6 +1061,25 @@ class Handler(BaseHTTPRequestHandler):
             self.server.server_close()
         except Exception:
             pass
+        try:
+            selfupdate.launch(new_exe, args)
+        except Exception:
+            if old_exe:
+                try:
+                    selfupdate.launch(old_exe, args)
+                except Exception:
+                    pass
+            threading.Timer(0.5, os._exit, [0]).start()
+            return
+        if selfupdate.wait_ready(port, timeout=25):
+            threading.Timer(0.5, os._exit, [0]).start()
+            return
+        # The new exe did not answer. Start the old app again.
+        if old_exe:
+            try:
+                selfupdate.launch(old_exe, args)
+            except Exception:
+                pass
         threading.Timer(0.5, os._exit, [0]).start()
 
     def api_file_list(self, path):
@@ -1710,8 +1744,12 @@ class Handler(BaseHTTPRequestHandler):
                                 prev = next((row for row in store.list_installs(item["id"]) if row.get("asset") == name), None)
                                 backup_tag = str((prev or {}).get("tag") or "").replace(" (put back)", "").strip()
                                 steps.append("kept the old PS5 copy in data/backups/%s" % os.path.basename(backup))
-                            except ftpclient.FTPError:
-                                pass  # a failed backup does not stop the install
+                            except ftpclient.FTPError as exc:
+                                raise ApiError(
+                                    502,
+                                    "Saved to your payload library, but the old PS5 copy could not be backed up, "
+                                    "so the install to the PS5 stopped. %s" % exc,
+                                )
                         client.upload(saved_path, remote, ensure_parent=True)
                 except ftpclient.FTPError as exc:
                     raise ApiError(

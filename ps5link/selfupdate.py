@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -141,6 +142,21 @@ def launch(new_exe, args, env=None):
         raise SelfUpdateError("Cannot start the new app: %s" % exc)
 
 
+def wait_ready(port, timeout=25, host="127.0.0.1"):
+    """Wait until an app server answers /api/config on this port. True when it does."""
+    deadline = time.time() + max(1, float(timeout))
+    url = "http://%s:%d/api/config" % (host, int(port))
+    while time.time() < deadline:
+        try:
+            req = urllib.request.Request(url, headers={"X-Studio": "1"})
+            with urllib.request.urlopen(req, timeout=1.5) as res:
+                res.read(1024)
+            return True
+        except (urllib.error.URLError, OSError, ValueError):
+            time.sleep(0.5)
+    return False
+
+
 def start(restart_args, restart_fn, exe_path=None, check_fn=None, download_fn=None, restart=True):
     """Start the update job in the background and return the job state.
 
@@ -170,7 +186,9 @@ def start(restart_args, restart_fn, exe_path=None, check_fn=None, download_fn=No
 
 def _worker(exe, args, restart_fn, check_fn, download_fn, restart):
     try:
-        release = (check_fn or appupdate.latest_release)()
+        # The download always asks GitHub again: a saved check can point to an
+        # asset that was replaced on the release.
+        release = check_fn() if check_fn else appupdate.latest_release(refresh=True)
         if not release.get("update_available"):
             raise SelfUpdateError("You have the newest version of the app.")
         asset = release.get("asset") or {}

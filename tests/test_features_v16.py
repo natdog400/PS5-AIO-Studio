@@ -159,6 +159,7 @@ class AppUpdateTest(unittest.TestCase):
             self.assertFalse(appupdate.check_release(plain)["update_available"])
 
     def test_latest_release_reads_github_and_handles_errors(self):
+        appupdate.clear_cache()
         payload = json.dumps({"tag_name": "v99.1", "name": "New", "html_url": "https://example.test/new"}).encode()
         with mock.patch.object(appupdate.urllib.request, "urlopen", return_value=self.FakeResponse(payload)):
             res = appupdate.latest_release()
@@ -166,8 +167,9 @@ class AppUpdateTest(unittest.TestCase):
         self.assertEqual(res["tag"], "v99.1")
         with mock.patch.object(appupdate.urllib.request, "urlopen", side_effect=urllib.error.URLError("offline")):
             with self.assertRaises(appupdate.AppUpdateError) as ctx:
-                appupdate.latest_release()
+                appupdate.latest_release(refresh=True)
         self.assertIn("Cannot reach GitHub", str(ctx.exception))
+        appupdate.clear_cache()
 
 
 class SettingsFileTest(unittest.TestCase):
