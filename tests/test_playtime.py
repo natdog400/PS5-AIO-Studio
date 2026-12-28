@@ -28,11 +28,15 @@ class Base(unittest.TestCase):
         self.exporter = {"online": True, "gameRunning": False, "gameTitleId": "", "error": ""}
         self.rows = []
         self.shell_error = None
+        self.shell_calls = 0
+        playtime.reset_shsrv_cache()
+        self.addCleanup(playtime.reset_shsrv_cache)
         patcher = mock.patch.object(playtime.monitor, "read", lambda cfg: dict(self.exporter))
         patcher.start()
         self.addCleanup(patcher.stop)
 
         def fake_processes(cfg):
+            self.shell_calls += 1
             if self.shell_error:
                 raise shell.ShellError(self.shell_error)
             return [dict(r) for r in self.rows]
@@ -287,6 +291,42 @@ class PlaytimeTests(Base):
         self.assertEqual(snap["elapsed"], 0)
         self.assertIn("Game running", snap["message"])
         self.assertFalse(playtime.status()["job"]["active"])
+
+    def test_shsrv_fallback_is_not_called_every_tick_when_exporter_is_off(self):
+        # On nexHEN each shsrv call starts a `sh` process on the PS5. With
+        # ps5-exporter down, reuse the last shsrv answer for SHSRV_EVERY seconds.
+        self.set_exporter(online=False, error="offline")
+        self.rows = [{"pid": 77, "cmd": "eboot.bin", "title_id": "PPSA01234"}]
+        playtime.start(CFG, interval=30)
+        self.wait_samples(1)
+        self.assertEqual(self.shell_calls, 1)
+        for _ in range(3):
+            self.advance(30)
+            playtime._tick()
+        self.assertEqual(self.shell_calls, 1)
+        job = playtime.status()["job"]
+        self.assertTrue(job["tracking"])
+        self.assertEqual(job["game"]["titleId"], "PPSA01234")
+        self.assertEqual(job["elapsed"], 90)
+        self.advance(playtime.SHSRV_EVERY)
+        playtime._tick()
+        self.assertEqual(self.shell_calls, 2)
+        self.assertEqual(self.history_by_key()["PPSA01234"]["sessions"], 1)
+        playtime.stop()
+
+    def test_exporter_online_no_game_skips_shsrv_after_first_check(self):
+        self.set_exporter(online=True, running=False)
+        self.rows = [{"pid": 77, "cmd": "eboot.bin", "title_id": "PPSA01234"}]
+        snap = playtime.snapshot(CFG)
+        self.assertEqual(self.shell_calls, 1)
+        self.assertEqual(snap["game"]["source"], "shsrv")
+        self.set_exporter(online=True, running=False)
+        self.rows = []
+        self.advance(30)
+        snap = playtime.snapshot(CFG)
+        self.assertEqual(self.shell_calls, 1)
+        self.assertIsNone(snap["game"])
+        self.assertIn("No game is running", snap["message"])
 
     def test_shsrv_game_without_title_id_and_exporter_title(self):
         # Exporter reports the title ID, shsrv reports the same run: one session.

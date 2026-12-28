@@ -6,9 +6,24 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.16 released)
+## What it does today (v1.17 released)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
+
+New in v1.17 (released 2026-12-28 as a Windows .exe):
+
+- **Less load on the PS5 shell server (shsrv)**: on nexHEN each bare TCP connect to port
+  2323 starts a `sh` process on the PS5. Many of them fill the PS5 pipe memory
+  (`kern.ipc.maxpipekva exceeded`) and shsrv stops answering; a console reboot brings it
+  back. The service check no longer opens a bare connection to 2323: the Shell server card
+  shows the last real shsrv answer (up to 10 minutes old) and "Not checked" before any
+  real call. **Find my PS5** no longer probes 2323. The read-only self test uses its real
+  `ps` and `df` calls as the port check. The playtime tracker with ps5-exporter off asks
+  shsrv only every 5 minutes, not every 30 s tick. Tests: `tests/test_shsrv_probe.py`,
+  `tests/test_playtime.py` (476 Python tests OK).
+- **Windows `.exe` release v1.17**: `dist/PS5-AIO-Studio-v1.17.exe` (15,276,795 bytes,
+  SHA-256 `671f5ef792658ebfe3c6d2dec94d6fe753d52534749a01df3e358fb33fb98b8d`) is attached
+  to the GitHub release `v1.17` (`PS5-AIO-Studio v1.17 - Windows app`).
 
 New in v1.16 (released 2026-12-28 as a Windows .exe):
 

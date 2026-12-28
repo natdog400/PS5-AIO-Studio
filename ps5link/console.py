@@ -3,6 +3,8 @@
 import socket
 from concurrent.futures import ThreadPoolExecutor
 
+from . import shell
+
 # (id, label, port key or fixed port)
 SERVICES = (
     ("ftp", "FTP server", "ftp_port"),
@@ -30,13 +32,18 @@ def probe(cfg):
 
     def check(service):
         service_id, label, port_key = service
-        port = cfg.get(port_key) if isinstance(port_key, str) else port_key
-        return {
-            "id": service_id,
-            "label": label,
-            "port": int(port),
-            "up": port_open(host, port),
-        }
+        port = int(cfg.get(port_key) if isinstance(port_key, str) else port_key)
+        row = {"id": service_id, "label": label, "port": port, "up": False}
+        if service_id == "sh":
+            # Do not bare-probe port 2323 (see shell.status): one `sh` process per
+            # bare connect on nexHEN. Use the last real shell answer.
+            seen = shell.status(cfg)
+            row["up"] = seen["up"] is True
+            row["checked"] = seen["known"]
+            row["lastError"] = seen["error"]
+            return row
+        row["up"] = port_open(host, port)
+        return row
 
     with ThreadPoolExecutor(max_workers=len(SERVICES)) as pool:
         result["services"] = list(pool.map(check, SERVICES))

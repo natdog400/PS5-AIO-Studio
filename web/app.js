@@ -256,7 +256,7 @@ function renderServiceCards(host, services) {
         <div class="svc-name">${esc(s.label)}</div>
         <div class="svc-port">${esc(host)}:${s.port}</div>
       </div>
-      <span class="svc-state">${s.up ? "On" : "Off"}</span>
+      <span class="svc-state">${s.up ? "On" : (s.checked === false ? "Not checked" : "Off")}</span>
     </div>`).join("");
 }
 
@@ -276,7 +276,7 @@ function renderSetup() {
     { done: up("ftp"), title: "FTP server is on", text: "Needed for the Store, HEN settings and Files (port " + port("ftp_port", 2121) + ")." },
     { done: up("elf"), title: "ELF loader is on", text: "Needed to send payloads (port " + port("elf_port", 9021) + ")." },
     { done: up("installer"), title: "Package installer is on", text: "Needed for the PKG Installer (port " + port("pkg_port", 9090) + ")." },
-    { done: up("sh"), title: "Shell server is on", text: "Needed to list and stop payloads on the Processes page (port " + port("sh_port", 2323) + ")." },
+    { done: up("sh"), title: "Shell server is on", text: "Needed to list and stop payloads on the Processes page (port " + port("sh_port", 2323) + "). Open Processes or press Run full test to check it." },
     { done: state.lib.length > 0, title: "Add a payload", text: "Add an ELF to your library, or install one from the Store." },
   ];
   const doneCount = steps.filter((s) => s.done).length;

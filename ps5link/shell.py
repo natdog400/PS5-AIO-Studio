@@ -12,6 +12,7 @@ Protocol, from shsrv's source (sh.c):
 
 import re
 import socket
+import threading
 import time
 
 IAC = 0xFF
@@ -52,6 +53,46 @@ PAYLOAD_EXTS = (".elf", ".bin", ".self")
 # shsrv's kill command sends a signal by name. shsrv v0.20 hangs on a numeric
 # signal (`kill -s 9 <pid>`), so only the KILL signal name is ever sent.
 SIGNAL_KILL = 9
+
+# The last real shsrv answer, for the service cards. Never open a bare TCP
+# connection to port 2323 just to check it: on nexHEN each bare connect starts
+# a short `sh` process, and many can fill the PS5 pipe memory (maxpipekva) and
+# stop shsrv from answering.
+STATUS_TTL = 600.0
+_status_lock = threading.Lock()
+_last_answer = {"addr": "", "time": 0.0, "error": ""}
+
+
+def _note_answer(host, port, error=""):
+    """Save the result of a real shsrv call (run or banner). error='' means OK."""
+    with _status_lock:
+        _last_answer.update({
+            "addr": "%s:%d" % (host, int(port)), "time": time.time(),
+            "error": str(error or "")[:200],
+        })
+
+
+def reset_status():
+    """Forget the saved shell answer (tests, or a new console address)."""
+    with _status_lock:
+        _last_answer.update({"addr": "", "time": 0.0, "error": ""})
+
+
+def status(cfg, ttl=STATUS_TTL):
+    """What the last real shsrv call saw. No network call.
+
+    Returns {up, known, age, error}. up is True (last call answered), False
+    (last call failed) or None (no call yet, another console, or older than ttl).
+    """
+    host, port = _addr(cfg)
+    with _status_lock:
+        saved = dict(_last_answer)
+    if saved["addr"] != "%s:%d" % (host, port) or not saved["time"]:
+        return {"up": None, "known": False, "age": None, "error": ""}
+    age = max(0.0, time.time() - saved["time"])
+    if age > ttl:
+        return {"up": None, "known": False, "age": int(age), "error": ""}
+    return {"up": not saved["error"], "known": True, "age": int(age), "error": saved["error"]}
 
 GUARD_REASONS = {
     "system": "System process. It must keep running, so it has no Stop button.",
@@ -193,7 +234,9 @@ def run(cfg, command, timeout=10.0):
     try:
         sock = socket.create_connection((host, port), timeout=min(timeout, 6.0))
     except OSError as exc:
-        raise _unreachable(host, port, exc) from exc
+        err = _unreachable(host, port, exc)
+        _note_answer(host, port, str(err))
+        raise err from exc
     try:
         sock.settimeout(0.25)
         buf = bytearray()
@@ -201,9 +244,16 @@ def run(cfg, command, timeout=10.0):
         _read_until_prompt(sock, buf, time.time() + timeout, host, port, stripper)
         buf.clear()
         sock.sendall(command.encode("utf-8") + b"\n")
-        return _read_until_prompt(sock, buf, time.time() + timeout, host, port, stripper)
+        out = _read_until_prompt(sock, buf, time.time() + timeout, host, port, stripper)
+        _note_answer(host, port)
+        return out
     except OSError as exc:
-        raise ShellError("The shell connection to %s:%s failed. [%s]" % (host, port, exc)) from exc
+        err = ShellError("The shell connection to %s:%s failed. [%s]" % (host, port, exc))
+        _note_answer(host, port, str(err))
+        raise err from exc
+    except ShellError as exc:
+        _note_answer(host, port, str(exc))
+        raise
     finally:
         try:
             sock.close()
@@ -221,14 +271,23 @@ def banner(cfg, timeout=5.0):
     try:
         sock = socket.create_connection((host, port), timeout=min(timeout, 6.0))
     except OSError as exc:
-        raise _unreachable(host, port, exc) from exc
+        err = _unreachable(host, port, exc)
+        _note_answer(host, port, str(err))
+        raise err from exc
     try:
         sock.settimeout(0.25)
         buf = bytearray()
         stripper = TelnetStripper()
-        return _read_until_prompt(sock, buf, time.time() + timeout, host, port, stripper)
+        out = _read_until_prompt(sock, buf, time.time() + timeout, host, port, stripper)
+        _note_answer(host, port)
+        return out
     except OSError as exc:
-        raise ShellError("The shell connection to %s:%s failed. [%s]" % (host, port, exc)) from exc
+        err = ShellError("The shell connection to %s:%s failed. [%s]" % (host, port, exc))
+        _note_answer(host, port, str(err))
+        raise err from exc
+    except ShellError as exc:
+        _note_answer(host, port, str(exc))
+        raise
     finally:
         try:
             sock.close()

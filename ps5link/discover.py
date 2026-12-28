@@ -8,7 +8,6 @@ DEFAULT_PORTS = (
     ("ftp", "FTP server", 2121),
     ("elf", "ELF loader", 9021),
     ("installer", "PKG installer", 9090),
-    ("sh", "Shell server", 2323),
     ("klog", "Kernel log", 3232),
     ("web", "Web server", 8080),
     ("pldmgr", "Payload Manager", 8084),
@@ -82,8 +81,9 @@ def scan(ports=None, hosts=None, timeout=0.35, workers=128):
     if not targets or not port_list:
         return result
 
-    # Phase 1: the ports a running nexHEN almost always has open.
-    primary_ids = ("ftp", "elf", "installer", "sh")
+    # Phase 1: the ports a running nexHEN almost always has open. Port 2323 is not
+    # probed: a bare connect starts a `sh` process on the PS5.
+    primary_ids = ("ftp", "elf", "installer")
     primary = [p for p in port_list if p[0] in primary_ids] or port_list[:3]
     rest = [p for p in port_list if p not in primary]
 

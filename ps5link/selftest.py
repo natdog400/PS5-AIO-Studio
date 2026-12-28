@@ -123,15 +123,29 @@ def run(cfg):
 
     _row(rows, "address", "PS5 address", "pass", "Testing the console at %s." % host)
 
-    # 1. Service ports (parallel, short timeout).
+    # 1. Service ports (parallel, short timeout). Port 2323 (shsrv) is NOT
+    # bare-probed: nexHEN starts a `sh` process for each bare connect. The real
+    # shell checks below fill its row.
     ports = {}
     services = []
     for service_id, label, port_key in console.SERVICES:
         port = int(cfg.get(port_key) if isinstance(port_key, str) else port_key)
         services.append((service_id, label, port))
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(services))) as pool:
-        answers = list(pool.map(lambda s: console.port_open(host, s[2], timeout=1.0), services))
-    for (service_id, label, port), up in zip(services, answers):
+    live = [s for s in services if s[0] != "sh"]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(live))) as pool:
+        live_answers = dict(zip(
+            [s[0] for s in live],
+            pool.map(lambda s: console.port_open(host, s[2], timeout=1.0), live),
+        ))
+    sh_row = -1
+    sh_label, sh_port = "Shell server", int(cfg.get("sh_port") or 2323)
+    for service_id, label, port in services:
+        if service_id == "sh":
+            sh_label, sh_port = label, port
+            sh_row = len(rows)
+            rows.append(None)  # filled after the real shell checks below
+            continue
+        up = live_answers.get(service_id, False)
         ports[service_id] = up
         if up:
             _row(rows, "port-" + service_id, "%s (port %d)" % (label, port), "pass",
@@ -160,26 +174,26 @@ def run(cfg):
         _row(rows, "pkg", "Package installer /state", "skip",
              "Skipped: the PKG installer port is closed.")
 
-    # 4. Shell server (shsrv).
-    if ports.get("sh"):
-        try:
-            procs = shell.list_processes(cfg)
-            _row(rows, "sh-ps", "Shell server process list", "pass",
-                 "shsrv answered. %d processes listed." % len(procs))
-        except Exception as exc:
-            _row(rows, "sh-ps", "Shell server process list", "fail", str(exc))
-        try:
-            out = shell.run(cfg, "df")
-            lines = [line for line in out.splitlines() if line.strip()]
-            _row(rows, "sh-df", "Free space command (df)", "pass",
-                 " | ".join(lines[:3])[:260] if lines else "df printed nothing.")
-        except Exception as exc:
-            _row(rows, "sh-df", "Free space command (df)", "fail", str(exc))
-    else:
-        _row(rows, "sh-ps", "Shell server process list", "skip",
-             "Skipped: the shell server port is closed.")
-        _row(rows, "sh-df", "Free space command (df)", "skip",
-             "Skipped: the shell server port is closed.")
+    # 4. Shell server (shsrv). The real `ps` and `df` calls are also the port check.
+    try:
+        procs = shell.list_processes(cfg)
+        ports["sh"] = True
+        rows[sh_row] = {"id": "port-sh", "label": "%s (port %d)" % (sh_label, sh_port),
+                        "status": "pass", "detail": "Answers on %s:%d." % (host, sh_port)}
+        _row(rows, "sh-ps", "Shell server process list", "pass",
+             "shsrv answered. %d processes listed." % len(procs))
+    except Exception as exc:
+        ports["sh"] = False
+        rows[sh_row] = {"id": "port-sh", "label": "%s (port %d)" % (sh_label, sh_port),
+                        "status": "fail", "detail": "No answer on %s:%d." % (host, sh_port)}
+        _row(rows, "sh-ps", "Shell server process list", "fail", str(exc))
+    try:
+        out = shell.run(cfg, "df")
+        lines = [line for line in out.splitlines() if line.strip()]
+        _row(rows, "sh-df", "Free space command (df)", "pass",
+             " | ".join(lines[:3])[:260] if lines else "df printed nothing.")
+    except Exception as exc:
+        _row(rows, "sh-df", "Free space command (df)", "fail", str(exc))
 
     # 5. Kernel log stream.
     if ports.get("klog"):

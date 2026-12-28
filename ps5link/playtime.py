@@ -22,6 +22,9 @@ FILE_NAME = "playtime.json"
 MIN_INTERVAL = 5
 MAX_INTERVAL = 3600
 DEFAULT_INTERVAL = 30
+# Seconds between shsrv `ps` fallback calls. On nexHEN each shell call starts a
+# `sh` process on the PS5, so do not call it every tick when ps5-exporter is off.
+SHSRV_EVERY = 300.0
 NO_HOST_MESSAGE = "No PS5 address is set. Open Settings and enter the IP address of your PS5."
 TITLE_RE = re.compile(r"^(PPSA|CUSA|NPXS)[0-9]{5}$", re.I)
 
@@ -37,6 +40,13 @@ _job = {
     "game": None, "elapsed": 0, "error": "", "message": "", "samples": 0, "cfg": None,
 }
 _session = {"game": None, "mono": 0.0, "elapsed": 0.0, "pending": 0.0}
+_shsrv_last = {"time": None, "game": None, "note": ""}
+
+
+def reset_shsrv_cache():
+    """Forget the last shsrv fallback answer (tests and a new tracker start)."""
+    with _lock:
+        _shsrv_last.update({"time": None, "game": None, "note": ""})
 
 
 # -- data file ----------------------------------------------------------------
@@ -273,11 +283,28 @@ def _find_game(cfg):
     if note and not online:
         errors.append(note)
     sources.append("shsrv")
-    game, note = _from_shsrv(cfg)
-    if game:
-        return game, sources, "", "Game running: %s (%s)." % (game["name"], game["source"])
-    if note:
-        errors.append(note)
+    now = _mono()
+    with _lock:
+        due = _shsrv_last["time"] is None or now - _shsrv_last["time"] >= SHSRV_EVERY
+    if due:
+        sh_game, sh_note = _from_shsrv(cfg)
+        with _lock:
+            _shsrv_last.update({"time": now, "game": dict(sh_game) if sh_game else None,
+                                "note": sh_note})
+    elif online:
+        # The exporter answers and says no game runs: trust it, no shsrv call.
+        sh_game, sh_note = None, ""
+    else:
+        # ps5-exporter is down: reuse the last shsrv answer until the next check
+        # is due, so a tracked game keeps counting and no `sh` process starts
+        # on the PS5 every tick.
+        with _lock:
+            sh_game = dict(_shsrv_last["game"]) if _shsrv_last["game"] else None
+            sh_note = _shsrv_last["note"]
+    if sh_game:
+        return sh_game, sources, "", "Game running: %s (%s)." % (sh_game["name"], sh_game["source"])
+    if sh_note and sh_note not in errors:
+        errors.append(sh_note)
     if not cfg or not str((cfg or {}).get("host") or "").strip():
         return None, sources, NO_HOST_MESSAGE, NO_HOST_MESSAGE
     if len(errors) >= 2:
@@ -443,6 +470,7 @@ def start(cfg, interval=DEFAULT_INTERVAL):
             return {"ok": True, "job": _job_public()}
         _stop.clear()
         _session.update({"game": None, "mono": _mono(), "elapsed": 0.0, "pending": 0.0})
+        _shsrv_last.update({"time": None, "game": None, "note": ""})
         _job.update({
             "active": True, "interval": interval, "started": int(_now()), "startedText": _time_text(),
             "game": None, "elapsed": 0, "error": "", "message": "The playtime tracker is starting.",

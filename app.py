@@ -2790,7 +2790,6 @@ class Handler(BaseHTTPRequestHandler):
             ("ftp", "FTP server", cfg["ftp_port"]),
             ("elf", "ELF loader", cfg["elf_port"]),
             ("installer", "PKG installer", cfg["pkg_port"]),
-            ("sh", "Shell server", cfg["sh_port"]),
             ("klog", "Kernel log", cfg["klog_port"]),
             ("web", "Web server", 8080),
             ("pldmgr", "Payload Manager", 8084),
