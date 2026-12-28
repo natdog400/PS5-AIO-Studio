@@ -6,11 +6,22 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.15 released)
+## What it does today (v1.16 released)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
 
-Source after v1.15 (2026-12-28, not in the v1.15 exe yet):
+New in v1.16 (released 2026-12-28 as a Windows .exe):
+
+- **Windows `.exe` release v1.16**: `dist/PS5-AIO-Studio-v1.16.exe` (15,272,465 bytes, SHA-256
+  `c8f55e2b2105e55bfea444a884c1d690ba3af3ba66aeee78284aefdbef24c1cb`) is attached to the GitHub release `v1.16` (`PS5-AIO-Studio v1.16 - Windows app`).
+- **Real-exe self-update checks (2026-12-28, temp folders, no PS5)**: the first v1.16 build
+  had a bug: the update worker thread was a daemon, so Python killed it right after the
+  server stopped and the wait/fallback to the old exe never ran. Fixed in
+  `ps5link/selfupdate.py` (`daemon=not restart`) and the release asset was replaced
+  (asset id 960295794). On the fixed build: v1.15 exe to v1.16 finished in 5.2 s (SHA-256
+  matched, same port, version 1.16, `auto_update_app` false); a garbage new exe gave the
+  old v1.16 exe back on the same port in 3.1 s; a sleeping new exe that never answered
+  gave the old v1.16 exe back in 31.3 s (25 s wait, then relaunch).
 
 - **Update banner button text**: the Dashboard banner button text was dark on the purple
   button (`.notice span` overrode the button color). Fixed in `web/style.css`.

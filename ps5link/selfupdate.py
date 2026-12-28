@@ -161,6 +161,10 @@ def start(restart_args, restart_fn, exe_path=None, check_fn=None, download_fn=No
     """Start the update job in the background and return the job state.
 
     restart_fn(new_exe, args) starts the new exe and stops this app.
+
+    With restart=True the worker is not a daemon thread. The server runs in the main
+    thread: after restart_fn stops it, the main thread ends. A daemon worker would be
+    killed there, before it can wait for the new exe or start the old exe again.
     """
     exe = current_exe() if exe_path is None else exe_path
     if not exe:
@@ -178,7 +182,7 @@ def start(restart_args, restart_fn, exe_path=None, check_fn=None, download_fn=No
         target=_worker,
         args=(exe, list(restart_args or []), restart_fn, check_fn, download_fn, restart),
         name="ps5-self-update",
-        daemon=True,
+        daemon=not restart,
     )
     worker.start()
     return status()

@@ -137,6 +137,26 @@ class SelfUpdateTest(unittest.TestCase):
         self.assertEqual(selfupdate.status()["percent"], 100)
         self.assertEqual(selfupdate.status()["path"], calls[0][0])
 
+    def test_restart_worker_is_not_daemon_so_the_restart_wait_and_fallback_can_run(self):
+        # The server runs in the main thread. A daemon worker is killed when the main
+        # thread ends after server.shutdown(), so the fallback never runs.
+        made = []
+
+        class FakeThread:
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+                made.append(self)
+
+            def start(self):
+                pass
+
+        with mock.patch.object(selfupdate.threading, "Thread", FakeThread):
+            selfupdate.start(["--run-app"], lambda *a: None, exe_path=self.exe, restart=True)
+            self.assertFalse(made[-1].kwargs["daemon"])
+            selfupdate.reset_job()
+            selfupdate.start(["--run-app"], lambda *a: None, exe_path=self.exe, restart=False)
+            self.assertTrue(made[-1].kwargs["daemon"])
+
     def test_start_refuses_source_runs_and_reports_errors(self):
         with self.assertRaises(selfupdate.SelfUpdateError) as ctx:
             selfupdate.start([], lambda *a: None, exe_path="")
