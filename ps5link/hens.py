@@ -89,6 +89,8 @@ def detect(cfg):
         "shell_ok": bool(payload_data.get("ok")),
         "shell_error": payload_data.get("error") or "",
         "ftp_error": ftp_error,
+        "restart_file": NEXHEN_PAYLOAD,
+        "restart_ready": bool(_nexhen_payload_path()),
     }
 
 

@@ -64,10 +64,11 @@ DEFAULTS = {
     "github_token": "",
     "store_betas": False,
     "autoload_package": True,
+    "shellwatch_auto_restart": False,
     "consoles": [],
 }
 
-BOOL_KEYS = ("keep_app_backup", "auto_update_apps", "auto_update_app", "check_updates_startup", "store_betas", "autoload_package")
+BOOL_KEYS = ("keep_app_backup", "auto_update_apps", "auto_update_app", "check_updates_startup", "store_betas", "autoload_package", "shellwatch_auto_restart")
 CONSOLE_MAX = 12
 
 def clean_consoles(raw):
@@ -187,7 +188,7 @@ EXPORT_KIND = "ps5-aio-studio-settings"
 EXPORT_KEYS = (
     "host", "ftp_port", "elf_port", "pkg_port", "sh_port", "klog_port",
     "ftp_user", "ftp_pass", "keep_app_backup", "auto_update_apps", "auto_update_app",
-    "check_updates_startup", "store_betas", "autoload_package", "consoles",
+    "check_updates_startup", "store_betas", "autoload_package", "shellwatch_auto_restart", "consoles",
 )
 
 

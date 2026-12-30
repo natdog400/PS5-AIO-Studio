@@ -4,7 +4,7 @@ The full feature list for the best PC-side PS5 toolkit. `[x]` means the feature 
 app now. `[ ]` means it is still to do. Items marked **(v0.3)** or **(v0.4)** were added in
 that round. Every section ends with what still needs a run on a real console.
 
-Status: **v1.17 (released)**. v1.17 adds the shsrv hang guards (no bare TCP probe of port 2323, Find my PS5 no longer probes 2323, playtime shsrv fallback every 5 minutes, "Not checked" on the Shell server card) and the Windows `.exe` release `v1.17`; see the last section. v1.16 adds the banner button text color fix, the self-update safety and stability pass (one update at a time, restart wait, fallback to the old exe, update check cache, app header on selftest GET routes, failed backup stops the install), the jailbreak map refresh (kstuff-ng v1.06, ElKerninoStuff 0.1.6) and the Windows `.exe` release `v1.16`; see the last section. v1.15 adds the app update check at start, the Dashboard update banner ("v1.15 is out - Download and restart") and the **Install PS5-AIO-Studio updates automatically when the app starts** switch, plus the Windows `.exe` release `v1.15`; see the end sections. v1.14 adds the app update check for a rebuilt `.exe` and app self-update from GitHub (**Download and restart** in Settings > App updates; `ps5link/selfupdate.py`, 8 tests in `tests/test_selfupdate.py`) and the Windows `.exe` release `v1.14`. v1.13 adds the jailbreak map up to 14.42, etaHEN/OnionHEN settings and snapshots, DLC from folder dumps, game patches, the FTP port finder, bulk save backup, ps5debug-NG live cheats, trophy backup, telemetry history, playtime tracking and more Store items; see the end sections. v1.12 adds the **Cheats** page (cheat library from the etaHEN, GoldHEN and OnionHEN lists, installed game versions over FTP, **What's inside**, send to the running HEN's cheat folder with a backup and SHA-256 check, PS5 cheat folder list and **Remove**; 37 tests in `tests/test_cheats.py`, `tests/cheats_ui_test.mjs`; real PS5 send/delete and browser checks with nexHEN on 2026-12-25, see the cheats section at the end), the Dashboard **Send hello payload** test button (`ps5link/hello.py`, 7 tests; real PS5 send) and the safer Stop path with **Restart the running HEN** on the HEN page. Earlier status: **v1.11 (released)**. v1.11 adds start cleanup of leftover temp and `.part` files (`ps5link/cleanup.py`, hidden `.ps5aio-*.part` downloads from USB and removal of old `.part` files on the USB drive at copy start), the FSELF step after **Copy to PS5** (the App Dumper turns game files into FSELF files, so a PS5 game folder starts from its folder; a PS4 folder still stops with the trophy error on the tested console), the FTP Copy to PS5 drive list fix (empty mount folders hidden) and the corrected Copy to PS5 wording. Real PS5 checks 2026-12-24: a PS5 dump with FSELF starts from its folder; Copy to PS5 made 4 files FSELF; Copy to PS5 over FTP listed only `/data` and `/mnt/usb0`; Stop dump, Cancel copy, Copy again, Open folder and Remove on the Game Dump page (app server API, not the page buttons); all test files were removed and the console matched its earlier state. Local checks: Python compile, `node --check web/app.js`, `node tests/store_ui_test.mjs`, `node tests/process_guard_ui_test.mjs`, 144 unit tests (4 in `tests/test_cleanup.py`, 9 in `tests/test_dumper_fself.py`, 23 in `tests/test_features_v17.py`). v1.11 is published: GitHub release `v1.11` with `PS5-AIO-Studio-v1.11.exe` (15,014,225 bytes, SHA-256 `3502cf733c0ab811bcfaf6df09ac02e186788d88765c44d7b7cb2e89436596b6`). Browser checks 2026-12-24 after v1.11: the Game Dump page buttons were pressed in a browser (confirm before closing a running game, Dump, Dump 2 selected, Stop dump, Clear queue, Start App Dumper, Refresh); the Processes page buttons wait for a console reboot because shsrv listens on 2323 but does not answer (`kern.ipc.maxpipekva exceeded` in the kernel log, so the shell cannot create its pipes). After the console reboot the Processes page buttons passed in a browser (row Stop, Stop all, service warning, protected rows refused); that pass found that shsrv v0.20 hangs on `kill -s 9 <pid>`, so `ps5link/shell.py` now sends `kill -s KILL <pid>` (see the Processes item at the end of this file). Earlier status: **v1.10 (released)**. v1.10 adds the Files page USB copy background job with progress and **Stop** (`.part` uploads, files already copied stay), hides empty `/mnt/usb0` to `/mnt/usb7` folders when shsrv `df` does not answer with a clear free-space message, adds resume (same-size files skipped) and USB/PC free-space checks before a copy, and records the real PS5 tests of the USB copy job (progress, page change, Stop, resume) and the app backup/restore job of `FAKE00666` (109 files, 66.0 MB, SHA-256 matched on USB and after restore, all test files removed). Real PS5 checks 2026-12-24 on the Files page: copy job progress and Stop in a 1 GB file left no `.part`; the drive list showed only `usb0` with the shsrv note; a second copy skipped all 6 same-size files; Stop plus Copy again skipped 5 and copied 1 file. Local checks: Python compile, `node --check web/app.js`, `node tests/store_ui_test.mjs`, `node tests/process_guard_ui_test.mjs`, 130 unit tests (22 in `tests/test_features_v17.py`). v1.10 is published: GitHub release `v1.10` with `PS5-AIO-Studio-v1.10.exe` (15,006,988 bytes, SHA-256 `7e6a4f3c76f50668ec24aac9288ecc3e9ac1646ce7b77948978512aff2302290`). Still to run: press the Processes page buttons on the real PS5 again (shsrv did not answer in this pass). Earlier status: **v1.9 (released)**. v1.9 fixes the **Stop all my payloads** safety bug found on nexHEN: system processes (including `AgcCompositor.elf`, `orbis_audiod.elf`, `mini-syscore.elf`, `webrtc_daemon.self`, `fs_cleaner.elf`, `eboot.bin`) and the core nexHEN payloads (nexHEN, etaHEN, OnionHEN, kstuff, ShadowMountPlus, nanoDNS, Payload Manager/`pldmgr`, Elf Arsenal) now show **Protected** with no Stop button, the server `POST /api/processes/stop` re-reads the live process list and refuses protected PIDs, and **Stop all my payloads** sends `kill` only to user payloads. v1.9 also adds **App backup and restore to USB** on the Files page (copy a folder app from `/data/homebrew/<title ID>` to `<usb>/ps5-aio-studio/apps/`, restore it through `/data/ps5-aio-studio-staging` with file count and byte checks and the old folder kept at `/data/ps5-aio-studio-backup/<title ID>`). Local checks: Python compile, `node --check web/app.js`, `node tests/store_ui_test.mjs`, `node tests/process_guard_ui_test.mjs`, 117 unit tests (including `tests/test_process_guard.py` and `tests/test_features_v19.py`). Read-only real PS5 check 2026-12-24: `/api/apps/usb` listed 8 apps from `/data/homebrew`, the new Files card showed them, `/api/apps/usb/job` was idle, and the browser console had no errors. Still to run: press the Processes page buttons on the real PS5 again (shsrv did not answer in this pass), and a real app backup/restore job to USB. Real PS5 game dump tests 2026-12-24 (temp data folder): the full-size compare of the Farming Simulator 25 dump matched all 82,778 files and hashes (35,190,814,522 bytes; 0 missing, 0 extra, 0 different, 0 skipped); the compare hashes every file with no file-count or size limit (up to 8 FTP connections; the old 500,000-file and 64 GB run limits were removed after these tests); a non-running Minecraft dump to `/data` and a queue of two titles (Tales from the Borderlands, New Tales from the Borderlands) finished; Save to PC (7.4 GB) and Copy to PS5 back to `/data/homebrew` worked, with the 409 replace prompt and the ShadowMountPlus mount; DLC copy could not be tested because no installed DLC was mounted on this console, and starting the mounted PS4 game from its folder failed (0x80551618); test dumps were removed and App Dumper was stopped. v1.9 also removes the file-count and size limits for big games (GTA-sized dumps and uploads): dump compare hashes every file, Save to PC and Copy to PS5 have no file-count cap, app backup/restore has no file-count cap, the USB copy helper has no size or file-count limit, and the Store app ZIP/PKG link caps are gone. v1.9 is published: GitHub release `v1.9` with `PS5-AIO-Studio-v1.9.exe` (14,999,702 bytes, SHA-256 `c27413634a1ec55ee4a33310099d025240a4c35e40f22fe46944d87d1689d875`). Earlier status: **v1.8 (released)**. v1.8 adds the online Store and Guides catalog files on GitHub with **Online catalog** refresh buttons, 5 new built-in Store items (97 total) plus 2 in the online Store file, **Compare a PC dump with the PS5 copy** (path, size and SHA-256 file by file over FTP, background job with Stop), and the **USB autoload helper** (save `autoload.txt` and its payloads to `/mnt/usbN/ps5_autoloader`). Local checks: Python compile, `node --check web/app.js`,
+Status: **source v1.18 (no exe yet); v1.17 is the newest release**. Source after v1.17 adds the shell server watch, leak test, watch summary, stall alerts and optional shsrv auto-restart, the Dashboard update banner close button, the one-press jailbreak card with test-ready preflight and finish check, scheduled save backups, a split of `app.py` into route modules, a `selftest` fix, UI fixes and more unit tests (see the last sections; 665 Python tests, 17 Node UI tests). v1.17 adds the shsrv hang guards (no bare TCP probe of port 2323, Find my PS5 no longer probes 2323, playtime shsrv fallback every 5 minutes, "Not checked" on the Shell server card) and the Windows `.exe` release `v1.17`; see the last section. v1.16 adds the banner button text color fix, the self-update safety and stability pass (one update at a time, restart wait, fallback to the old exe, update check cache, app header on selftest GET routes, failed backup stops the install), the jailbreak map refresh (kstuff-ng v1.06, ElKerninoStuff 0.1.6) and the Windows `.exe` release `v1.16`; see the last section. v1.15 adds the app update check at start, the Dashboard update banner ("v1.15 is out - Download and restart") and the **Install PS5-AIO-Studio updates automatically when the app starts** switch, plus the Windows `.exe` release `v1.15`; see the end sections. v1.14 adds the app update check for a rebuilt `.exe` and app self-update from GitHub (**Download and restart** in Settings > App updates; `ps5link/selfupdate.py`, 8 tests in `tests/test_selfupdate.py`) and the Windows `.exe` release `v1.14`. v1.13 adds the jailbreak map up to 14.42, etaHEN/OnionHEN settings and snapshots, DLC from folder dumps, game patches, the FTP port finder, bulk save backup, ps5debug-NG live cheats, trophy backup, telemetry history, playtime tracking and more Store items; see the end sections. v1.12 adds the **Cheats** page (cheat library from the etaHEN, GoldHEN and OnionHEN lists, installed game versions over FTP, **What's inside**, send to the running HEN's cheat folder with a backup and SHA-256 check, PS5 cheat folder list and **Remove**; 37 tests in `tests/test_cheats.py`, `tests/cheats_ui_test.mjs`; real PS5 send/delete and browser checks with nexHEN on 2026-12-25, see the cheats section at the end), the Dashboard **Send hello payload** test button (`ps5link/hello.py`, 7 tests; real PS5 send) and the safer Stop path with **Restart the running HEN** on the HEN page. Earlier status: **v1.11 (released)**. v1.11 adds start cleanup of leftover temp and `.part` files (`ps5link/cleanup.py`, hidden `.ps5aio-*.part` downloads from USB and removal of old `.part` files on the USB drive at copy start), the FSELF step after **Copy to PS5** (the App Dumper turns game files into FSELF files, so a PS5 game folder starts from its folder; a PS4 folder still stops with the trophy error on the tested console), the FTP Copy to PS5 drive list fix (empty mount folders hidden) and the corrected Copy to PS5 wording. Real PS5 checks 2026-12-24: a PS5 dump with FSELF starts from its folder; Copy to PS5 made 4 files FSELF; Copy to PS5 over FTP listed only `/data` and `/mnt/usb0`; Stop dump, Cancel copy, Copy again, Open folder and Remove on the Game Dump page (app server API, not the page buttons); all test files were removed and the console matched its earlier state. Local checks: Python compile, `node --check web/app.js`, `node tests/store_ui_test.mjs`, `node tests/process_guard_ui_test.mjs`, 144 unit tests (4 in `tests/test_cleanup.py`, 9 in `tests/test_dumper_fself.py`, 23 in `tests/test_features_v17.py`). v1.11 is published: GitHub release `v1.11` with `PS5-AIO-Studio-v1.11.exe` (15,014,225 bytes, SHA-256 `3502cf733c0ab811bcfaf6df09ac02e186788d88765c44d7b7cb2e89436596b6`). Browser checks 2026-12-24 after v1.11: the Game Dump page buttons were pressed in a browser (confirm before closing a running game, Dump, Dump 2 selected, Stop dump, Clear queue, Start App Dumper, Refresh); the Processes page buttons wait for a console reboot because shsrv listens on 2323 but does not answer (`kern.ipc.maxpipekva exceeded` in the kernel log, so the shell cannot create its pipes). After the console reboot the Processes page buttons passed in a browser (row Stop, Stop all, service warning, protected rows refused); that pass found that shsrv v0.20 hangs on `kill -s 9 <pid>`, so `ps5link/shell.py` now sends `kill -s KILL <pid>` (see the Processes item at the end of this file). Earlier status: **v1.10 (released)**. v1.10 adds the Files page USB copy background job with progress and **Stop** (`.part` uploads, files already copied stay), hides empty `/mnt/usb0` to `/mnt/usb7` folders when shsrv `df` does not answer with a clear free-space message, adds resume (same-size files skipped) and USB/PC free-space checks before a copy, and records the real PS5 tests of the USB copy job (progress, page change, Stop, resume) and the app backup/restore job of `FAKE00666` (109 files, 66.0 MB, SHA-256 matched on USB and after restore, all test files removed). Real PS5 checks 2026-12-24 on the Files page: copy job progress and Stop in a 1 GB file left no `.part`; the drive list showed only `usb0` with the shsrv note; a second copy skipped all 6 same-size files; Stop plus Copy again skipped 5 and copied 1 file. Local checks: Python compile, `node --check web/app.js`, `node tests/store_ui_test.mjs`, `node tests/process_guard_ui_test.mjs`, 130 unit tests (22 in `tests/test_features_v17.py`). v1.10 is published: GitHub release `v1.10` with `PS5-AIO-Studio-v1.10.exe` (15,006,988 bytes, SHA-256 `7e6a4f3c76f50668ec24aac9288ecc3e9ac1646ce7b77948978512aff2302290`). Still to run: press the Processes page buttons on the real PS5 again (shsrv did not answer in this pass). Earlier status: **v1.9 (released)**. v1.9 fixes the **Stop all my payloads** safety bug found on nexHEN: system processes (including `AgcCompositor.elf`, `orbis_audiod.elf`, `mini-syscore.elf`, `webrtc_daemon.self`, `fs_cleaner.elf`, `eboot.bin`) and the core nexHEN payloads (nexHEN, etaHEN, OnionHEN, kstuff, ShadowMountPlus, nanoDNS, Payload Manager/`pldmgr`, Elf Arsenal) now show **Protected** with no Stop button, the server `POST /api/processes/stop` re-reads the live process list and refuses protected PIDs, and **Stop all my payloads** sends `kill` only to user payloads. v1.9 also adds **App backup and restore to USB** on the Files page (copy a folder app from `/data/homebrew/<title ID>` to `<usb>/ps5-aio-studio/apps/`, restore it through `/data/ps5-aio-studio-staging` with file count and byte checks and the old folder kept at `/data/ps5-aio-studio-backup/<title ID>`). Local checks: Python compile, `node --check web/app.js`, `node tests/store_ui_test.mjs`, `node tests/process_guard_ui_test.mjs`, 117 unit tests (including `tests/test_process_guard.py` and `tests/test_features_v19.py`). Read-only real PS5 check 2026-12-24: `/api/apps/usb` listed 8 apps from `/data/homebrew`, the new Files card showed them, `/api/apps/usb/job` was idle, and the browser console had no errors. Still to run: press the Processes page buttons on the real PS5 again (shsrv did not answer in this pass), and a real app backup/restore job to USB. Real PS5 game dump tests 2026-12-24 (temp data folder): the full-size compare of the Farming Simulator 25 dump matched all 82,778 files and hashes (35,190,814,522 bytes; 0 missing, 0 extra, 0 different, 0 skipped); the compare hashes every file with no file-count or size limit (up to 8 FTP connections; the old 500,000-file and 64 GB run limits were removed after these tests); a non-running Minecraft dump to `/data` and a queue of two titles (Tales from the Borderlands, New Tales from the Borderlands) finished; Save to PC (7.4 GB) and Copy to PS5 back to `/data/homebrew` worked, with the 409 replace prompt and the ShadowMountPlus mount; DLC copy could not be tested because no installed DLC was mounted on this console, and starting the mounted PS4 game from its folder failed (0x80551618); test dumps were removed and App Dumper was stopped. v1.9 also removes the file-count and size limits for big games (GTA-sized dumps and uploads): dump compare hashes every file, Save to PC and Copy to PS5 have no file-count cap, app backup/restore has no file-count cap, the USB copy helper has no size or file-count limit, and the Store app ZIP/PKG link caps are gone. v1.9 is published: GitHub release `v1.9` with `PS5-AIO-Studio-v1.9.exe` (14,999,702 bytes, SHA-256 `c27413634a1ec55ee4a33310099d025240a4c35e40f22fe46944d87d1689d875`). Earlier status: **v1.8 (released)**. v1.8 adds the online Store and Guides catalog files on GitHub with **Online catalog** refresh buttons, 5 new built-in Store items (97 total) plus 2 in the online Store file, **Compare a PC dump with the PS5 copy** (path, size and SHA-256 file by file over FTP, background job with Stop), and the **USB autoload helper** (save `autoload.txt` and its payloads to `/mnt/usbN/ps5_autoloader`). Local checks: Python compile, `node --check web/app.js`,
 `node tests/store_ui_test.mjs`, 91 unit tests. Browser/temp-data live run on the real PS5 (nexHEN, no HEN switch or reboot) passed. Real PS5 checks on 2026-12-24 (nexHEN, no HEN switch or reboot, temp data folder) passed: PS5-Tools v1.2.0 and v1.1.0 and WebKit Autoloader X installed from the Store, checked on the console by SHA-256 and removed; USB copy of screenshots, clips, a save folder and the PC payload library (all SHA-256 matched); a 4-payload `autoload.txt` with wait lines on USB; Files, Guides, Logs, HEN read/save, Store checks, and App Dumper start (port 8081) and MOUNT badges. Found in this pass: **Stop all my payloads** counts kstuff, ShadowMountPlus, nanoDNS, Payload Manager and 5 system `.elf`/`.self` processes as stoppable on nexHEN, so it was not pressed and needs a fix. Still open: the heavy game dump tests, a nexHEN restart, a full-size dump compare and the etaHEN/OnionHEN work. v1.8 is published: GitHub release `v1.8` with `PS5-AIO-Studio-v1.8.exe` (14,975,423 bytes, SHA-256 `f4a28da5067bdbb525acbc101ab0f2523f7aa32d448ca4e87cea23af1f3c8774`); the online catalog was checked against the real GitHub URLs. Earlier status: **v1.7 (source, included in v1.8)**. v1.7 adds the **USB drive copy helper** on the Files page (copy small files between the PS5 and a USB drive over FTP, with free-space display, size checks and no deletes) and ran the v1.6 snapshot and send-log tests on a real PS5. Local checks: 73 unit tests. Earlier status: **v1.6**. v1.6 renames the app to **PS5-AIO-Studio** (app, launcher, web page,
 icon, exe, GitHub repository and PS5 backup folder) with fallbacks for old backup folders, old
 save metadata and the old environment variables. v1.6 also adds nexHEN config snapshots, the
@@ -122,7 +122,7 @@ tested against local fake services and the read-only checks above.
 - [x] **autoload.txt builder** - read and save `/data/ps5_autoloader/autoload.txt` (`#` comments, as the real autoloader expects), pick payloads from the library or from `/data/nexHEN/payloads`, add wait lines (`!1500`), and **Start nexHEN at boot** in one press _(added after audit)_ **(v0.4)**
 - [x] Copy payloads to `/data/ps5_autoloader` when missing, and refresh a copy when the library or `/data/nexHEN/payloads` version changed _(added after audit)_ **(v0.4)**
 - [x] Links to other autoloaders and jailbreak projects: 1nk1 bundle, y2jb, bdjb, lua, unified, Wamphyre, WebKit Autoloader X, pinkythegawd, Relapse, wobkot **(v0.4)**
-- [ ] One press "jailbreak my PS5": set the DNS on the PC side, watch the host log, and confirm the console called in
+- [x] **One press "jailbreak my PS5"** (source after v1.17, 2026-12-30) - "Jailbreak my PS5 in one press" card at the top of the Jailbreak page (`#oneclick-start`, `#oneclick-stop`, `#oneclick-ip`, `#oneclick-steps`, `#oneclick-preflight`, `#oneclick-finish`, `#oneclick-note`, `#oneclick-log`), routes `GET/POST /api/autoloader/oneclick`, `ps5link/autoloader.py` `oneclick_start()`/`oneclick_status()`: starts the WebKit Autoloader host tool on this PC, shows the PC LAN IP to use as the PS5 DNS, and watches new host log lines (`data/autoloader/host.log`) after the start. `called_in` turns true when the console requests from the host (`PS5 is talking to us`, `HTTPS request received`, `User's Guide document served`, `[TLS ] handshake ok` or `[HTTP] ` lines); old lines, warnings and `handshake FAILED` lines do not count. Steps show host, DNS and User's Guide state; the page polls every 2 s while the host runs and stops when left. **Test-ready additions (2026-12-30):** `preflight` list (5 checks: host tool file, host running, ports 53 and 443 reported in the host log, PS5 address set), `ready`, and after `called_in` a cached PS5 ELF loader (9021) finish check (`console_ready`, `console_port`, `finish_message`). PC ports are read from the host log lines (`DNS on UDP 53`, `HTTPS on TCP 443`), not a TCP connect, so the check does not write a failed TLS handshake to the host log. Tests: 30 in `tests/test_autoloader_oneclick.py`, `tests/jailbreak_oneclick_ui_test.mjs`; card and preflight list viewed in a browser with a temp data folder. **Not tested** with the real host on ports 53/443 and a real PS5 DNS change - ready for the manual test below
 - [x] **Autoload packages with a toggle** - one press puts nexHEN (5000 ms wait), Payload Manager, ftpsrv, shsrv, klogsrv and websrv in `/data/ps5_autoloader/autoload.txt` in load order; the on/off toggle is saved as `autoload_package` in settings and, when off, removes `autoload.txt` so the autoloader starts Payload Manager instead (payload files stay on the PS5). `GET/POST /api/autoloader/package`, block on the Jailbreak page (see the section at the end)
 - [x] **Firmware detect and jailbreak picker** - `ps5link/firmware.py`, `GET /api/firmware`: reads the S/W line from the shsrv banner, then ps5-exporter. **Map updated 2026-12-27:** 1.00-5.50 UMTX + pinky fork; 6.00-6.50 Y2JB (YouTube app); 7.00-13.60 Relapse + WebKit Autoloader; 14.00-14.42 ElNino + ElKerninoStuff 0.1.5 + nexHEN v1.50+ (Kraken + AniketosHEN shown as a second way on 14.00 and 14.10); other versions no public jailbreak. The card shows the chain, kstuff, HEN and tool links. Card at the top of the Jailbreak page (see the section at the end)
 - [ ] **ElNino jailbreak for firmware 14.00 to 14.42 (source added 2026-12-26, NOT TESTED)** - `ps5link/elnino.py`, routes `/api/elnino/*` and the ElNino card on the Jailbreak page (get the tools from `BreadJS/elnino` into `data/elnino`, built-in DNS 53 / HTTPS 443 host, and the public DNS `45.56.67.85` steps). Not tested on a console because the test console stays on firmware 13.40. **Needs people with a PS5 on firmware 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 or 14.42 to test and help finish this part** (real tool download from GitHub, host on ports 53 and 443, User's Guide page load, the chain on the TV, elfldr start and nexHEN v1.50 load, and the page view in a browser)
@@ -1009,8 +1009,10 @@ stays on firmware 13.40, so no part of ElNino was run on a real console.
   session (firmware card showed the error message), so the real firmware read, the
   real autoload package save and the real patch folder send/remove were not run on the
   console. Unit tests use a fake FTP only.
-- [ ] **Pages not viewed in a browser** - the firmware card, the autoload package
-  block and the two patch cards.
+- [x] **Pages viewed in a browser (2026-12-30, temp app 8798, real PS5 read-only)** - the
+  firmware card, the autoload package block and the two patch cards; see the last section.
+- [ ] **Not run on the real PS5** - the real autoload package save and the real patch
+  folder send/remove still need a console run (read-only views passed).
 
 ## More releases, etaHEN/OnionHEN settings and DLC setup (added 2026-12-27)
 
@@ -1127,11 +1129,12 @@ stays on firmware 13.40, so no part of ElNino was run on a real console.
   `import app` OK, server smoke test on port 8797 with a temp data folder (`/metrics` text,
   empty telemetry history, playtime job and history, trophy backups list, the normal
   "No PS5 address is set" errors for sample and scan, bad-name trophy delete refused).
-- [ ] **Not run on the real PS5** - trophy scan/backup, telemetry sample, playtime start and
-  Store installs of the 9 new items were tested with fake FTP, fake exporter calls and unit
-  tests only. The real trophy folder names and file layout on the console were not seen.
-- [ ] **Pages not viewed in a browser** - the Trophies card, the Telemetry history card and
-  the Playtime tracker card.
+- [x] **Real PS5 check (2026-12-30, 13.40, nexHEN, temp data folder app, read-only except the ps5-exporter payload start/stop)** - trophy scan/backup, Store **Check installed**, telemetry, playtime and Monitor:
+  trophies scan 0.97 s: 2 users, 4 folders; the real layout is `/user/home/<user>/trophy2/nobackup` (PS5) and `/user/home/<user>/trophy/data` (PS4), not title IDs; backup of one user: PS5 4 files / 103,744 B, PS4 7 files / 12,583,275 B, 0 failed, no `.part` files, list matched by counts and sizes. Store **Check installed**: 31.26 s, 427 catalog items, 381 checked, 46 errors (GitHub timeouts), 15 installed (12 apps + 3 ELF), 3 updates available, 0 two-copy warnings; nothing installed or updated. Telemetry: exporter off -> sample HTTP 400 `Cannot reach ps5-exporter...`; `ps5-exporter.elf` sent from the PC library (94 -> 95 processes), 9100 opened at once; sample stored (hottest 51.0 C, fan 12.8 %, CPU 4.6 %, power 41.0 W, FPS 60.0, game PPSA47989), `/api/telemetry?hours=6` returned it, `/metrics` 200 with 18 lines. Playtime at 15 s: after 35 s tracking true, source exporter, 3 samples, history 1 game / 35 s; stopped. Monitor: online, 52.0 C, fan 12.8 %, 3.2 GHz, 42.3 W, 60 FPS, uptime 17,835 s, fan target 70 C. Stopped only `ps5-exporter.elf` (PID 302), 9100 closed, processes back to 94.
+- [ ] **Not run on the real PS5** - Store installs of the 9 new items from v1.13 are still not tested.
+- [x] **Pages viewed in a browser (2026-12-30)** - the Trophies card, the Telemetry history
+  card and the Playtime tracker card; see the last section. (No change to "Not run on the
+  real PS5" above.)
 - [x] **v1.13 Windows `.exe` and GitHub release (2026-12-27)** - `build_windows.py` built
   `dist/PS5-AIO-Studio-v1.13.exe` (15,259,400 bytes, SHA-256
   `7f00b312854fd4e17e10a153cf90162ddb3176bcc7eb9f4d61e9484549f7bbd4`); published as GitHub
@@ -1317,3 +1320,255 @@ stays on firmware 13.40, so no part of ElNino was run on a real console.
   after opening the app page several times (expect no growth from `/api/status`), check
   the Shell server card shows "Not checked" then On after Processes or Run full test, and
   watch whether shsrv still stops answering during a long session with the app open.
+  **Update 2026-12-30:** the first six checks passed (see the section at the end); the
+  long-session watch is still open.
+
+## Shell server watch, leak test and 13.40 checks (source after v1.17, 2026-12-30)
+
+- [x] **Shell server watch and leak test** - `ps5link/shellwatch.py` (new), `app.py` routes
+  `GET /api/shellwatch`, `GET /api/shellwatch/file`, `POST /api/shellwatch/start`,
+  `POST /api/shellwatch/stop`, `POST /api/shellwatch/leak` (needs `confirm: true`),
+  card "Shell server watch (find the stall)" on the Processes page (`web/index.html`,
+  `web/app.js`). One real `ps` call per tick (15 to 600 s, default 60 s); each record in
+  `data/logs/shell-watch-*.jsonl` has time, delay, error, process count, the `sh` rows
+  with PID and state, `shsrv` count and kernel log hits. The kernel log is scanned every
+  second between samples and keeps only error lines about pipe memory or shsrv failures
+  (`maxpipekva`, `Cannot allocate memory`, `TELNET_EV_DATA`, `cannot fork`, ...), not the
+  routine `serve_sh` lines. The leak test opens bare connections to port 2323 on purpose
+  and compares the `sh` count before and after. Tests:
+  `tests/test_shellwatch.py` (11, OK); `py_compile` OK; `node --check web/app.js` OK;
+  `node tests/process_guard_ui_test.mjs` OK. Card viewed in the browser on source with a
+  failed sample and on the real PS5 with an OK sample (Start, Stop, note, sample list,
+  Download log link shown; download file checked over HTTP on the fake-data run).
+- [x] **Real PS5 checks (13.40, CFI-2015, nexHEN, source app v1.17 + watch)** - nexHEN was
+  not running (only port 9021 open), so `nexHEN-PS5.elf` was sent from the PC library to
+  the ELF loader; FTP 2121, PKG 9090, klog 3232 and shsrv answered with 94 processes
+  (`shsrv.elf` PID 104). (1) Dashboard update banner hidden; Settings **Check for app
+  updates** said "You have the newest version (v1.17)." (2) Settings switch **Install
+  PS5-AIO-Studio updates automatically when the app starts** was off by default; switched
+  on, **Save and test** saved `auto_update_app: true`; still on after a page reload and
+  after an app restart (config `true`); switched back off and saved (`false`). (3)
+  `GET /api/selftest` without `X-Studio` returned 403; with the header: 15 pass, 1 warn
+  (`autoload.txt`, expected), 0 fail, 4.0 s; `port-sh` and `sh-ps` filled by the real `ps`
+  and `df` calls; klog connected with 400 lines in the buffer. (4) `GET /api/firmware`:
+  13.40 from the shsrv banner, WebKit Autoloader (Relapse), kstuff-ng v1.06, nexHEN.
+  (5) Fresh app, before any shell call: Shell server card "Not checked" (`checked: false`);
+  after opening Processes: "On"; all six service cards "On". (6) Six `/api/status` calls:
+  process count stayed 94, one `sh` row. Each real `ps` call showed one `sh` (new PID each
+  time: 106, 113, 115, 117, 119, 121, 143, 149), so it exits after the call.
+- [x] **Leak test result (10 bare connects, real PS5)** - before: 1 `sh` (PID 121, SLEEP);
+  after: 1 `sh` (PID 133, SLEEP); delta 0; `connects: 10`; no connect errors. Kernel log
+  showed `serve_sh: accepted connfd 16`, `calling elfldr_spawn`, `elfldr_spawn returned,
+  closing connfd` for each connect and no pipe-memory errors. So on this nexHEN build a
+  bare connect does **not** leave a `sh` behind. The earlier `sh` leak theory is not
+  confirmed; the cause of the long-session stall is still open. The shsrv shell is
+  restricted (`uname`, `sysctl`, `vmstat`, `/proc/meminfo` are not allowed; the kernel log
+  says the command "is not approved"), so the kernel log is the sensor for pipe memory.
+- [ ] **Catch the long-session stall** - the watch was started at 60 s on the real PS5 and
+  left running in the source app on port 8795
+  (  `data/logs/shell-watch-20261229-211948.jsonl`; sample 1: OK, 698 ms, 94 processes,
+  1 `sh`, no kernel log hits). Keep the app open (or use the Processes page) until shsrv
+  stops answering; then **Download log**. The log shows the `sh` count trend, the failing
+  sample time and any `maxpipekva` / `TELNET_EV_DATA: Cannot allocate memory` kernel lines
+  with their time, and whether shsrv kept accepting connects.
+  **Update 2026-12-30:** file `shell-watch-20261229-211948.jsonl` ran to 53 samples (all OK,
+  0 errors, no klog hits). The app was restarted on the split code at 22:12 and a new watch
+  ran in `shell-watch-20261229-221226.jsonl` (18 samples, all OK). Restart nexHEN while the
+  watch ran (22:14:10, `nexHEN-PS5.elf`): the next sample at 22:14:28 was OK (441 ms,
+  94 processes, 1 `sh`, 1 `shsrv`, no klog hits) and nexHEN kept running. The app was
+  restarted again at 22:30 (one-press jailbreak + selftest fix); the watch now runs in
+  `shell-watch-20261229-223011.jsonl` at 60 s. No stall seen yet.
+  **Update 2026-12-30 (later):** 830 samples, 0 errors, 0 kernel log hits; still running.
+
+## More source work after v1.17 (2026-12-30)
+
+- [x] **Update banner close button** - `web/index.html` `#app-update-banner-dismiss`,
+  `web/app.js` `renderAppUpdateBanner` hides the banner when the same update was closed
+  and saves the update identity (version, rebuilt flag, asset name, SHA-256) in
+  `localStorage` under `ps5aio.updateBannerDismissed`. A new version or build shows the
+  banner again. While an update runs, the banner stays visible and the close button is
+  hidden and disabled. Storage errors are ignored. Tests in
+  `tests/selfupdate_ui_test.mjs`; all 13 Node UI tests OK.
+- [x] **Watch log summary** - `ps5link/shellwatch.py` `summarize(records)`; `status()`
+  adds `summary`: sample/OK/error/leak counts, first and last time, first failure
+  (time, error, `sh` count, processes, `sh` rows, klog hits), `shCount` first/last/max,
+  `shGrew`, `shsrvChanged`, klog hit count/keywords and a verdict text. Uses all records
+  kept in memory (up to 200). 9 new tests in `tests/test_shellwatch.py` (20 OK).
+  **Review pass:** the Processes page now shows the summary in a `SUMMARY` block above
+  the sample list (`#shellwatch-summary`): counts and time range, sh trend (`GROWING`
+  when it grew), klog hits and keywords, the first failure (error, `sh` rows, klog
+  lines) and the verdict. `tests/shellwatch_ui_test.mjs` checks the block and the API
+  wiring. Not viewed in a browser yet. The app on port 8795 runs the old code until it
+  is restarted (a restart ends the current watch job in memory; the log file stays).
+- [x] **app.py split** - 4,391 to 1,083 lines. Route handlers moved unchanged into
+  `ps5link/routefiles.py` (`FilesMixin`), `ps5link/routestore.py` (`StoreMixin`),
+  `ps5link/routelive.py` (`LiveMixin`) and `ps5link/routedump.py` (`DumpMixin`);
+  `ps5link/webutil.py` holds shared helpers and constants. `Handler` inherits the
+  mixins; `do_GET`/`do_POST`, self-update and `main()` stay in `app.py`. `app.py`
+  re-exports shared names and keeps the old `Handler` attributes, so tests pass
+  unmodified. Smoke run on port 8794 with a temp data folder (main routes 200, POST
+  without header 403, unknown route 404). Review pass: all 113 moved `Handler` methods
+  match the old `app.py` text (only `do_GET`/`do_POST` gained the shellwatch routes);
+  unused imports removed from `app.py`, `routestore.py`, `routelive.py` and
+  `routedump.py`.
+- [x] **Tests for modules that had none** - `tests/test_modules_extra.py`: 66 tests
+  (`history.py` 14, `media.py` 16, `pkg.py` 36). No bugs found. Noted, not changed:
+  `pkg.action` truncates a float item number to an integer; the
+  `media.delete_capture` empty-name branch cannot be reached because
+  `ftpclient.norm()` already removes a trailing slash.
+- [x] **v1.17 exe checked on the real PS5 (2026-12-30)** - `dist/PS5-AIO-Studio-v1.17.exe`
+  with a temp data folder on port 8798: `/api/config` version 1.17, `auto_update_app`
+  false; `/api/selftest` 403 without `X-Studio`, with the header 15 pass / 1 warn
+  (`autoload.txt`) / 0 fail in 5.9 s; `/api/firmware` 13.40, WebKit Autoloader
+  (Relapse), kstuff-ng v1.06, nexHEN running; all 6 services up and the shell row
+  `checked: true` with no error. `/api/shellwatch` 404 and no shellwatch card in the
+  page (expected: the watch is source only). Read-only calls only; temp folder and exe
+  process removed; the source app on 8795 was not touched.
+- [x] **Banner close button viewed in the browser (2026-12-30)** - see the last section.
+  The summary block was viewed later on the real PS5 sample (see the last section).
+
+## Watch summary in the browser, stall check and second agents round (2026-12-30)
+
+- [x] **Watch summary viewed in the browser (real PS5)** - source app restarted on the new
+  code (port 8795, real data folder), watch started at 60 s, then restarted again at 22:30
+  for the one-press jailbreak code (`shell-watch-20261229-223011.jsonl`). Processes page
+  showed the `SUMMARY` block above the sample list: counts and time range, `sh count 1 -> 1
+  (max 1)`, `VERDICT` line, sample line (`OK 515 ms processes 94 sh 1`), Stop watch and
+  Download log shown, no browser console errors. Nothing needed a fix.
+- [x] **Stall check and Restart nexHEN test** - no stall in 71 samples across the two watch
+  logs before the 22:30 restart (53 + 18 samples, 0 errors, 0 kernel log hits; klog had no
+  `maxpipekva` or `TELNET_EV_DATA` errors). Restart nexHEN from the HEN page at 22:14:10
+  while the watch ran: next sample at 22:14:28 OK (441 ms, 94 processes, 1 `sh`), nexHEN
+  still running. So Restart nexHEN did not stall shsrv in this run. Reload ShellUI is a PS5
+  toolbox action on the console loopback only; the app cannot press it. The earlier stall
+  (2026-12-24) came after a PS4 launch over shsrv and `kill -s 9` checks, with pipe-memory
+  errors in klog; the app avoids both paths now.
+- [x] **One-press jailbreak card viewed in the browser** - temp data folder app on port
+  8798: card title, Start button, PC IP line, 3 steps and the note ("No host tool is
+  downloaded yet...") showed; the only console message was the expected 400 from
+  `/api/status` with no PS5 address in the temp config. Not tested with the real host.
+- [x] **`selftest` bug fixed** - when the FTP login failed, `run()` added the "FTP login and
+  /data" row twice; `_skip_ftp_rows()` now adds only the three dependent rows. 43 tests in
+  `tests/test_modules_extra2.py` (`dumpcheck` 12, `forge` 15, `selftest` 16). Noted, not
+  changed: `dumpcheck` caps zero-byte file names at 20 and reports that capped count;
+  `dumpcheck.start()` shows a missing folder only in the job error;
+  `forge._pick_asset` matches only `-<os>-<arch>[.exe]` asset names.
+- [x] **Checks** - `py_compile` OK, `import app` OK, full Python suite 618 tests OK,
+  `node --check web/app.js` OK, all 15 Node UI tests OK.
+- [x] **Review of the one-press jailbreak, selftest fix and extra tests (2026-12-30)** -
+  two small bugs fixed in `ps5link/autoloader.py`: (1) `called_in` is now kept once seen;
+  before, a long host log pushed the first "PS5 is talking to us" lines out of the 6,000
+  character tail and the card went back to "Waiting for your PS5"; (2) `oneclick_start()`
+  clears the old watch before it starts the host, so a failed start no longer keeps an
+  old offset; `called_in` resets when the host stops. `ps5link/selftest.py`: `client.__exit__`
+  in the `finally` of `_ftp_checks()` is wrapped, so a close error no longer breaks the
+  report. 3 tests added (`test_called_in_is_kept_when_the_log_grows`,
+  `test_start_failure_clears_the_old_watch`, `test_ftp_close_error_keeps_the_report`).
+  The rest of the reviewed code and the tests in `test_modules_extra.py` and
+  `test_modules_extra2.py` looked correct; no other change.
+- [x] **Trophies, Telemetry, Playtime cards and banner close button viewed in a browser
+  (2026-12-30)** - temp data folder app on port 8798 (copy of `config.json` and
+  `ps5-exporter.elf` only), real PS5 read-only calls; temp folder removed, temp app
+  stopped, the app on 8795 was not touched.
+  - Empty states: Telemetry "No samples yet" / "No playtime recorded yet"; cards drew
+    with no browser console errors.
+  - Telemetry: exporter started from the Monitor card (94 -> 95 processes), 2 samples
+    taken: 52.0 C, fan 12.8 %, CPU 5.0 %, power 42.1 W, 60 fps, game PPSA47989; stats
+    and list shown right.
+  - Playtime: started at 30 s, tracked PPSA47989 for 2 min 29 s (1 session), history
+    line shown; after Stop the pill went back to "Stopped" and the time stayed.
+  - Trophies: scan showed 4 folders for 4 users (2 users x PS5 `nobackup` and PS4
+    `data`), sizes 256 KB / 22.0 MB / 101 KB / 12.0 MB; "Trophy backups on this PC"
+    empty (0).
+  - Banner close button: no real update exists for source v1.17, so a fake update
+    (`1.18.0`) was passed to `renderAppUpdateBanner()` in the page. Banner showed with
+    the X button; click hid it and saved `ps5aio.updateBannerDismissed`; it stayed
+    hidden after a page reload for the same release; a new build hash showed it again.
+    Test entry removed from `localStorage` after the check.
+  - Stopped only `ps5-exporter.elf` (PID 1582): back to 94 processes, 9100 closed.
+  - Not checked this way: a real GitHub update notice (needs a newer release than 1.17).
+- [x] **Checks after the fixes** - `py_compile` OK, full Python suite 621 tests OK
+  (618 + 3 new), all 15 Node UI tests OK, `node --check web/app.js` OK.
+
+## Parallel agents round: watch recovery, save schedule, UI wiring, one-click readiness (2026-12-30)
+
+- [x] **Browser review of the never-viewed cards (temp app 8798, real PS5 read-only)** -
+  firmware card (13.40, chain, tools; it shows the console serial as before), autoload.txt
+  builder/package block, Game patches cards on the Cheats page (13 patch files, 16
+  installed titles, correct empty state for an installed title with no file), HEN snapshot
+  card (empty state), Saves & Media bulk backup card (0 saves on the console), Live cheats
+  card (`ps5debug-NG not ready`), Settings app update card (`You have the newest version
+  (v1.17).`, install button hidden), Monitor stale notice (did **not** happen again: the
+  next poll hid it; only a cosmetic `13.590.001` vs `Firmware 13.40` text difference on the
+  Console tile). Browser console showed one 400 from `/api/hen/etahen` and `/api/hen/onionhen`
+  while those HENs are not running (expected). Found and fixed: the HEN restart card said
+  Ready and enabled the button when `nexHEN-PS5.elf` was not in the PC payload library.
+  Temp app stopped, temp folder removed, 8795 untouched.
+- [x] **One-press jailbreak preflight and finish check** - `ps5link/autoloader.py` adds
+  `preflight`, `ready`, `console_ready`, `console_port`, `finish_message` to
+  `GET /api/autoloader/oneclick`; card shows a preflight list (`#oneclick-preflight`) and a
+  finish line (`#oneclick-finish`). **Review fixes:** the first version checked port 53 with
+  a TCP connect (the host serves DNS on UDP only) and port 443 with a TCP connect, which
+  made the host write `[TLS ] handshake FAILED` and the `handshake` match set `called_in`
+  with no PS5. Now only `[TLS ] handshake ok` counts, PC ports come from the host log
+  listening lines, stale log lines are ignored while the host is stopped, and the detail
+  text is clear when a port is not reported. Tests: 30 in `tests/test_autoloader_oneclick.py`,
+  `tests/jailbreak_oneclick_ui_test.mjs`; preflight list viewed in the browser (temp data
+  folder: host tool and running red, ports red, PS5 address green). **Ready for the manual
+  test; do not press Start until you want to test it on the PS5.**
+- [ ] **Manual one-press jailbreak test (when you are ready)** - steps: (1) Settings: PS5
+  address set; (2) Jailbreak page: `Host tool (.py)` downloaded; (3) press **Start and wait
+  for my PS5**, allow the Windows firewall/admin prompt for ports 53 and 443; (4) preflight
+  turns all green (running, port 53, port 443, PS5 address); (5) set the PS5 DNS to the PC
+  address shown and open Settings > User's Guide on the PS5; (6) the card turns green and
+  the finish line says the chain is running on the TV; (7) when the ELF loader (9021)
+  answers, it says the jailbreak finished; (8) press **Stop** when done. Check `host.log`
+  in the card if any line is red. Not run yet.
+- [x] **Watch stall alerts and optional shsrv auto-restart** - `ps5link/shellwatch.py`:
+  failed sample writes an `alert` record to the JSONL and keeps `alerts` (last 20),
+  `lastAlert`, `alertCount` in the job; with `shellwatch_auto_restart` on (new bool in
+  `ps5link/settings.py`, default off) it sends a local `shsrv*.elf` from `data/payloads`
+  through `payloads.send()` once per 10 minutes and records `restart` records, `restarts`,
+  `lastRestart`. No download, no send when off, never probes 2323 bare. Processes card now
+  has the switch `#shellwatch-auto-restart` and an `#shellwatch-alerts` block; the sample
+  list marks `alert`/`restart` records. `summary` has `alerts` and `restarts`. Tests: 28 in
+  `  tests/test_shellwatch.py`, `tests/shellwatch_ui_test.mjs`; browser: switch saved to
+  `config.json`, watch started/stopped on a temp app, fake alert block drawn right. Note:
+  the watch reads the switch at start, so the switch is locked while the watch runs.
+  **Not tested:** a real stall and whether sending shsrv to 9021 brings shsrv back.
+- [x] **Scheduled save backup** - new `ps5link/savesched.py`, routes `GET
+  /api/saves/schedule`, `GET /api/saves/schedule/job`, `POST /api/saves/schedule/start`
+  `{everyHours}` (1..168, default 24), `POST /api/saves/schedule/stop`; state in
+  `data/save-schedule.json`, resumes after an app restart. Reuses `savebulk.start()`
+  (read-only on the PS5, one backup at a time); a skipped tick retries after 60 s instead
+  of waiting a full period (review fix). UI: "Scheduled save backup" card on Saves & Media
+  (`#savesched-pill`, `#savesched-hours`, `#savesched-start`, `#savesched-stop`,
+  `#savesched-refresh`, `#savesched-note`). Tests: 20 in `tests/test_savesched.py`,
+  `tests/savesched_ui_test.mjs`; browser on temp app: Start ran the first backup (0 saves
+  on the console), next run shown, Stop turned it off. **Not tested** with real saves on a
+  real PS5; a GET of the status can resume a saved schedule after an app restart (by
+  design).
+- [x] **Other UI fixes** - HEN restart card disables the button and says `nexHEN-PS5.elf`
+  is missing (`ps5link/hens.py` `restart_file`/`restart_ready`, `tests/hen_restart_ui_test.mjs`;
+  no Python unit test for the new field yet); Saves & Media empty list says "No save data
+  on the PS5 yet" when FTP is fine.
+- [x] **Backend review** - fresh-eyes review of the new backend found the port 53/443 and
+  `handshake FAILED` bugs (fixed above) and the save-schedule busy/skip and stop-race
+  issues (fixed above). Other notes: a real shsrv send can block a watch tick up to about
+  10.5 s; the auto-restart cooldown is set even when no local shsrv file exists.
+- [x] **Watch on 8795** - still active during this round: 830 samples, 0 errors, no stall.
+- [x] **Checks** - `py_compile` OK, full Python suite 664 tests OK, `node --check web/app.js`
+  OK, all 17 Node UI tests OK.
+- [x] **Review of the UI wiring and browser-check changes (2026-12-30)** - fresh-eyes pass
+  over the watch switch/alerts block, the scheduled save backup card, the HEN restart fix
+  (`web/app.js`, `web/index.html`, `ps5link/hens.py`): (1) the watch card no longer makes
+  an extra `/api/config` call on every Processes visit; it uses the config loaded at app
+  start. (2) The auto-restart switch is now disabled while the watch runs, because the
+  watch reads it at start; the title says so. (3) Start/Stop of the save schedule now
+  waits for one status reload instead of two renders. (4) New Python test
+  `test_detect_reports_restart_ready_from_the_pc_library` in `tests/test_features_v15.py`
+  covers `restart_ready`/`restart_file` (missing file, folder with the same name, other
+  letter case). (5) Source version bumped to **1.18** (`ps5link/__init__.py`). Committed
+  and pushed to `main`.
+- [x] **Checks after the review** - `py_compile` OK, full Python suite 665 tests OK,
+  `node --check web/app.js` OK, all 17 Node UI tests OK.

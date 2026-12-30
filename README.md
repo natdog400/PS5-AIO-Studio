@@ -25,6 +25,105 @@ New in v1.17 (released 2026-12-28 as a Windows .exe):
   SHA-256 `671f5ef792658ebfe3c6d2dec94d6fe753d52534749a01df3e358fb33fb98b8d`) is attached
   to the GitHub release `v1.17` (`PS5-AIO-Studio v1.17 - Windows app`).
 
+New in source after v1.17 (source version 1.18, 2026-12-30, no release yet):
+
+- **Shell server watch, stall alerts and auto-restart (find and recover the shsrv stall)**:
+  on the Processes page, a card logs one real `ps` call to shsrv at each tick (15 to 600 s,
+  default 60 s) to `data/logs/shell-watch-*.jsonl`: time, delay, error, process count, the
+  `sh` rows and kernel log lines about pipe memory or shsrv errors (scanned every second,
+  so a full buffer does not hide them). **Download log** keeps the file. A failed sample
+  writes an `alert` record and shows an `ALERT` block in the card (time, error, `sh`
+  count, kernel log lines). A switch **Restart shsrv automatically after a stall**
+  (`shellwatch_auto_restart`, default off, saved in `config.json`) sends a local
+  `shsrv*.elf` from `data/payloads` to the ELF loader (port 9021) once per 10 minutes
+  after a failed sample and records the result (`restart` record, `restarts`,
+  `lastRestart`). Nothing is downloaded; with no local file the alert says so. The watch
+  reads the switch at start, so the switch is locked while the watch runs. The
+  **Leak test** opens 10 bare connections to port 2323 on purpose and counts the `sh` rows
+  before and after; it needs the app header and `confirm: true`, warns about a PS5 reboot,
+  and can stop shsrv until a reboot. API: `GET /api/shellwatch`, `GET /api/shellwatch/file`,
+  `POST /api/shellwatch/start`, `POST /api/shellwatch/stop`, `POST /api/shellwatch/leak`.
+  Tests: `tests/test_shellwatch.py` (28). Auto-restart on a real stall is not tested yet.
+- **Scheduled save backup**: a new card on the Saves & Media page backs up all PS5 saves
+  (every user, PS5 and PS4) to this PC `data/saves/` on a timer (1 to 168 hours, default
+  24). **Start schedule** runs the first backup at once; the state is kept in
+  `data/save-schedule.json` and resumes after an app restart. API: `GET
+  /api/saves/schedule`, `GET /api/saves/schedule/job`, `POST /api/saves/schedule/start`,
+  `POST /api/saves/schedule/stop`. It uses the existing bulk save backup job (read-only on
+  the PS5) and skips a tick while another backup runs (retry after 60 s). Tests:
+  `tests/test_savesched.py` (20), `tests/savesched_ui_test.mjs`. Browser check with a temp
+  data folder: Start ran the first backup (0 saves on the console), next run shown, Stop
+  turned it off. Not tested on a real PS5 with real saves yet.
+- **Real PS5 results (13.40, nexHEN, source app)**: nexHEN sent from the PC library to the
+  ELF loader (port 9021); shsrv answered with 94 processes. `/api/selftest` without
+  `X-Studio` returned 403; with the header: 15 pass, 1 warn (autoload.txt), 0 fail. Firmware
+  detect read 13.40 from the shsrv banner (WebKit Autoloader / Relapse). The Dashboard
+  banner stayed hidden and **Check for app updates** said "You have the newest version
+  (v1.17)." The auto-install switch stayed on after a page reload and an app restart, then
+  was set back to off. The Shell server card showed "Not checked" on a fresh app and "On"
+  after the Processes page. Six `/api/status` calls did not add `sh` rows. Each `ps` call
+  showed one `sh` that exits (a new PID each time). The leak test opened 10 bare connects:
+  1 `sh` before, 1 after (delta 0) and no pipe-memory kernel messages; the kernel log
+  showed shsrv accepting, calling `elfldr_spawn` and closing each socket. So bare connects
+  did not leak `sh` on this nexHEN build; the long-session stall cause is still open. The
+  watch was left running at 60 s to catch it.
+- **Watch log summary**: `GET /api/shellwatch` also returns `summary` from
+  `shellwatch.summarize(records)`: sample, OK, error and leak counts, first and last
+  time, the first failing sample (time, error, `sh` count, processes, `sh` rows, kernel
+  log hits), `shCount` first/last/max, `shGrew`, `shsrvChanged`, kernel log hit count
+  and keywords, and a one-line verdict. The Processes page shows it in a `SUMMARY`
+  block above the sample list (Node UI test `tests/shellwatch_ui_test.mjs`). Viewed in the
+  browser on the real PS5 sample: counts, `sh` trend and verdict showed, no console errors.
+- **Update banner close button**: the Dashboard update banner has a small close (x)
+  button. Closing it hides the banner for that update and saves the update identity
+  (version, rebuilt flag, asset name, SHA-256) in `localStorage` under
+  `ps5aio.updateBannerDismissed`. A new version or build shows the banner again. While
+  an update runs, the banner stays and the close button is hidden. Not viewed in a
+  browser yet.
+- **Smaller `app.py`**: 4,391 to 1,083 lines. Route handlers moved unchanged into
+  `ps5link/routefiles.py`, `ps5link/routestore.py`, `ps5link/routelive.py` and
+  `ps5link/routedump.py` (mixins of `Handler`); shared helpers are in
+  `ps5link/webutil.py`. Routes, responses and tests are unchanged.
+- **More unit tests**: `tests/test_modules_extra.py` (66 tests) covers `ps5link/history.py`,
+  `ps5link/media.py` and `ps5link/pkg.py`, which had no tests before.
+- **v1.17 exe checked on the real PS5**: `dist/PS5-AIO-Studio-v1.17.exe` with a temp data
+  folder on port 8798 returned version 1.17, `/api/selftest` 403 without `X-Studio` and
+  15 pass / 1 warn / 0 fail with it, firmware 13.40 with nexHEN, and all 6 services up.
+  The split app and the watch summary are source only and need a new exe to ship.
+- **One-press jailbreak (7.00 to 13.60, WebKit Autoloader):** new card "Jailbreak my PS5 in
+  one press" at the top of the Jailbreak page. **Start and wait for my PS5** starts the
+  host tool on this PC, shows the PC LAN IP to use as the PS5 DNS, and watches new lines in
+  `data/autoloader/host.log` until the console calls in (`called_in`). Steps show host, DNS
+  and User's Guide state; the page polls every 2 s while the host runs. A preflight list
+  shows if the PC is ready for the test (host tool file, host running, ports 53 and 443
+  reported by the host log, PS5 address set), and after the console calls in a finish line
+  checks the PS5 ELF loader (port 9021) and says when the jailbreak finished. The port
+  check reads the host log lines (`DNS on UDP 53`, `HTTPS on TCP 443`), not a TCP connect,
+  so it does not write a failed TLS handshake into the host log. Only a `handshake ok`
+  line counts as the PS5 calling in. API: `GET/POST /api/autoloader/oneclick`. Tests:
+  `tests/test_autoloader_oneclick.py` (30) and `tests/jailbreak_oneclick_ui_test.mjs`.
+  Card viewed in a browser with a temp data folder. The real host on ports 53/443 and a
+  real PS5 DNS change are not tested yet; the card preflight is ready for that manual
+  test.
+- **Real PS5 results, second round (13.40, nexHEN)** - the watch ran 71 samples across two
+  logs with 0 errors and no kernel log hits (no stall yet). Restart nexHEN from the HEN
+  page while the watch was active: the next sample answered in 441 ms, 1 `sh`, nexHEN
+  running after. Trophies scan found 2 users and 4 folders; the real folders are
+  `trophy2/nobackup` (PS5) and `trophy/data` (PS4), not title IDs; a backup of one user
+  copied 11 files (12.7 MB) to the PC. Store **Check installed** checked 381 of 427 items
+  (46 GitHub timeouts), found 15 installed and 3 updates. `ps5-exporter.elf` started from
+  the PC library: telemetry sample took 51.0 C, fan 12.8 %, 41.0 W, 60 FPS, game
+  PPSA47989; playtime tracked it (35 s, 1 session); Monitor read 52.0 C, 3.2 GHz, 42.3 W;
+  `/metrics` returned 200 with 18 lines. The payload was stopped, process count back to 94.
+- **`selftest` fix and more tests**: `ps5link/selftest.py` added the "FTP login and /data"
+  row twice when the FTP login failed; fixed. `tests/test_modules_extra2.py` (44 tests)
+  covers `ps5link/dumpcheck.py`, `ps5link/forge.py` and `ps5link/selftest.py`.
+- **UI fixes from the browser review**: the "Restart the running HEN" card on the HEN page
+  now disables the button and says `nexHEN-PS5.elf` is missing when that file is not in
+  the PC payload library (`ps5link/hens.py` `restart_file` / `restart_ready`). The empty
+  saves list on Saves & Media no longer blames the FTP connection when it is up. The
+  stale Monitor notice did not happen again (the next poll hid it).
+
 New in v1.16 (released 2026-12-28 as a Windows .exe):
 
 - **Windows `.exe` release v1.16**: `dist/PS5-AIO-Studio-v1.16.exe` (15,272,465 bytes, SHA-256

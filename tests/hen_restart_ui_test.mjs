@@ -72,6 +72,21 @@ function detect(runningIds, shellOk = true) {
   assert.ok(env.el("#hen-restart-note").textContent.includes("Ready"));
 }
 
+/* nexHEN runs alone but nexHEN-PS5.elf is missing from the PC payload library: disabled with a clear note. */
+{
+  const env = makeEnv();
+  const d = detect(["nexhen"]);
+  d.restart_ready = false;
+  d.restart_file = "nexHEN-PS5.elf";
+  env.state.hen.detected = d;
+  vm.runInContext("renderHenDetect()", env);
+  const btn = env.el("#hen-restart");
+  assert.equal(btn.disabled, true, "Restart must be disabled when nexHEN-PS5.elf is missing");
+  const note = env.el("#hen-restart-note").textContent;
+  assert.ok(note.includes("nexHEN-PS5.elf is not in the PC payload library"), "note must say the file is missing");
+  assert.ok(note.includes("data/payloads"));
+}
+
 /* etaHEN alone, nexHEN with etaHEN, shell off and no HEN: disabled with a reason. */
 for (const [name, d, needle] of [
   ["etaHEN alone", detect(["etahen"]), "etaHEN"],

@@ -51,14 +51,14 @@ const state = {
   payloadQuery: "",
   selftest: { running: false, result: null, helloBusy: false },
   history: [],
-  jail: { info: null, infoError: "", host: null, autoload: null, autoError: "", entries: [], loaded: false, timer: null, elnino: null, elninoHost: null, elninoError: "", fw: null, fwError: "", pkg: null, pkgError: "", pkgBusy: false },
+  jail: { info: null, infoError: "", host: null, autoload: null, autoError: "", entries: [], loaded: false, timer: null, elnino: null, elninoHost: null, elninoError: "", fw: null, fwError: "", pkg: null, pkgError: "", pkgBusy: false, oneclick: null, oneclickError: "", oneclickBusy: false, oneclickTimer: null },
   guides: { items: [], loaded: false, error: "", q: "", cat: "All", pinned: false, check: { loading: false, results: {}, error: "" } },
   files: { path: "/", entries: [], bookmarks: [], selected: new Set(), sizes: {}, uploads: [] },
   monitor: { data: null, fan: null, timer: null, busy: false, time: 0 },
   telemetry: { data: null, hours: 6, busy: false, error: "" },
   playtime: { job: null, history: null, timer: null, busy: false, error: "", loaded: false },
   trophies: { scan: null, backups: [], error: "", note: "", busy: false, loaded: false },
-  saves: { data: null, job: null, timer: null, loaded: false, error: "", busy: "", notified: 0, bulk: null, bulkNotified: 0 },
+  saves: { data: null, job: null, timer: null, loaded: false, error: "", busy: "", notified: 0, bulk: null, bulkNotified: 0, schedule: null, schedTimer: null, scheduleError: "" },
   media: { items: [], total: 0, counts: {}, truncated: false, loaded: false, error: "", loading: false },
   launch: { titles: [], loaded: false, error: "", sources: [] },
   updates: { items: [], loaded: false, loading: false, applying: false, error: "", time: 0 },
@@ -93,6 +93,7 @@ const state = {
   pkgUploadIndex: 0,
   pkgUploadTotal: 0,
   procs: { list: [], loaded: false, error: "" },
+  shellWatch: { job: null, records: [], summary: null, timer: null, busy: false, file: "", error: "" },
   ps5Payloads: { list: [], loaded: false, error: "" },
   appusb: { data: null, job: null, timer: null, busy: false, loading: false, error: "" },
   usbcopy: { job: null, timer: null, busy: false },
@@ -1937,6 +1938,231 @@ async function stopAllPayloads() {
   await loadProcesses();
 }
 
+/* ---------- shell server watch (find the shsrv stall) ---------- */
+
+function stopShellWatchPoll() {
+  if (state.shellWatch.timer) {
+    clearTimeout(state.shellWatch.timer);
+    state.shellWatch.timer = null;
+  }
+}
+
+function scheduleShellWatchPoll() {
+  stopShellWatchPoll();
+  if (state.page !== "processes") return;
+  state.shellWatch.timer = setTimeout(() => { loadShellWatch(true); }, 2000);
+}
+
+async function loadShellWatch(quiet) {
+  try {
+    const data = await api("/api/shellwatch");
+    state.shellWatch.job = data.job || null;
+    state.shellWatch.records = data.records || [];
+    state.shellWatch.summary = data.summary || null;
+    if (data.job && data.job.file) state.shellWatch.file = data.job.file;
+    state.shellWatch.error = "";
+  } catch (e) {
+    if (!quiet) state.shellWatch.error = e.message;
+  }
+  renderShellWatch();
+  if (state.shellWatch.job && state.shellWatch.job.active) scheduleShellWatchPoll();
+}
+
+function renderShellWatch() {
+  const sw = state.shellWatch;
+  const job = sw.job;
+  const list = $("#shellwatch-list");
+  if (!list) return;
+  const active = !!(job && job.active);
+  const startBtn = $("#shellwatch-start");
+  const stopBtn = $("#shellwatch-stop");
+  const interval = $("#shellwatch-interval");
+  if (startBtn) startBtn.hidden = active;
+  if (stopBtn) stopBtn.hidden = !active;
+  if (interval) interval.disabled = active;
+  const file = (job && job.file) || sw.file || "";
+  const dl = $("#shellwatch-download");
+  if (dl) {
+    dl.hidden = !file;
+    dl.dataset.file = file;
+  }
+  const autoBox = $("#shellwatch-auto-restart");
+  if (autoBox) {
+    autoBox.checked = !!(state.config && state.config.shellwatch_auto_restart);
+    // The watch reads this setting at start, so change it while stopped only.
+    autoBox.disabled = active || !!(sw.busy);
+  }
+  const note = $("#shellwatch-note");
+  if (note) {
+    if (sw.error) note.textContent = sw.error;
+    else if (job && job.message) note.textContent = job.message + (file ? " Log: data/logs/" + file : "");
+    else note.textContent = "Each check opens one shell connection. On nexHEN that can start a sh process, so do not use a short interval for a long time. The leak test opens 10 bare connections on purpose and can stop shsrv until a PS5 reboot.";
+  }
+  renderShellWatchAlerts(job, sw.summary);
+  renderShellWatchSummary(sw.summary);
+  const records = sw.records || [];
+  if (!records.length) {
+    list.hidden = true;
+    list.textContent = "";
+    return;
+  }
+  list.hidden = false;
+  const lines = [];
+  records.slice().reverse().forEach((r) => {
+    if (r.kind === "leak") {
+      const before = r.beforeSh == null ? "?" : r.beforeSh;
+      const after = r.afterSh == null ? "no answer" : r.afterSh;
+      const delta = r.delta ? " (" + (r.delta > 0 ? "+" : "") + r.delta + ")" : "";
+      lines.push(r.time + "  LEAK TEST  " + r.connects + " connect(s)  sh " + before + " -> " + after + delta);
+      if (r.error) lines.push("    " + r.error);
+      (r.klog || []).forEach((k) => lines.push("    klog " + k));
+      return;
+    }
+    if (r.kind === "alert") {
+      lines.push(r.time + "  STALL ALERT  " + (r.error || "no answer") + "  processes " + r.processes + "  sh " + r.shCount);
+      (r.klog || []).forEach((k) => lines.push("    klog " + k));
+      if (r.restart) lines.push("    restart: " + (r.restart.message || ""));
+      return;
+    }
+    if (r.kind === "restart") {
+      lines.push(r.time + "  SHSRV RESTART  " + (r.attempted ? (r.ok ? "SENT" : "FAILED") : "NOT SENT") + "  " + (r.message || ""));
+      return;
+    }
+    lines.push(r.time + "  " + (r.ok
+      ? "OK  " + r.ms + " ms  processes " + r.processes + "  sh " + r.shCount
+      : "FAIL  " + r.ms + " ms  " + (r.error || "no answer")));
+    if (r.ok && r.sh && r.sh.length) lines.push("    sh: " + r.sh.slice(0, 12).join(", "));
+    (r.klog || []).forEach((k) => lines.push("    klog " + k));
+  });
+  list.textContent = lines.join("\n");
+}
+
+function renderShellWatchAlerts(job, summary) {
+  const box = $("#shellwatch-alerts");
+  if (!box) return;
+  const alerts = Number((job && job.alertCount) || (summary && summary.alerts) || 0);
+  const restarts = Number((job && job.restarts) || (summary && summary.restarts) || 0);
+  const lastAlert = job && job.lastAlert;
+  const lastRestart = job && job.lastRestart;
+  if (!alerts && !restarts && !lastAlert && !lastRestart) {
+    box.hidden = true;
+    box.textContent = "";
+    return;
+  }
+  const lines = [];
+  lines.push("ALERTS  " + alerts + " stall alert(s), " + restarts + " shsrv restart(s)  auto-restart " + ((job && job.autoRestart) ? "ON" : "OFF"));
+  if (lastAlert) {
+    lines.push("LAST ALERT  " + (lastAlert.time || "?") + "  " + (lastAlert.error || "no error text"));
+    lines.push("  processes " + (lastAlert.processes || 0) + "  sh " + (lastAlert.shCount || 0) + (lastAlert.sh && lastAlert.sh.length ? "  (" + lastAlert.sh.slice(0, 12).join(", ") + ")" : ""));
+    (lastAlert.klog || []).forEach((k) => lines.push("  klog " + k));
+    if (lastAlert.restart) {
+      lines.push("  restart: " + (lastAlert.restart.attempted ? (lastAlert.restart.ok ? "sent" : "failed") : "not sent") + " - " + (lastAlert.restart.message || ""));
+    }
+  }
+  if (lastRestart) {
+    lines.push("LAST RESTART  " + (lastRestart.time || "?") + "  " + (lastRestart.ok ? "OK" : "FAILED") + "  " + (lastRestart.message || ""));
+  }
+  box.hidden = false;
+  box.textContent = lines.join("\n");
+}
+
+function renderShellWatchSummary(s) {
+  const box = $("#shellwatch-summary");
+  if (!box) return;
+  if (!s || !s.samples) {
+    box.hidden = true;
+    box.textContent = "";
+    return;
+  }
+  const lines = [];
+  lines.push("SUMMARY  " + s.samples + " sample(s), " + s.ok + " OK, " + s.errors + " error(s)  " + (s.firstTime || "") + " to " + (s.lastTime || ""));
+  const sh = s.shCount || {};
+  if (sh.first != null) {
+    lines.push("sh count  " + sh.first + " -> " + sh.last + " (max " + sh.max + ")" + (s.shGrew ? "  GROWING" : ""));
+  }
+  if (s.klogHits) {
+    const words = (s.klogKeywords || []).join(", ");
+    lines.push("klog hits  " + s.klogHits + (words ? "  " + words : ""));
+  }
+  const f = s.firstFailure;
+  if (f) {
+    lines.push("FIRST FAILURE  " + (f.time || "?") + "  " + (f.error || "no error text"));
+    if (f.sh && f.sh.length) lines.push("  sh at failure: " + f.sh.slice(0, 12).join(", "));
+    (f.klog || []).forEach((k) => lines.push("  klog " + k));
+  }
+  lines.push("VERDICT  " + (s.verdict || ""));
+  box.hidden = false;
+  box.textContent = lines.join("\n");
+}
+
+async function startShellWatch() {
+  const sel = $("#shellwatch-interval");
+  const interval = Number(sel ? sel.value : 60);
+  const btn = $("#shellwatch-start");
+  if (btn) btn.disabled = true;
+  try {
+    const res = await postJSON("/api/shellwatch/start", { interval });
+    toast(res.message || "Shell watch started.", "ok");
+    await loadShellWatch();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn) btn.disabled = false;
+}
+
+async function stopShellWatch() {
+  try {
+    const res = await postJSON("/api/shellwatch/stop", {});
+    toast(res.message || "Shell watch stopped.", "ok");
+    stopShellWatchPoll();
+    await loadShellWatch();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+}
+
+async function leakTest() {
+  const btn = $("#shellwatch-leak");
+  if (btn && btn.disabled) return;
+  const ok = confirm(
+    "Leak test: open 10 bare connections to shsrv (port 2323), close them, then count the sh processes again.\n\n" +
+    "On nexHEN this can leave 10 more sh processes on the PS5 and stop the shell server from answering until a PS5 reboot.\n\n" +
+    "Run it only if you accept a PS5 reboot. Continue?"
+  );
+  if (!ok) return;
+  if (btn) {
+    btn.disabled = true;
+    btn.dataset.old = btn.innerHTML;
+    btn.innerHTML = '<span class="spinner"></span><span>Testing...</span>';
+  }
+  try {
+    const res = await postJSON("/api/shellwatch/leak", { count: 10, confirm: true });
+    if (res.file) state.shellWatch.file = res.file;
+    toast(res.message || "Leak test done.", res.ok ? "ok" : "err");
+    await loadShellWatch();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn) {
+    btn.disabled = false;
+    if (btn.dataset.old) btn.innerHTML = btn.dataset.old;
+  }
+}
+
+function downloadShellWatch() {
+  const file = state.shellWatch.file || ((state.shellWatch.job && state.shellWatch.job.file) || "");
+  if (!file) {
+    toast("No shell watch log yet. Start the watch first.", "err");
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = "/api/shellwatch/file?name=" + encodeURIComponent(file);
+  a.download = file;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 async function runShell(ev) {
   ev.preventDefault();
   const input = $("#shell-cmd");
@@ -2114,6 +2340,7 @@ function henRestartInfo(d) {
   const other = (d.detected || []).find((h) => h.running && h.id !== "nexhen");
   if (other) return { enabled: false, text: other.label + " is running now. Only nexHEN, running alone, can be restarted from the PC; use the toolbox on the PS5." };
   if ((d.running_ids || []).indexOf("nexhen") < 0) return { enabled: false, text: "No running HEN was found. Restart works when nexHEN runs." };
+  if (d.restart_ready === false) return { enabled: false, text: (d.restart_file || "nexHEN-PS5.elf") + " is not in the PC payload library (data/payloads). Add it on the Payloads page, or install nexHEN from the Store, and press Refresh." };
   return { enabled: true, text: "Ready. Press Restart nexHEN to send nexHEN-PS5.elf to the ELF loader (port 9021). Wait about 30 seconds after a restart, then press Refresh." };
 }
 
@@ -3628,9 +3855,12 @@ async function importSettingsFile(file) {
 function renderAppUpdateBanner(res) {
   const banner = $("#app-update-banner");
   if (!banner) return;
-  const show = !!(res && res.update_available);
+  const id = updateBannerId(res);
+  const dismissed = !state.selfUpdating && !!id && dismissedUpdateBannerId() === id;
+  const show = !!(res && res.update_available) && !dismissed;
   banner.hidden = !show;
   const install = $("#app-update-banner-install");
+  updateBannerCloseState();
   if (!show) {
     if (install) install.hidden = true;
     return;
@@ -3652,12 +3882,59 @@ function renderAppUpdateBanner(res) {
   if (install) install.hidden = !can;
 }
 
+const UPDATE_BANNER_KEY = "ps5aio.updateBannerDismissed";
+let updateBannerDismissed = "";
+
+/* Which update this is: version, build type and the release file. */
+function updateBannerId(res) {
+  if (!res) return "";
+  const asset = res.asset || {};
+  const version = res.latest || res.tag || "";
+  if (!version) return "";
+  return [version, res.rebuilt ? "rebuilt" : "release", asset.name || "", asset.sha256 || ""].join("|");
+}
+
+function dismissedUpdateBannerId() {
+  if (updateBannerDismissed) return updateBannerDismissed;
+  try {
+    return localStorage.getItem(UPDATE_BANNER_KEY) || "";
+  } catch (e) {
+    return "";
+  }
+}
+
+function updateBannerCloseState() {
+  const close = $("#app-update-banner-dismiss");
+  if (!close) return;
+  const res = state.appUpdate || {};
+  const id = updateBannerId(res);
+  const show = !!res.update_available && !(id && dismissedUpdateBannerId() === id);
+  const running = !!state.selfUpdating;
+  close.hidden = !show || running;
+  close.disabled = running;
+}
+
+function dismissAppUpdateBanner() {
+  if (state.selfUpdating) return;
+  const res = state.appUpdate || {};
+  const id = updateBannerId(res);
+  if (!id) return;
+  updateBannerDismissed = id;
+  try {
+    localStorage.setItem(UPDATE_BANNER_KEY, id);
+  } catch (e) {
+    /* No storage (private mode): the banner stays hidden for this view only. */
+  }
+  renderAppUpdateBanner(res);
+}
+
 /* After an update stops or fails: turn the buttons back on. */
 function finishSelfUpdate(btn, old) {
   state.selfUpdating = false;
   const bannerBtn = $("#app-update-banner-install");
   const settingsBtn = $("#app-update-install");
   [bannerBtn, settingsBtn].forEach((b) => { if (b) b.disabled = false; });
+  updateBannerCloseState();
   if (btn) {
     btn.disabled = false;
     btn.innerHTML = old;
@@ -3725,6 +4002,7 @@ async function startSelfUpdate(btn, opts) {
   if (btn && btn.disabled) return;
   if (!auto && !confirm("Download the new app next to this one, stop PS5-AIO-Studio and start the new app? Running jobs stop.")) return;
   state.selfUpdating = true;
+  updateBannerCloseState();
   const box = $("#app-update-result");
   const note = $("#app-update-banner-note");
   const bannerBtn = $("#app-update-banner-install");
@@ -4031,6 +4309,7 @@ function stopJailPolling() {
     clearInterval(state.jail.timer);
     state.jail.timer = null;
   }
+  stopOneclickPoll();
 }
 
 function renderJailInfo() {
@@ -4106,6 +4385,146 @@ async function refreshJailHost() {
   renderJailHost();
 }
 
+/* one-press jailbreak: start the host tool and watch for the console */
+
+function stopOneclickPoll() {
+  if (state.jail.oneclickTimer) {
+    clearTimeout(state.jail.oneclickTimer);
+    state.jail.oneclickTimer = null;
+  }
+}
+
+function scheduleOneclickPoll() {
+  stopOneclickPoll();
+  if (state.page !== "jailbreak") return;
+  const d = state.jail.oneclick || {};
+  if (d.running || d.waiting) state.jail.oneclickTimer = setTimeout(() => { loadOneclick(true); }, 2000);
+}
+
+async function loadOneclick(quiet) {
+  try {
+    state.jail.oneclick = await api("/api/autoloader/oneclick");
+    state.jail.oneclickError = "";
+  } catch (e) {
+    if (!quiet) state.jail.oneclickError = e.message;
+  }
+  renderOneclick();
+  scheduleOneclickPoll();
+}
+
+function renderOneclick() {
+  const d = state.jail.oneclick || {};
+  const ipEl = $("#oneclick-ip");
+  const steps = $("#oneclick-steps");
+  const preflightBox = $("#oneclick-preflight");
+  const finishEl = $("#oneclick-finish");
+  const note = $("#oneclick-note");
+  const log = $("#oneclick-log");
+  const startBtn = $("#oneclick-start");
+  const stopBtn = $("#oneclick-stop");
+  const running = !!d.running;
+  if (ipEl) ipEl.textContent = d.lan_ip || "this PC";
+  if (startBtn) startBtn.disabled = !!state.jail.oneclickBusy || running;
+  if (stopBtn) stopBtn.hidden = !running;
+  if (steps) {
+    const list = d.steps || [];
+    steps.hidden = !list.length;
+    steps.innerHTML = list.map((st, i) =>
+      '<li><span class="step-num">' + (st.done ? "&#10003;" : (i + 1)) + '</span><div><b>' + esc(st.text || "") +
+      '</b><span>' + (st.done ? "Done." : "Waiting.") + "</span></div></li>"
+    ).join("");
+  }
+  if (preflightBox) {
+    const items = d.preflight || [];
+    preflightBox.hidden = !items.length;
+    preflightBox.innerHTML = items.map((it) =>
+      '<li style="display:flex;gap:6px;align-items:baseline;margin:2px 0"><span style="color:' + (it.ok ? "#a9f3d8" : "#ffb4a8") + '">' +
+      (it.ok ? "&#10003;" : "&#10007;") + '</span><span><b>' + esc(it.label || "") + '</b>' +
+      (it.detail ? ' <span class="muted small">' + esc(it.detail) + '</span>' : "") + '</span></li>'
+    ).join("");
+  }
+  if (finishEl) {
+    const showFinish = !!d.called_in && !!d.finish_message;
+    finishEl.hidden = !showFinish;
+    if (showFinish) {
+      finishEl.className = "notice soft";
+      finishEl.innerHTML = icon(d.console_ready ? "check" : "clock") + "<div><b>" +
+        (d.console_ready ? "Jailbreak finished" : "Jailbreak chain") + "</b><span>" +
+        esc(d.finish_message) + "</span></div>";
+    } else {
+      finishEl.innerHTML = "";
+    }
+  }
+  if (note) {
+    const err = state.jail.oneclickError;
+    note.hidden = false;
+    if (err) {
+      note.className = "notice err";
+      note.innerHTML = icon("alert") + "<div><b>One-press jailbreak</b><span>" + esc(err) + "</span></div>";
+    } else if (d.called_in) {
+      note.className = "notice soft";
+      note.innerHTML = icon("check") + '<div><b style="color:#a9f3d8">Your PS5 called in.</b><span>The jailbreak chain is starting on the TV. Keep the PS5 on User\'s Guide until it finishes.</span></div>';
+    } else if (d.message) {
+      note.className = "notice soft";
+      note.innerHTML = icon("unlock") + "<div><b>One-press jailbreak</b><span>" + esc(d.message) + "</span></div>";
+    } else {
+      note.hidden = true;
+      note.innerHTML = "";
+    }
+  }
+  if (log) {
+    const text = d.log || "";
+    log.hidden = !text;
+    log.textContent = text;
+    if (text) log.scrollTop = log.scrollHeight;
+  }
+}
+
+async function startOneclick() {
+  if (state.jail.oneclickBusy) return;
+  const btn = $("#oneclick-start");
+  if (btn && btn.disabled) return;
+  state.jail.oneclickBusy = true;
+  const old = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span><span>Starting...</span>';
+  }
+  try {
+    state.jail.oneclick = await postJSON("/api/autoloader/oneclick", {});
+    state.jail.oneclickError = "";
+    const d = state.jail.oneclick || {};
+    if (d.running) {
+      toast("Host tool started. Waiting for your PS5.", "ok");
+    } else {
+      toast(d.message || "The host tool did not stay running. Read the log.", "err");
+    }
+  } catch (e) {
+    state.jail.oneclickError = e.message;
+    toast(e.message, "err");
+  }
+  state.jail.oneclickBusy = false;
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
+  renderOneclick();
+  scheduleOneclickPoll();
+}
+
+async function stopOneclick() {
+  try {
+    await api("/api/autoloader/host/stop", { method: "POST" });
+    toast("Host tool stopped.", "ok");
+    stopOneclickPoll();
+    await loadOneclick(true);
+    await refreshJailHost();
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  renderOneclick();
+}
+
 async function loadJailbreak() {
   state.jail.infoError = "";
   renderJailInfo();
@@ -4117,6 +4536,7 @@ async function loadJailbreak() {
   }
   renderJailInfo();
   await refreshJailHost();
+  await loadOneclick(true);
   await loadElnino();
   await loadFirmware();
   await loadAutoPackage();
@@ -7057,7 +7477,7 @@ function renderSaves() {
     } else if (s.error) {
       list.innerHTML = "";
     } else if (!saves.length) {
-      list.innerHTML = '<div class="empty-state">' + icon("archive") + "<b>No save folders found</b><span>Turn the PS5 on and check the FTP connection. Saves are read from /user/home.</span></div>";
+      list.innerHTML = '<div class="empty-state">' + icon("archive") + "<b>No save data on the PS5 yet</b><span>No save folders were found in /user/home. Start a game and make a save, then press Refresh.</span></div>";
     } else {
       list.innerHTML = saves.map((row) => {
         const key = [row.user, row.platform, row.titleId].join("|");
@@ -7149,6 +7569,7 @@ async function pollSaveJob() {
 function startSavesPolling() {
   stopSavesPolling();
   state.saves.timer = setInterval(pollSaveJob, 900);
+  state.saves.schedTimer = setInterval(() => { loadSavesSchedule(true); }, 3000);
 }
 
 function stopSavesPolling() {
@@ -7156,6 +7577,102 @@ function stopSavesPolling() {
     clearInterval(state.saves.timer);
     state.saves.timer = null;
   }
+  if (state.saves.schedTimer) {
+    clearInterval(state.saves.schedTimer);
+    state.saves.schedTimer = null;
+  }
+}
+
+async function loadSavesSchedule(quiet) {
+  if (state.page !== "media" && quiet) return;
+  try {
+    const data = await api("/api/saves/schedule");
+    state.saves.schedule = data.job || null;
+    state.saves.scheduleError = "";
+  } catch (e) {
+    if (!quiet) state.saves.scheduleError = e.message;
+  }
+  renderSavesSchedule();
+}
+
+function renderSavesSchedule() {
+  const note = $("#savesched-note");
+  if (!note) return;
+  const j = state.saves.schedule;
+  const pill = $("#savesched-pill");
+  const hoursInput = $("#savesched-hours");
+  const start = $("#savesched-start"), stop = $("#savesched-stop");
+  if (state.saves.scheduleError) {
+    note.textContent = state.saves.scheduleError;
+    if (pill) pill.textContent = "?";
+    return;
+  }
+  if (!j) {
+    note.textContent = "The scheduled backup was not read yet.";
+    if (pill) pill.textContent = "-";
+    return;
+  }
+  const enabled = !!j.enabled;
+  if (pill) pill.textContent = j.running ? "Running" : (enabled ? "On" : "Off");
+  if (hoursInput) {
+    hoursInput.disabled = enabled;
+    if (enabled && document.activeElement !== hoursInput) hoursInput.value = String(j.everyHours || 24);
+  }
+  if (start) start.hidden = enabled;
+  if (stop) stop.hidden = !enabled;
+  const lines = [];
+  if (j.error) lines.push("Error: " + j.error);
+  if (enabled) {
+    lines.push("On: backs up all saves every " + (j.everyHours || 24) + " hour(s)." + (j.nextRunText ? " Next run: " + j.nextRunText + "." : ""));
+  } else {
+    lines.push("Off: the PS5 is not backed up on a timer.");
+  }
+  if (j.running) lines.push("A backup is running now.");
+  if (j.lastRunText) {
+    const result = j.lastResult === "ok" ? "Done" : j.lastResult === "skipped" ? "Skipped" : j.lastResult === "error" ? "Failed" : (j.lastResult || "");
+    lines.push("Last run: " + j.lastRunText + " - " + result + " - " + (j.copied || 0) + " save(s) copied, " + (j.files || 0) + " file(s), " + fmtBytes(j.bytes || 0) + ", " + (j.saves || 0) + " save(s) found" +
+      ((j.failed || 0) ? ", " + j.failed + " failed" : "") + ".");
+  } else {
+    lines.push("No run yet.");
+  }
+  if (j.message && j.lastResult !== "ok") lines.push(j.message);
+  note.innerHTML = lines.map(esc).join("<br>");
+}
+
+async function startSavesSchedule(btn) {
+  if (btn && btn.disabled) return;
+  const input = $("#savesched-hours");
+  const hours = Number(input ? input.value : 24);
+  if (!Number.isFinite(hours) || hours < 1 || hours > 168) {
+    toast("Enter a number of hours from 1 to 168.", "err");
+    return;
+  }
+  const old = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Starting...</span>'; }
+  try {
+    const res = await postJSON("/api/saves/schedule/start", { everyHours: hours });
+    state.saves.schedule = res.job || res;
+    toast("Scheduled save backup is on. The first backup starts now.", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = old; }
+  await loadSavesSchedule(true);
+}
+
+async function stopSavesSchedule(btn) {
+  if (btn && btn.disabled) return;
+  const old = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span><span>Stopping...</span>'; }
+  try {
+    const res = await postJSON("/api/saves/schedule/stop", {});
+    state.saves.schedule = res.job || res;
+    toast("Scheduled save backup is off.", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  if (btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = old; }
+  await loadSavesSchedule(true);
 }
 
 async function saveAction(action, key, btn) {
@@ -9043,6 +9560,7 @@ function showPage(name) {
   if (name === "media") startSavesPolling();
   else stopSavesPolling();
   if (name !== "files") { stopAppUsbPoll(); stopUsbCopyPoll(); }
+  if (name !== "processes") stopShellWatchPoll();
   loadPage(name);
 }
 
@@ -9476,13 +9994,13 @@ async function loadPage(name) {
     else if (name === "cheats") { await loadCheats(); loadPatches(); loadLiveStatus(false); }
     else if (name === "installer") { await refreshPkgStatus(); await loadHistory(); }
     else if (name === "payloads") { await loadPayloads(); loadRepos(); }
-    else if (name === "processes") { await loadProcesses(); loadLaunch(); }
+    else if (name === "processes") { await loadProcesses(); loadLaunch(); loadShellWatch(); }
     else if (name === "hen") await loadHen();
     else if (name === "services") await loadServices();
     else if (name === "logs") { renderLogsStatus(); await refreshLogs(); }
     else if (name === "files") { await loadFiles(state.files.path || "/"); updateUsbFields(); loadUsbDrives(); loadAppUsb(); loadUsbCopyJob(); }
     else if (name === "monitor") { await loadMonitor(); loadTelemetry(); loadPlaytime(); }
-    else if (name === "media") { await loadSaves(); await loadMedia(); refreshSaveBulk(); loadTrophies(); }
+    else if (name === "media") { await loadSaves(); await loadMedia(); refreshSaveBulk(); loadSavesSchedule(); loadTrophies(); }
     else if (name === "guides") await loadGuides();
     else if (name === "settings") await loadSettings();
   } catch (e) {
@@ -9952,6 +10470,11 @@ document.addEventListener("click", async (ev) => {
   if (trophyDel) { deleteTrophyBackup(trophyDel); return; }
 
   if (ev.target.closest("#saves-refresh")) { loadSaves(); return; }
+  const schedStart = ev.target.closest("#savesched-start");
+  if (schedStart) { startSavesSchedule(schedStart); return; }
+  const schedStop = ev.target.closest("#savesched-stop");
+  if (schedStop) { stopSavesSchedule(schedStop); return; }
+  if (ev.target.closest("#savesched-refresh")) { loadSavesSchedule(); return; }
   if (ev.target.closest("#saves-garlic-start")) { installAndSend("garlic-savemgr", $("#saves-garlic-start")); return; }
   if (ev.target.closest("#saves-job-cancel")) {
     postJSON("/api/saves/cancel", {}).then((res) => toast(res.message, "ok")).catch((e) => toast(e.message, "err"));
@@ -10527,6 +11050,8 @@ function bindInputs() {
   if (appUpdateInstall) appUpdateInstall.addEventListener("click", () => startSelfUpdate(appUpdateInstall));
   const bannerInstall = $("#app-update-banner-install");
   if (bannerInstall) bannerInstall.addEventListener("click", () => startSelfUpdate(bannerInstall));
+  const bannerDismiss = $("#app-update-banner-dismiss");
+  if (bannerDismiss) bannerDismiss.addEventListener("click", dismissAppUpdateBanner);
   const henSnapshotSave = $("#hen-snapshot-save");
   if (henSnapshotSave) henSnapshotSave.addEventListener("click", saveHenSnapshot);
   const henRestart = $("#hen-restart");
@@ -10544,6 +11069,10 @@ function bindInputs() {
   $("#jail-host-exe").addEventListener("click", () => jailGetHost("exe"));
   $("#jail-host-start").addEventListener("click", () => jailHostAction("start"));
   $("#jail-host-stop").addEventListener("click", () => jailHostAction("stop"));
+  const ocStart = $("#oneclick-start");
+  if (ocStart) ocStart.addEventListener("click", startOneclick);
+  const ocStop = $("#oneclick-stop");
+  if (ocStop) ocStop.addEventListener("click", stopOneclick);
   const elninoDownloadBtn = $("#elnino-download");
   if (elninoDownloadBtn) elninoDownloadBtn.addEventListener("click", elninoDownload);
   const elninoStartBtn = $("#elnino-host-start");
@@ -10576,6 +11105,31 @@ function bindInputs() {
     renderPayloads();
   });
   $("#proc-stop-all").addEventListener("click", stopAllPayloads);
+  const swStart = $("#shellwatch-start");
+  if (swStart) swStart.addEventListener("click", startShellWatch);
+  const swStop = $("#shellwatch-stop");
+  if (swStop) swStop.addEventListener("click", stopShellWatch);
+  const swLeak = $("#shellwatch-leak");
+  if (swLeak) swLeak.addEventListener("click", leakTest);
+  const swDownload = $("#shellwatch-download");
+  if (swDownload) swDownload.addEventListener("click", downloadShellWatch);
+  const swAuto = $("#shellwatch-auto-restart");
+  if (swAuto) swAuto.addEventListener("change", async () => {
+    state.shellWatch.busy = true;
+    swAuto.disabled = true;
+    try {
+      const saved = await postJSON("/api/config", { shellwatch_auto_restart: swAuto.checked });
+      state.config = Object.assign({}, state.config || {}, saved);
+      toast(swAuto.checked
+        ? "Auto-restart is on. On a failed sample the watch sends shsrv from data/payloads once per 10 minutes."
+        : "Auto-restart is off. A stall alert is still recorded.", "ok");
+    } catch (e) {
+      swAuto.checked = !swAuto.checked;
+      toast(e.message, "err");
+    }
+    state.shellWatch.busy = false;
+    renderShellWatch();
+  });
 }
 
 async function init() {

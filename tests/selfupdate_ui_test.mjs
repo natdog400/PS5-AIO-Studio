@@ -16,6 +16,9 @@ assert.ok(src.includes('$("#app-update-install").addEventListener("click"')
   "app.js must bind the Download and restart button");
 assert.ok(html.includes('id="app-update-banner"'), "Dashboard needs the app update banner");
 assert.ok(html.includes('id="app-update-banner-install"'), "Banner needs the Download and restart button");
+assert.ok(html.includes('id="app-update-banner-dismiss"'), "Banner needs a close button");
+assert.ok(src.includes('$("#app-update-banner-dismiss")') && src.includes("dismissAppUpdateBanner"),
+  "app.js must bind the banner close button");
 assert.ok(html.includes('id="set-auto-update-app"'), "Settings needs the auto-install app switch");
 assert.ok(src.includes("checkAppUpdateOnStart();"), "app.js must check for app updates at start");
 
@@ -246,6 +249,98 @@ const release = {
   }, async () => ({}));
   await vm.runInContext("checkAppUpdate", env)(env.el("#app-update-check"), { refresh: true });
   assert.equal(calls[0], "/api/app/update?refresh=1");
+}
+
+/* Close button: hides the banner and remembers this update in localStorage. */
+const bannerId = "1.14|release|PS5-AIO-Studio-v1.14.exe|" + "a".repeat(64);
+function fakeStorage(initial) {
+  const data = Object.assign({}, initial || {});
+  return { data, getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => { data[k] = String(v); }, removeItem: (k) => { delete data[k]; } };
+}
+{
+  const store = fakeStorage();
+  const env = makeEnv(async () => release, async () => ({}), { localStorage: store });
+  await vm.runInContext("checkAppUpdate", env)(null, { silent: true });
+  assert.equal(env.el("#app-update-banner").hidden, false);
+  assert.equal(env.el("#app-update-banner-dismiss").hidden, false);
+  vm.runInContext("dismissAppUpdateBanner", env)();
+  assert.equal(env.el("#app-update-banner").hidden, true, "close must hide the banner");
+  assert.equal(store.data["ps5aio.updateBannerDismissed"], bannerId, "close must store the update identity");
+}
+
+/* Same update shown again: the banner stays hidden. */
+{
+  const store = fakeStorage({ "ps5aio.updateBannerDismissed": bannerId });
+  const env = makeEnv(async () => release, async () => ({}), { localStorage: store });
+  await vm.runInContext("checkAppUpdate", env)(null, { silent: true });
+  assert.equal(env.el("#app-update-banner").hidden, true, "a dismissed update must stay hidden");
+  assert.equal(env.el("#app-update-banner-install").hidden, true);
+  assert.equal(env.el("#app-update-banner-dismiss").hidden, true);
+}
+
+/* A different version shows the banner again. */
+{
+  const store = fakeStorage({ "ps5aio.updateBannerDismissed": bannerId });
+  const next = Object.assign({}, release, { latest: "1.15", tag: "v1.15" });
+  const env = makeEnv(async () => next, async () => ({}), { localStorage: store });
+  await vm.runInContext("checkAppUpdate", env)(null, { silent: true });
+  assert.equal(env.el("#app-update-banner").hidden, false, "a new version must show the banner again");
+  assert.equal(env.el("#app-update-banner-text").innerHTML, "v1.15 is out - Download and restart");
+  assert.equal(env.el("#app-update-banner-dismiss").hidden, false);
+}
+
+/* A newer build of the same version counts as a new update. */
+{
+  const store = fakeStorage({ "ps5aio.updateBannerDismissed": bannerId });
+  const rebuilt = Object.assign({}, release, { current: "1.14", rebuilt: true });
+  const env = makeEnv(async () => rebuilt, async () => ({}), { localStorage: store });
+  await vm.runInContext("checkAppUpdate", env)(null, { silent: true });
+  assert.equal(env.el("#app-update-banner").hidden, false, "a rebuilt exe must show the banner again");
+}
+
+/* While an update runs, the banner stays and the close button is hidden and off. */
+{
+  const store = fakeStorage();
+  const seen = [];
+  const env = makeEnv(async (url) => {
+    if (url === "/api/app/update") return release;
+    if (url === "/api/app/self-update") return { ok: true, job: { state: "restarting" } };
+    if (url === "/api/config") return { version: "1.14" };
+    throw new Error("Unexpected GET " + url);
+  }, async () => {
+    const close = env.el("#app-update-banner-dismiss");
+    seen.push({ bannerHidden: env.el("#app-update-banner").hidden, closeHidden: close.hidden, closeDisabled: close.disabled });
+    return { ok: true, job: { state: "downloading" } };
+  }, { localStorage: store, state: { appUpdate: { current: "1.13", latest: "1.14" }, config: { auto_update_app: true } } });
+  const shown = await vm.runInContext("checkAppUpdate", env)(null, { silent: true });
+  assert.equal(shown.update_available, true);
+  await vm.runInContext("startSelfUpdate", env)(null, { auto: true });
+  assert.deepEqual(seen[0], { bannerHidden: false, closeHidden: true, closeDisabled: true });
+  // startSelfUpdate returns before finishSelfUpdate on a restart loop; the close button stays off while state.selfUpdating is true.
+  assert.equal(env.el("#app-update-banner").hidden, false);
+  assert.equal(env.el("#app-update-banner-dismiss").hidden, true);
+}
+
+/* No localStorage: close still hides the banner and nothing throws. */
+{
+  const env = makeEnv(async () => release, async () => ({}));
+  await vm.runInContext("checkAppUpdate", env)(null, { silent: true });
+  vm.runInContext("dismissAppUpdateBanner", env)();
+  assert.equal(env.el("#app-update-banner").hidden, true);
+  vm.runInContext("renderAppUpdateBanner", env)(release);
+  assert.equal(env.el("#app-update-banner").hidden, true, "the dismissal must hold without storage");
+}
+
+/* Broken localStorage (private mode): close still works. */
+{
+  const broken = {
+    getItem: () => { throw new Error("storage off"); },
+    setItem: () => { throw new Error("storage off"); },
+  };
+  const env = makeEnv(async () => release, async () => ({}), { localStorage: broken });
+  await vm.runInContext("checkAppUpdate", env)(null, { silent: true });
+  vm.runInContext("dismissAppUpdateBanner", env)();
+  assert.equal(env.el("#app-update-banner").hidden, true);
 }
 
 console.log("Self-update UI checks passed.");

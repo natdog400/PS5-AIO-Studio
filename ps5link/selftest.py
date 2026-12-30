@@ -33,7 +33,6 @@ def _result(host, rows, started):
 
 def _skip_ftp_rows(rows, detail):
     for cid, label in (
-        ("ftp", "FTP login and /data"),
         ("hen-config", "nexHEN config.ini"),
         ("hen-payloads", "nexHEN payloads.ini"),
         ("autoload", "Autoloader autoload.txt"),
@@ -109,7 +108,10 @@ def _ftp_checks(cfg, rows):
             _row(rows, "autoload", "Autoloader autoload.txt", "warn",
                  "Could not read autoload.txt: %s" % exc)
     finally:
-        client.__exit__(None, None, None)
+        try:
+            client.__exit__(None, None, None)
+        except Exception:
+            pass
 
 
 def run(cfg):
@@ -158,6 +160,7 @@ def run(cfg):
     if ports.get("ftp"):
         _ftp_checks(cfg, rows)
     else:
+        _row(rows, "ftp", "FTP login and /data", "skip", "Skipped: the FTP port is closed.")
         _skip_ftp_rows(rows, "the FTP port is closed.")
 
     # 3. Package installer.

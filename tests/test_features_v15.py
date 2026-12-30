@@ -316,6 +316,30 @@ class HensTest(unittest.TestCase):
         self.assertIn("Cannot reach FTP", data["ftp_error"])
         self.assertIsNone(data["detected"][0]["config"])
 
+    def test_detect_reports_restart_ready_from_the_pc_library(self):
+        ftp = FakeFTP(files={"/data/nexHEN/config.ini": "[services]\n"})
+        payloads_ok = {"ok": True, "error": "", "payloads": [], "hen": ["nexHEN"], "kstuff": []}
+        with mock.patch.object(services, "detect_payloads", return_value=payloads_ok), \
+                mock.patch.object(hens.ftpclient, "PS5FTP", lambda *a, **k: ftp):
+            with tempfile.TemporaryDirectory() as tmp:
+                with mock.patch.object(hens.settings, "LIB_DIR", tmp):
+                    missing = hens.detect({"host": "192.0.2.18"})
+                self.assertEqual(missing["restart_file"], "nexHEN-PS5.elf")
+                self.assertFalse(missing["restart_ready"])
+                # A folder with the same name is not a payload file.
+                os.mkdir(os.path.join(tmp, "nexHEN-PS5.elf"))
+                with mock.patch.object(hens.settings, "LIB_DIR", tmp):
+                    folder = hens.detect({"host": "192.0.2.18"})
+                self.assertFalse(folder["restart_ready"])
+                os.rmdir(os.path.join(tmp, "nexHEN-PS5.elf"))
+                # A different letter case still counts.
+                with open(os.path.join(tmp, "nexhen-ps5.ELF"), "wb") as f:
+                    f.write(b"\x7fELF")
+                with mock.patch.object(hens.settings, "LIB_DIR", tmp):
+                    found = hens.detect({"host": "192.0.2.18"})
+                self.assertTrue(found["restart_ready"])
+                self.assertEqual(found["restart_file"], "nexHEN-PS5.elf")
+
     def test_active_offender_only_for_other_hen(self):
         with mock.patch.object(services, "detect_payloads", return_value={
             "ok": True, "hen": ["etaHEN"],

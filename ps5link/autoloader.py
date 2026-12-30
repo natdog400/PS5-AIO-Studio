@@ -16,6 +16,7 @@ import os
 import posixpath
 import re
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -53,6 +54,20 @@ _latest_lock = threading.Lock()
 _latest_cache = {"time": 0.0, "data": None}
 _host_lock = threading.RLock()
 _host = {"proc": None}
+_oneclick_lock = threading.RLock()
+_oneclick = {"offset": None, "active": False, "called": False}
+ONECLICK_TAIL = 6000
+# PC ports the WebKit Autoloader host tool listens on (DNS and HTTPS).
+ONECLICK_PC_PORTS = (53, 443)
+# Check the PS5 ELF loader at most this often after the console called in.
+ONECLICK_FINISH_EVERY = 5.0
+_finish_lock = threading.RLock()
+_console_cache = {"key": "", "time": 0.0, "ready": False}
+# Lines the host tool prints when the PS5 reaches it (see its Status class).
+ONECLICK_CALL_IN = (
+    "ps5 is talking to us", "https request received", "user's guide document served",
+    "[tls ] handshake ok", "[http] ",
+)
 
 
 # -- release lookup and download --------------------------------------------
@@ -457,6 +472,210 @@ def host_stop():
             time.sleep(0.1)
     _remove_pidfile()
     return host_status()
+
+
+# -- one-press jailbreak (host tool + watch for the console) -----------------
+
+def _host_log_size():
+    try:
+        return os.path.getsize(HOST_LOG)
+    except OSError:
+        return 0
+
+
+def _log_since(offset, limit=ONECLICK_TAIL):
+    """New host log text after byte offset. An offset past the end means the file was rewritten."""
+    try:
+        with open(HOST_LOG, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            start = offset if 0 <= offset <= size else 0
+            f.seek(start)
+            raw = f.read()
+    except OSError:
+        return ""
+    return ANSI_RE.sub("", raw.decode("utf-8", "replace")).strip()[-limit:]
+
+
+def _called_in(text):
+    low = str(text or "").lower()
+    return any(mark in low for mark in ONECLICK_CALL_IN)
+
+
+def _oneclick_cfg():
+    try:
+        return settings.load()
+    except Exception:
+        return {}
+
+
+def _host_log_has(mark):
+    """True when the current host log (this run) has this line."""
+    try:
+        with open(HOST_LOG, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - 65536))
+            text = ANSI_RE.sub("", f.read().decode("utf-8", "replace")).lower()
+    except OSError:
+        return False
+    return str(mark).lower() in text
+
+
+def _pc_port_open(port):
+    """True when the host tool reports that it listens on this PC port.
+
+    The host tool serves DNS on UDP and HTTPS on TCP. Do not probe them with a
+    TCP connect: a connect to 443 starts a TLS handshake and writes a FAILED
+    line to the host log, and DNS would not answer a TCP connect at all. The
+    host prints its listening lines after it binds ("DNS on UDP 53", "HTTPS on
+    TCP 443").
+    """
+    try:
+        port = int(port)
+    except (TypeError, ValueError):
+        return False
+    if port == 53:
+        return _host_log_has("dns on udp 53")
+    return _host_log_has("https on tcp %s" % port)
+
+
+def _elf_answers(host, port):
+    """True when the PS5 ELF loader answers on its TCP port."""
+    try:
+        with socket.create_connection((str(host), int(port)), timeout=0.8):
+            return True
+    except (OSError, ValueError):
+        return False
+
+
+def _reset_finish_cache():
+    with _finish_lock:
+        _console_cache.update({"key": "", "time": 0.0, "ready": False})
+
+
+def _console_ready(host, port):
+    """Cached check of the PS5 ELF loader port, so the 2 s page poll stays fast."""
+    key = "%s:%s" % (host, int(port))
+    now = time.monotonic()
+    with _finish_lock:
+        if _console_cache["key"] == key and now - _console_cache["time"] < ONECLICK_FINISH_EVERY:
+            return bool(_console_cache["ready"])
+    ready = bool(host) and _elf_answers(host, port)
+    with _finish_lock:
+        _console_cache.update({"key": key, "time": now, "ready": ready})
+    return ready
+
+
+def _preflight(host, cfg):
+    """Checks that show whether this PC is ready for the manual PS5 test."""
+    downloaded = bool(host.get("downloaded"))
+    running = bool(host.get("running"))
+    tool = str(host.get("tool") or "")
+    ps5 = str((cfg or {}).get("host") or "").strip()
+    items = [
+        {
+            "key": "tool", "label": "Host tool file is in data/autoloader", "ok": downloaded,
+            "detail": ("Found %s." % tool) if downloaded else "Download the host tool first.",
+        },
+        {
+            "key": "running", "label": "Host tool is running on this PC", "ok": running,
+            "detail": "Running." if running else "Press Start and wait for my PS5.",
+        },
+    ]
+    for port in ONECLICK_PC_PORTS:
+        # Only trust the host log while the host runs: the log of an old run stays on disk.
+        opened = bool(running and _pc_port_open(port))
+        label = "Port %s (%s) is listening on this PC" % (port, "DNS" if port == 53 else "HTTPS")
+        if opened:
+            detail = "The host tool says it listens on port %s." % port
+        elif running:
+            detail = "The host tool does not report port %s yet. Read the host log: another program may use it, or Windows blocked it." % port
+        else:
+            detail = "Start the host tool to open port %s." % port
+        items.append({"key": "port%s" % port, "label": label, "ok": opened, "detail": detail})
+    items.append({
+        "key": "ps5", "label": "PS5 address is set in Settings", "ok": bool(ps5),
+        "detail": "The saved PS5 address is ready." if ps5 else "Open Settings and enter the PS5 address.",
+    })
+    return items
+
+
+def oneclick_start():
+    """Start the host tool and watch its log for the first request from the PS5."""
+    with _oneclick_lock:
+        # Clear any earlier watch first, also when host_start() raises.
+        _oneclick.update({"offset": None, "active": False, "called": False})
+        _reset_finish_cache()
+        host = host_start()
+        if host.get("running"):
+            # Old lines (and the startup banner) are before this offset.
+            _oneclick.update({"offset": _host_log_size(), "active": True})
+    return oneclick_status()
+
+
+def oneclick_status():
+    """State of the one-press jailbreak flow for the Jailbreak page."""
+    host = host_status()
+    running = bool(host.get("running"))
+    ip = str(host.get("lan_ip") or lan_ip() or "")
+    with _oneclick_lock:
+        offset = _oneclick["offset"]
+        active = bool(_oneclick["active"])
+        if active and not running:
+            _oneclick.update({"offset": None, "active": False, "called": False})
+            _reset_finish_cache()
+            offset, active = None, False
+        log = _log_since(offset) if offset is not None else ""
+        if active and running and not _oneclick["called"] and _called_in(log):
+            # Keep it: a long host log pushes the first call-in lines out of the tail.
+            _oneclick["called"] = True
+        called = bool(active and running and _oneclick["called"])
+    cfg = _oneclick_cfg()
+    preflight = _preflight(host, cfg)
+    ready = all(item["ok"] for item in preflight)
+    try:
+        console_port = int(cfg.get("elf_port") or 9021)
+    except (TypeError, ValueError):
+        console_port = 9021
+    console_ready = False
+    finish_message = ""
+    if called:
+        console_ready = _console_ready(str(cfg.get("host") or "").strip(), console_port)
+        if console_ready:
+            finish_message = "Jailbreak finished: the PS5 answers on the ELF loader."
+        else:
+            finish_message = "Jailbreak chain is still running on the TV."
+    if ip:
+        dns_note = "Set the PS5 DNS to %s and open Settings > User's Guide on the PS5." % ip
+    else:
+        dns_note = "No LAN address was found for this PC. Connect this PC to the same network as the PS5, then try again."
+    if called:
+        message = "Your PS5 called in. The jailbreak chain is starting on the TV."
+    elif active and running:
+        message = "Waiting for your PS5. Set the PS5 DNS to the PC address shown above, then open Settings > User's Guide on the PS5."
+    elif running:
+        message = "The host tool is running. Press Start and wait for my PS5 to watch for the console."
+    elif host.get("exit") is not None:
+        message = (
+            "The host tool stopped (exit code %s). Read the host log below. "
+            "A common cause is another program using port 53, 443 or 80." % host.get("exit")
+        )
+    elif not host.get("downloaded"):
+        message = "No host tool is downloaded yet. Press Host tool (.py) first, then press Start again."
+    else:
+        message = "The host tool is not running. Press Start and wait for my PS5."
+    steps = [
+        {"done": running, "text": "Host tool runs on this PC (ports 53, 443 and 80)."},
+        {"done": called, "text": "PS5 DNS is set to this PC."},
+        {"done": called, "text": "User's Guide is open on the PS5 and the console has called in."},
+    ]
+    return {
+        "ok": True, "running": running, "waiting": active, "called_in": called,
+        "lan_ip": ip, "dns_note": dns_note, "log": log, "steps": steps, "message": message,
+        "preflight": preflight, "ready": ready, "console_ready": console_ready,
+        "console_port": console_port, "finish_message": finish_message,
+    }
 
 
 # -- /data/ps5_autoloader/autoload.txt ---------------------------------------

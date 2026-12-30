@@ -118,6 +118,7 @@
           <span id="app-update-banner-note"></span>
         </div>
         <button id="app-update-banner-install" class="btn btn-primary btn-sm" type="button" hidden><svg class="icon"><use href="#i-download"/></svg><span>Download and restart</span></button>
+        <button id="app-update-banner-dismiss" class="btn btn-ghost btn-icon btn-sm" type="button" title="Hide this update notice" aria-label="Hide this update notice"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
       <div class="dash-grid">
         <div class="card conn-card pop" style="--d:0ms">
@@ -680,6 +681,34 @@
           <button class="btn btn-primary" type="submit"><svg class="icon"><use href="#i-play"/></svg><span>Run</span></button>
         </form>
         <pre id="shell-out" class="term" hidden></pre>
+      </div>
+      <div class="card pop" style="--d:140ms">
+        <div class="card-head">
+          <div class="head-icon tint-amber"><svg class="icon"><use href="#i-pulse"/></svg></div>
+          <div class="head-text">
+            <h2>Shell server watch (find the stall)</h2>
+            <p class="muted small">Logs one real <code>ps</code> call to shsrv at each tick: time, delay, error, process count, the <code>sh</code> rows and new kernel log lines about pipe memory. Leave it on until shsrv stops answering, then press <b>Download log</b>.</p>
+          </div>
+          <button id="shellwatch-download" class="btn btn-soft btn-sm" type="button" hidden><svg class="icon"><use href="#i-download"/></svg><span>Download log</span></button>
+        </div>
+        <div class="toolbar">
+          <label class="muted small" for="shellwatch-interval">Every</label>
+          <select id="shellwatch-interval" class="input input-inline" title="Seconds between samples">
+            <option value="15">15 s</option>
+            <option value="30">30 s</option>
+            <option value="60" selected>60 s</option>
+            <option value="120">120 s</option>
+            <option value="300">300 s</option>
+          </select>
+          <button id="shellwatch-start" class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Start watch</span></button>
+          <button id="shellwatch-stop" class="btn btn-soft btn-sm" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg><span>Stop watch</span></button>
+          <button id="shellwatch-leak" class="btn btn-soft btn-sm danger" type="button"><svg class="icon"><use href="#i-bolt"/></svg><span>Leak test (10 connects)</span></button>
+          <label class="check" title="When a sample fails, send a local shsrv*.elf from data/payloads to the ELF loader (port 9021), at most once every 10 minutes. A stall alert is always recorded. Stop the watch before you change this."><input id="shellwatch-auto-restart" type="checkbox"><span>Auto-restart shsrv after a stall</span></label>
+        </div>
+        <p id="shellwatch-note" class="muted small">Each check opens one shell connection. On nexHEN that can start a <code>sh</code> process, so do not use a short interval for a long time. The leak test opens 10 bare connections on purpose and can stop shsrv until a PS5 reboot.</p>
+        <pre id="shellwatch-alerts" class="term" style="margin-bottom:10px" hidden></pre>
+        <pre id="shellwatch-summary" class="term" style="margin-bottom:10px" hidden></pre>
+        <pre id="shellwatch-list" class="term" hidden></pre>
       </div>
       <div class="card pop" style="--d:160ms">
         <div class="card-head">
@@ -1263,6 +1292,25 @@
         </div>
         <div id="saves-pc-list" class="games-list"></div>
       </div>
+      <div class="card pop" style="--d:40ms">
+        <div class="card-head">
+          <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-clock"/></svg></div>
+          <div class="head-text">
+            <h2>Scheduled save backup</h2>
+            <p class="muted small">Backs up all saves on the PS5 to this PC on a timer. It runs the same read-only backup as <b>Back up all saves</b> and writes only to <code>data/saves</code> on this PC. The schedule is kept in <code>data/save-schedule.json</code> and starts again when the app starts.</p>
+          </div>
+          <span id="savesched-pill" class="pill">Off</span>
+        </div>
+        <div class="toolbar">
+          <label class="muted small" for="savesched-hours">Every</label>
+          <input id="savesched-hours" class="input input-inline" type="number" min="1" max="168" step="1" value="24" style="width:90px" title="Hours between backups (1 to 168)">
+          <span class="muted small">hours</span>
+          <button id="savesched-start" class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Start schedule</span></button>
+          <button id="savesched-stop" class="btn btn-soft btn-sm" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg><span>Stop schedule</span></button>
+          <button id="savesched-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div id="savesched-note" class="muted small"></div>
+      </div>
       <div class="card pop" style="--d:80ms">
         <div class="card-head">
           <div class="head-icon tint-violet"><svg class="icon"><use href="#i-eye"/></svg></div>
@@ -1319,6 +1367,26 @@
           <button id="fw-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Detect</span></button>
         </div>
         <div id="fw-info" class="jail-info"></div>
+      </div>
+
+      <div class="card pop" style="--d:10ms">
+        <div class="card-head">
+          <div class="head-icon tint-amber"><svg class="icon"><use href="#i-unlock"/></svg></div>
+          <div class="head-text">
+            <h2>Jailbreak my PS5 in one press</h2>
+            <p class="muted small">For a PS5 that is not jailbroken yet (firmware 7.00 to 13.60). Starts the WebKit Autoloader host tool on this PC, shows the DNS address for the PS5 and watches the host log until the console calls in. The install still runs on the PS5: you set the DNS and open User's Guide there.</p>
+          </div>
+        </div>
+        <div class="toolbar">
+          <button id="oneclick-start" class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Start and wait for my PS5</span></button>
+          <button id="oneclick-stop" class="btn btn-soft btn-sm" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg><span>Stop</span></button>
+        </div>
+        <p class="muted small" style="margin-top:10px">On the PS5: Settings &rarr; Network &rarr; Settings &rarr; Set Up Internet Connection &rarr; Set Up Manually &rarr; DNS Settings &rarr; Primary DNS: <code id="oneclick-ip">this PC</code>. Then open Settings &rarr; User's Guide. Allow the host tool through the firewall when Windows asks.</p>
+        <ol id="oneclick-steps" class="steps jail-steps" style="margin-top:8px"></ol>
+        <ul id="oneclick-preflight" class="oneclick-preflight muted small" style="margin-top:8px;list-style:none;padding:0" hidden></ul>
+        <div id="oneclick-note" class="notice soft" style="margin-top:10px" hidden></div>
+        <div id="oneclick-finish" class="notice soft" style="margin-top:8px" hidden></div>
+        <pre id="oneclick-log" class="term" hidden></pre>
       </div>
 
       <div class="card pop" style="--d:20ms">
