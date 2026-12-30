@@ -238,6 +238,19 @@ class StoreMixin:
         failed, _aborted = self._ftp_purge_tree(client, remote_dir)
         return failed
 
+    def _ftp_remove_empty_dir(self, client, remote_dir):
+        """Remove a folder only when it is empty (for example the staging root)."""
+        try:
+            client.delete(remote_dir, is_dir=True)
+        except ftpclient.FTPError:
+            pass
+
+    def _ftp_remove_stage(self, client, stage_root):
+        """Remove one staging folder, then the staging root when it becomes empty."""
+        failed = self._ftp_remove_tree(client, stage_root)
+        self._ftp_remove_empty_dir(client, self.APP_STAGING_ROOT)
+        return failed
+
     def _remote_param_version(self, client, folder):
         """Return (contentVersion, titleName) from <folder>/sce_sys/param.json on the PS5."""
         try:
@@ -302,6 +315,7 @@ class StoreMixin:
             local_count = sum(len(files) for _root, _dirs, files in os.walk(found))
             local_eboot = os.path.getsize(os.path.join(found, "eboot.bin"))
             removed_backup = False
+            left_backup = []
             refreshed_meta = 0
             extra_copy = ""
             try:
@@ -332,7 +346,7 @@ class StoreMixin:
                     try:
                         count = client.upload_tree(found, staged)
                     except ftpclient.FTPError as exc:
-                        self._ftp_remove_tree(client, stage_root)
+                        self._ftp_remove_stage(client, stage_root)
                         raise ApiError(
                             502, "Upload to the PS5 failed before any change was made: %s" % exc
                         ) from exc
@@ -351,7 +365,7 @@ class StoreMixin:
                             detail += ", version %s of %s" % (staged_raw or "none", local_param or "none")
                         if sys.stderr is not None:
                             sys.stderr.write("[store] app upload check failed: %s\n" % detail)
-                        self._ftp_remove_tree(client, stage_root)
+                        self._ftp_remove_stage(client, stage_root)
                         raise ApiError(
                             502,
                             "The upload did not match the download (%s). "
@@ -375,11 +389,11 @@ class StoreMixin:
                                 "The new files could not be moved into place. The old folder is kept at %s. %s"
                                 % (backup, exc),
                             ) from exc
-                        self._ftp_remove_tree(client, stage_root)
+                        self._ftp_remove_stage(client, stage_root)
                         raise ApiError(
                             502, "The new files could not be moved into place. The old version was put back. %s" % exc
                         ) from exc
-                    self._ftp_remove_tree(client, stage_root)
+                    self._ftp_remove_stage(client, stage_root)
 
                     new_raw, _title = self._remote_param_version(client, remote)
                     if param_required and new_raw != local_param:
@@ -387,7 +401,7 @@ class StoreMixin:
                         try:
                             client.rename(remote, failed)
                             client.rename(backup, remote)
-                            self._ftp_remove_tree(client, failed)
+                            self._ftp_remove_stage(client, failed)
                         except ftpclient.FTPError:
                             pass
                         raise ApiError(
@@ -406,8 +420,8 @@ class StoreMixin:
                         except (ftpclient.FTPError, re.error):
                             extra_copy = ""
                     if not cfg.get("keep_app_backup", True):
-                        self._ftp_remove_tree(client, backup)
-                        removed_backup = True
+                        left_backup = self._ftp_remove_tree(client, backup)
+                        removed_backup = not left_backup
             except ftpclient.FTPError as exc:
                 raise ApiError(
                     502, "Saved to your app downloads, but the install to the PS5 failed. %s" % exc
@@ -418,7 +432,9 @@ class StoreMixin:
                     remote, old_label or "the old version", new_label, count
                 ),
                 ("removed the old version copy after the update (Keep old app backup on the PS5 is off)"
-                 if removed_backup else "kept the old version at %s for rollback" % backup),
+                 if removed_backup else
+                 ("could not remove the old version copy at %s. Delete it from Settings > App backups on the PS5." % backup
+                  if left_backup else "kept the old version at %s for rollback" % backup)),
             ]
             if refreshed_meta:
                 steps.append(

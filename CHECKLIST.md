@@ -1550,7 +1550,7 @@ stays on firmware 13.40, so no part of ElNino was run on a real console.
   design).
 - [x] **Other UI fixes** - HEN restart card disables the button and says `nexHEN-PS5.elf`
   is missing (`ps5link/hens.py` `restart_file`/`restart_ready`, `tests/hen_restart_ui_test.mjs`;
-  no Python unit test for the new field yet); Saves & Media empty list says "No save data
+  Python test added in the review entry below); Saves & Media empty list says "No save data
   on the PS5 yet" when FTP is fine.
 - [x] **Backend review** - fresh-eyes review of the new backend found the port 53/443 and
   `handshake FAILED` bugs (fixed above) and the save-schedule busy/skip and stop-race
@@ -1572,3 +1572,66 @@ stays on firmware 13.40, so no part of ElNino was run on a real console.
   and pushed to `main`.
 - [x] **Checks after the review** - `py_compile` OK, full Python suite 665 tests OK,
   `node --check web/app.js` OK, all 17 Node UI tests OK.
+
+## Real PS5 backup tests (2026-12-30)
+
+Live run on the test console (firmware 13.40, nexHEN) with the v1.18 source app on this PC
+(real data folder, port 8795). The shell watch stayed active the whole time (95 samples,
+0 errors, no stall). Every backup feature that saves to the PC was tested once against
+the real console.
+
+- [x] **Trophies backup** - `POST /api/trophies/scan` found 4 folders in 2 console users:
+  PS5 `trophy2/nobackup` and PS4 `trophy/data` for each. `POST /api/trophies/backup` copied
+  all 4 folders (39 files, 36,019,127 bytes / 34.4 MB) to `data/backups/trophies/...`.
+  All 39 files matched the PS5 by SHA-256 on a second read; the backup stays on the PC.
+- [x] **Save backup, restore and schedule** - the console had no save folders at first.
+  Restored the PC backup `PPSA21783` (Final Fantasy Tactics, 6 files) to the console:
+  3 rows added to `savedata.db` in place, old DB copy kept in `data/backups/savedata/`.
+  Single backup: 6 files, 72,351,744 bytes. The Minecraft dump below created a new
+  Minecraft save (`PPSA17221`, 2 files); bulk backup with refresh saved 2 saves, 8 files,
+  284,033,024 bytes (270.9 MB). Scheduled backup (24 h): started at 14:24:15, first run at
+  14:25:36 returned `lastResult: ok` with the same 2 saves, 8 files, 284,033,024 bytes;
+  then **Stop** set `enabled: false` in `data/save-schedule.json`. All 8 save files on the
+  PC matched the console by SHA-256.
+- [x] **Game dump and Save to PC** - started PS5 App Dumper from the PC library: the old
+  PS5 file was kept in `data/backups/20261230-135706-ps5-app-dumper_v2.10.elf` (payload
+  backup to the PC), the payload was sent to the ELF loader and found on port 8081.
+  Dumped Minecraft (`PPSA17221`) to `/data`: `PPSA17221-app0_Minecraft`, 1,202,339,039
+  bytes, state `done`. **Save to PC** copied 32,402 files (1.1 GB, `verified: true`, "The
+  sizes match the files on the PS5") to `data/dumps/` with the `.dump-info.json`; 8
+  spot-checked files (including `eboot.bin`, 261,725,804 bytes) matched the PS5 by
+  SHA-256. The copy took about 23 minutes because of the file count. App Dumper was
+  stopped after the test.
+- [x] **Store safe app update and cleanup** - Padrino Store v1.84 (01.084.000) updated to
+  v1.86 (01.086.000) with `POST /api/updates/apply`: 9,732 files, metadata refreshed
+  (9 files; `/user/appmeta/PPSA99059/param.json` and `/user/app/PPSA99059/sce_sys/param.json`
+  show 01.086.000), old copy kept at `/data/ps5-aio-studio-backup/PPSA99059` (v1.84).
+  The request took about 13 minutes (9,732 files over FTP) and has no progress line in the
+  API. **Delete all backups** removed 2 old copies (RecompStore v3.0 and Padrino Store
+  v1.84, 185,741,701 bytes) and the backup root. The update left an empty
+  `/data/ps5-aio-studio-staging` root; it was removed, and `ps5link/routestore.py` now
+  removes the empty staging root after a failed or finished update and reports any old
+  copy that could not be removed (4 tests in `tests/test_store_update_cleanup.py`).
+- [x] **Media download and settings export** - `/api/media?kind=all` listed 8 captures
+  (4 photos, 4 clips); one JPG downloaded byte for byte (189,851 bytes). Captures download
+  one file at a time; there is no "back up all captures" job. Settings export JSON
+  (`kind: ps5-aio-studio-settings`) imported back and kept host, ports and consoles.
+- [ ] **USB copy helper** - not tested: no USB drive was connected (`/api/usb/drives`
+  returned no drives, `df` showed no `/mnt/usb0` mount). The `to_usb` screenshot test
+  failed on the first upload with FTP 550 (missing mount folder) and wrote nothing.
+  Connect a USB drive as `usb0` and run this test again.
+- [x] **Cleanup on the PS5** - test dump folder `PPSA17221-app0_Minecraft` (32,402 files,
+  2,066 folders) and its info file removed (the Files page deletes only empty folders, so
+  a script removed the tree over FTP in 6.5 minutes); `/data/homebrew/ps5-app-dumper/dumps`
+  holds only the earlier Farming Simulator 25 dump and `log.txt`. App Dumper payload
+  stopped (102 process rows: 94 before the test plus the Minecraft game processes). Left
+  on purpose: Minecraft is still open on the console (`eboot.bin`, `PPSA17221`) - close it
+  from the PS5; `/data/padrino-update` (1.84.zip and folders, Padrino's own updater) and
+  `/data/homebrew/PPSA21783.exfat` (17.8 GB, there before the test) were not touched.
+- [x] **Saves now on the console** - the restored Final Fantasy Tactics save (`PPSA21783`)
+  and the new Minecraft save (`PPSA17221`) are on the PS5 and backed up on the PC. Close
+  and open Padrino Store to see v1.86, and open the game to see the restored save;
+  restart the PS5 only if the old app version or a missing save still shows.
+- [x] **Checks** - `py_compile` OK, new cleanup tests 4 OK, full Python suite 669 tests OK.
+  The fix is source only; the app on port 8795 was started before this fix, so restart the
+  app to use it.

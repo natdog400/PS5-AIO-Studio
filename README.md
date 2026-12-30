@@ -1060,6 +1060,24 @@ New in v0.9 (not yet run on a real PS5 - the console was off during the build):
   settings**, and **App backups on the PS5** (old app folders with version, size and file count;
   Refresh, Delete and Delete all backups).
 
+- **Real PS5 backup tests (2026-12-30, 13.40, nexHEN)**: all backups to the PC passed.
+  **Trophies**: 4 folders (2 users, PS5 and PS4), 39 files, 34.4 MB; all 39 files matched
+  the PS5 by SHA-256. **Saves**: restored the PC backup `PPSA21783` to the console to test,
+  then single backup (6 files, 72.3 MB), bulk backup with refresh (2 saves including the
+  new Minecraft save, 8 files, 270.9 MB) and a 24-hour scheduled backup (first run `ok`,
+  then Stop); all 8 files matched the PS5 by SHA-256. **Game backup**: Minecraft
+  (`PPSA17221`) dumped to `/data` (1.2 GB, `done`) and **Save to PC** copied 32,402 files
+  (1.1 GB, `verified: true`, sizes match; 8 spot hashes matched). **Store update**:
+  Padrino Store v1.84 to v1.86 (9,732 files, metadata `01.086.000`); **Delete all
+  backups** removed 2 old app copies (185.7 MB). The update left an empty
+  `/data/ps5-aio-studio-staging` folder: it was removed, and `ps5link/routestore.py` now
+  removes the empty staging root and reports old copies it cannot remove
+  (`tests/test_store_update_cleanup.py`, 4 tests). The test dump folder was removed from
+  the PS5 and App Dumper was stopped. Not tested: USB copy (no USB drive connected);
+  captures download one file at a time (one JPG checked, 189,851 bytes). Minecraft is
+  still open on the console; `/data/padrino-update` and the 17.8 GB
+  `/data/homebrew/PPSA21783.exfat` were left as they were. 669 Python tests OK.
+
 ## How the Jailbreak page works
 
 The WebKit Autoloader by itsPLK has two parts: an installer ELF for the PS5, and a host tool
