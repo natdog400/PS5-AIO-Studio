@@ -4072,56 +4072,78 @@ async function startSelfUpdate(btn, opts) {
 async function watchSelfUpdate(btn, old, first) {
   const box = $("#app-update-result");
   const note = $("#app-update-banner-note");
-  const current = (state.appUpdate && state.appUpdate.current) || "";
+  const info = state.appUpdate || {};
+  const current = info.current || "";
+  const latest = info.latest || "";
+  // A new version number is the proof that the new app answers. A rebuilt exe of the
+  // same version has no new number, so any answer after the old server stopped counts.
+  const wantVersion = latest && current && latest !== current ? latest : "";
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const say = (text) => {
+    if (box) box.textContent = text;
+    if (note) note.textContent = text;
+  };
   let job = first || {};
   let restarting = job.state === "restarting";
   let sawDown = false;
   let restartWaited = 0;
+  let oldAnswered = false;
   for (let i = 0; i < 1200; i++) {
     await sleep(700);
     if (!restarting) {
       try {
         job = (await api("/api/app/self-update")).job || {};
       } catch (e) {
+        // The old server stopped: the update is at the restart step.
         sawDown = true;
+        job = { state: "restarting" };
       }
       if (job.state === "error") {
         const msg = job.error || job.message || "The update failed.";
-        if (box) box.textContent = msg;
-        if (note) note.textContent = msg;
+        say(msg);
         toast(msg, "err");
         finishSelfUpdate(btn, old);
         return;
       }
       if (job.state === "checking" || job.state === "downloading") {
-        const line = (job.message || "Downloading...") + (job.total ? " " + job.percent + "%" : "");
-        if (box) box.textContent = line;
-        if (note) note.textContent = line;
+        say((job.message || "Downloading...") + (job.total ? " " + job.percent + "%" : ""));
+        continue;
       }
-      if (job.state === "restarting") {
+      if (job.state === "verifying") {
+        say("Checking the downloaded app...");
+        continue;
+      }
+      if (job.state === "restarting" || job.state === "idle" || job.state === "done" || !job.state) {
+        // "restarting" is the normal step. "idle" or a missing job means the old server
+        // stopped and the new app answers with a fresh job. That is also a restart.
         restarting = true;
         restartWaited = 0;
-        if (box) box.textContent = "Restarting with the new app...";
-        if (note) note.textContent = "Restarting with the new app...";
+        say("Restarting with the new app...");
+      } else {
+        continue;
       }
-      continue;
     }
     restartWaited += 1;
-    if (restartWaited > 60) break;
+    if (restartWaited > 180) break;   // about 2 minutes for the new .exe to start
     try {
       const cfg = await api("/api/config");
-      if (sawDown || (cfg.version && current && cfg.version !== current)) {
+      const version = (cfg && cfg.version) || "";
+      const isNew = wantVersion
+        ? version === wantVersion
+        : (sawDown || (!!version && !!current && version !== current));
+      if (isNew) {
         location.reload();
         return;
       }
+      if (version && version === current) oldAnswered = true;
     } catch (e) {
-      sawDown = true;   // the server stopped for the restart
+      sawDown = true;   // the server is down for the restart
     }
   }
-  const stuck = "The app did not answer after the restart. Start it again from the exe or the shortcut.";
-  if (box) box.textContent = stuck;
-  if (note) note.textContent = stuck;
+  const stuck = oldAnswered
+    ? "The app answered with v" + current + " again. The update did not finish. Press Download and restart to try again."
+    : "The app did not answer after the restart. Start it again from the exe or the shortcut.";
+  say(stuck);
   finishSelfUpdate(btn, old);
 }
 

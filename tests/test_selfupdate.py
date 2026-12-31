@@ -281,6 +281,66 @@ class SelfUpdateRouteTest(unittest.TestCase):
         self.assertEqual(timer.call_args[0][1], os._exit)
 
 
+class ReplaceOldLauncherTest(unittest.TestCase):
+    """After a self-update the new .exe closes old launcher windows and opens its own."""
+
+    def test_source_run_does_nothing(self):
+        import launcher
+        with mock.patch.object(launcher, "FROZEN", False):
+            self.assertEqual(launcher.replace_old_launcher(8765), 0)
+
+    @unittest.skipUnless(os.name == "nt", "launcher windows are Windows only")
+    def test_update_closes_old_launcher_and_opens_new_one(self):
+        import launcher
+        mine = os.path.abspath("C:/new/PS5-AIO-Studio-v1.20.exe")
+        old = os.path.abspath("C:/old/PS5-AIO-Studio-v1.19.exe")
+        closed = []
+        started = []
+        with mock.patch.object(launcher, "FROZEN", True), \
+                mock.patch.object(launcher.sys, "executable", mine), \
+                mock.patch.object(launcher, "_launcher_windows", return_value=[(101, 11, old)]), \
+                mock.patch.object(launcher, "_close_window", side_effect=lambda h: closed.append(h) or True), \
+                mock.patch.object(launcher.subprocess, "Popen", side_effect=lambda cmd, **kw: started.append(cmd)):
+            count = launcher.replace_old_launcher(8765)
+        self.assertEqual(count, 1)
+        self.assertEqual(closed, [101])
+        self.assertEqual(len(started), 1)
+        self.assertEqual(started[0][0], mine)
+        self.assertEqual(started[0][1:], ["--port", "8765"])
+
+    @unittest.skipUnless(os.name == "nt", "launcher windows are Windows only")
+    def test_new_launcher_already_open_is_kept(self):
+        import launcher
+        mine = os.path.abspath("C:/new/PS5-AIO-Studio-v1.20.exe")
+        old = os.path.abspath("C:/old/PS5-AIO-Studio-v1.19.exe")
+        closed = []
+        wins = [(101, 11, old), (102, 12, mine)]
+        with mock.patch.object(launcher, "FROZEN", True), \
+                mock.patch.object(launcher.sys, "executable", mine), \
+                mock.patch.object(launcher, "_launcher_windows", return_value=wins), \
+                mock.patch.object(launcher, "_close_window", side_effect=lambda h: closed.append(h) or True), \
+                mock.patch.object(launcher.subprocess, "Popen") as popen:
+            count = launcher.replace_old_launcher(8765)
+        self.assertEqual(count, 1)
+        self.assertEqual(closed, [101])
+        popen.assert_not_called()
+
+    @unittest.skipUnless(os.name == "nt", "launcher windows are Windows only")
+    def test_normal_start_does_nothing(self):
+        import launcher
+        mine = os.path.abspath("C:/new/PS5-AIO-Studio-v1.20.exe")
+        closed = []
+        with mock.patch.object(launcher, "FROZEN", True), \
+                mock.patch.object(launcher.sys, "executable", mine), \
+                mock.patch.object(launcher, "_launcher_windows", return_value=[(102, 12, mine)]), \
+                mock.patch.object(launcher, "_close_window", side_effect=lambda h: closed.append(h) or True), \
+                mock.patch.object(launcher.subprocess, "Popen") as popen:
+            count = launcher.replace_old_launcher(8765)
+        self.assertEqual(count, 0)
+        self.assertEqual(closed, [])
+        popen.assert_not_called()
+
+
 class AutoUpdateSettingTest(unittest.TestCase):
     def setUp(self):
         self.work = tempfile.mkdtemp(prefix="aio-autoupdate-")

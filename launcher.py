@@ -7,6 +7,7 @@ Command line:  python launcher.py --status   (print the status)
 """
 
 import argparse
+import ctypes
 import json
 import os
 import queue
@@ -41,6 +42,7 @@ PORT = int(
 )
 BASE = "http://%s:%d" % (HOST, PORT)
 LOG_PATH = os.path.join(DATA_DIR, "launcher.log")
+LAUNCHER_TITLE = "PS5-AIO-Studio Launcher"
 
 
 def _out(text, err=False):
@@ -221,6 +223,118 @@ def _ps5_line(state):
     return "PS5 at %s: %d of %d services on" % (host, len(on), len(services))
 
 
+def _launcher_windows():
+    """Visible launcher windows on Windows: list of (hwnd, pid, exe path)."""
+    if os.name != "nt":
+        return []
+    try:
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        user32.IsWindowVisible.argtypes = [wintypes.HWND]
+        user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+        user32.GetWindowTextLengthW.restype = ctypes.c_int
+        user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        user32.EnumWindows.argtypes = [enum_proc, wintypes.LPARAM]
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.QueryFullProcessImageNameW.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD),
+        ]
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        found = []
+
+        def each(hwnd, _lparam):
+            try:
+                if not user32.IsWindowVisible(hwnd):
+                    return True
+                size = user32.GetWindowTextLengthW(hwnd)
+                if size <= 0:
+                    return True
+                title = ctypes.create_unicode_buffer(size + 1)
+                user32.GetWindowTextW(hwnd, title, size + 1)
+                if title.value != LAUNCHER_TITLE:
+                    return True
+                pid = wintypes.DWORD(0)
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                path = ""
+                if pid.value:
+                    handle = kernel32.OpenProcess(0x1000, False, pid.value)
+                    if handle:
+                        try:
+                            name_size = wintypes.DWORD(1024)
+                            name = ctypes.create_unicode_buffer(name_size.value)
+                            if kernel32.QueryFullProcessImageNameW(handle, 0, name, ctypes.byref(name_size)):
+                                path = name.value
+                        finally:
+                            kernel32.CloseHandle(handle)
+                found.append((hwnd, int(pid.value), path))
+            except Exception:
+                pass
+            return True
+
+        user32.EnumWindows(enum_proc(each), 0)
+        return found
+    except Exception:
+        return []
+
+
+def _close_window(hwnd):
+    """Ask a window to close, the same as pressing its close button."""
+    try:
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        user32.PostMessageW(hwnd, 0x0010, 0, 0)   # WM_CLOSE
+        return True
+    except Exception:
+        return False
+
+
+def replace_old_launcher(port=None):
+    """Close launcher windows of an older .exe after a self-update and open this .exe's launcher.
+
+    Called by the new app server when it starts. When only launcher windows of the same
+    .exe are open (a normal start), it does nothing. Returns the number of old windows closed.
+    """
+    if os.name != "nt" or not FROZEN:
+        return 0
+    mine = os.path.normcase(os.path.abspath(sys.executable))
+    wins = _launcher_windows()
+    old = [w for w in wins if w[2] and os.path.normcase(os.path.abspath(w[2])) != mine]
+    if not old:
+        return 0
+    same = [w for w in wins if w[2] and os.path.normcase(os.path.abspath(w[2])) == mine]
+    for hwnd, _pid, _path in old:
+        _close_window(hwnd)
+    if not same:
+        cmd = [sys.executable]
+        if port:
+            cmd += ["--port", str(int(port))]
+        env = os.environ.copy()
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+        kwargs = {
+            "cwd": BASE_DIR,
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "env": env,
+            "close_fds": True,
+        }
+        kwargs["creationflags"] = (
+            getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        )
+        try:
+            subprocess.Popen(cmd, **kwargs)
+        except OSError:
+            pass
+    return len(old)
+
+
 def run_gui():
     try:
         import tkinter as tk
@@ -273,7 +387,7 @@ def run_gui():
 
     app = AppProcess()
     root = tk.Tk()
-    root.title("PS5-AIO-Studio Launcher")
+    root.title(LAUNCHER_TITLE)
     root.geometry("660x624")
     root.minsize(600, 610)
     root.configure(bg=P["bg"])

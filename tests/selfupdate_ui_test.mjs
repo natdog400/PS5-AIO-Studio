@@ -343,4 +343,85 @@ function fakeStorage(initial) {
   assert.equal(env.el("#app-update-banner").hidden, true);
 }
 
+/* Poll misses the restarting step: the old server stops, then the API says idle and the
+   new version answers /api/config. The page reloads and drops the old percent. */
+{
+  let jobCalls = 0;
+  let configCalls = 0;
+  const env = makeEnv(async (url) => {
+    if (url === "/api/app/self-update") {
+      jobCalls += 1;
+      if (jobCalls === 1) throw new Error("Failed to fetch");   // the old server stopped
+      return { ok: true, job: { state: "idle", percent: 47, message: "" } };   // the new app
+    }
+    if (url === "/api/config") {
+      configCalls += 1;
+      return { version: configCalls === 1 ? "1.13" : "1.14" };
+    }
+    throw new Error("Unexpected GET " + url);
+  }, async () => ({
+    ok: true,
+    job: { state: "downloading", percent: 47, total: 100, message: "Downloading PS5-AIO-Studio-v1.14.exe..." },
+  }), { state: { appUpdate: { current: "1.13", latest: "1.14" } } });
+  const install = env.el("#app-update-install");
+  await vm.runInContext("startSelfUpdate", env)(install);
+  assert.equal(env.reloads, 1, "the page must reload when the new version answers");
+  assert.equal(env.el("#app-update-result").textContent, "Restarting with the new app...",
+    "the page must not stay on the old download percent");
+  assert.equal(env.el("#app-update-banner-note").textContent, "Restarting with the new app...");
+  assert.equal(jobCalls, 1);
+}
+
+/* First poll already says idle: the new app started before the first poll. Treated as restart. */
+{
+  const calls = [];
+  const env = makeEnv(async (url) => {
+    calls.push(url);
+    if (url === "/api/app/self-update") return { ok: true, job: { state: "idle", percent: 47 } };
+    if (url === "/api/config") return { version: "1.14" };
+    throw new Error("Unexpected GET " + url);
+  }, async () => ({ ok: true, job: { state: "downloading", percent: 47, total: 100 } }), {
+    state: { appUpdate: { current: "1.13", latest: "1.14" } },
+  });
+  await vm.runInContext("startSelfUpdate", env)(env.el("#app-update-install"));
+  assert.equal(env.reloads, 1, "an idle job after the update start must count as a restart");
+  assert.ok(calls.includes("/api/config"));
+}
+
+/* The update did not finish: the old version answers again. The page says so, no reload. */
+{
+  const env = makeEnv(async (url) => {
+    if (url === "/api/app/self-update") return { ok: true, job: { state: "idle", percent: 47 } };
+    if (url === "/api/config") return { version: "1.13" };
+    throw new Error("Unexpected GET " + url);
+  }, async () => ({ ok: true, job: { state: "downloading", percent: 47, total: 100 } }), {
+    state: { appUpdate: { current: "1.13", latest: "1.14" } },
+  });
+  const install = env.el("#app-update-install");
+  await vm.runInContext("startSelfUpdate", env)(install);
+  assert.equal(env.reloads, 0, "the page must not reload while the old version answers");
+  assert.ok(env.el("#app-update-result").textContent.includes("did not finish"));
+  assert.ok(env.el("#app-update-result").textContent.includes("v1.13"));
+  assert.equal(install.disabled, false, "the button must work again");
+}
+
+/* The old server stops and the new app answers with version 1.14: wait for it, then reload. */
+{
+  let configCalls = 0;
+  const env = makeEnv(async (url) => {
+    if (url === "/api/app/self-update") return { ok: true, job: { state: "restarting" } };
+    if (url === "/api/config") {
+      configCalls += 1;
+      if (configCalls < 3) throw new Error("Failed to fetch");
+      return { version: "1.14" };
+    }
+    throw new Error("Unexpected GET " + url);
+  }, async () => ({ ok: true, job: { state: "downloading", percent: 100, total: 100 } }), {
+    state: { appUpdate: { current: "1.13", latest: "1.14" } },
+  });
+  await vm.runInContext("startSelfUpdate", env)(env.el("#app-update-install"));
+  assert.equal(env.reloads, 1, "the page must reload when the new version answers");
+  assert.equal(configCalls, 3);
+}
+
 console.log("Self-update UI checks passed.");

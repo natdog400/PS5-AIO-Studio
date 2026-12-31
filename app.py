@@ -1106,6 +1106,13 @@ def main(argv=None):
     url = "http://%s:%d/" % (shown_host, args.port)
     print("PS5-AIO-Studio is running at %s" % url, flush=True)
     print("Press Ctrl+C to stop.", flush=True)
+    # After a self-update, the new .exe closes old launcher windows and opens its own launcher.
+    try:
+        import launcher
+
+        launcher.replace_old_launcher(args.port)
+    except Exception:
+        pass
     if not args.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:
