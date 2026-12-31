@@ -6,11 +6,11 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.17 released)
+## What it does today (v1.18 released)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
 
-New in v1.17 (released 2026-12-28 as a Windows .exe):
+Earlier: new in v1.17 (released 2026-12-28 as a Windows .exe):
 
 - **Less load on the PS5 shell server (shsrv)**: on nexHEN each bare TCP connect to port
   2323 starts a `sh` process on the PS5. Many of them fill the PS5 pipe memory
@@ -25,7 +25,12 @@ New in v1.17 (released 2026-12-28 as a Windows .exe):
   SHA-256 `671f5ef792658ebfe3c6d2dec94d6fe753d52534749a01df3e358fb33fb98b8d`) is attached
   to the GitHub release `v1.17` (`PS5-AIO-Studio v1.17 - Windows app`).
 
-New in source after v1.17 (source version 1.18, 2026-12-30, no release yet):
+New in v1.18 (released 2026-12-30 as a Windows .exe):
+
+- **Windows `.exe` release v1.18**: `dist/PS5-AIO-Studio-v1.18.exe` (15,326,493 bytes,
+  SHA-256 `1b2a59a1414bf38873f57b20478b7f27c60bd9b46d5f5d8617f1fca7df18ab04`) is attached
+  to the GitHub release `v1.18` (`PS5-AIO-Studio v1.18 - Windows app`). The exe started
+  with a temp data folder on port 8798 and returned version 1.18.
 
 - **Shell server watch, stall alerts and auto-restart (find and recover the shsrv stall)**:
   on the Processes page, a card logs one real `ps` call to shsrv at each tick (15 to 600 s,
@@ -89,7 +94,7 @@ New in source after v1.17 (source version 1.18, 2026-12-30, no release yet):
 - **v1.17 exe checked on the real PS5**: `dist/PS5-AIO-Studio-v1.17.exe` with a temp data
   folder on port 8798 returned version 1.17, `/api/selftest` 403 without `X-Studio` and
   15 pass / 1 warn / 0 fail with it, firmware 13.40 with nexHEN, and all 6 services up.
-  The split app and the watch summary are source only and need a new exe to ship.
+  The split app and the watch summary are in the v1.18 exe.
 - **One-press jailbreak (7.00 to 13.60, WebKit Autoloader):** new card "Jailbreak my PS5 in
   one press" at the top of the Jailbreak page. **Start and wait for my PS5** starts the
   host tool on this PC, shows the PC LAN IP to use as the PS5 DNS, and watches new lines in
