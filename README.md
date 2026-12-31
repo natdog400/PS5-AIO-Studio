@@ -6,7 +6,7 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.19 released)
+## What it does today (v1.20 released)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
 
@@ -24,6 +24,26 @@ Earlier: new in v1.17 (released 2026-12-28 as a Windows .exe):
 - **Windows `.exe` release v1.17**: `dist/PS5-AIO-Studio-v1.17.exe` (15,276,795 bytes,
   SHA-256 `671f5ef792658ebfe3c6d2dec94d6fe753d52534749a01df3e358fb33fb98b8d`) is attached
   to the GitHub release `v1.17` (`PS5-AIO-Studio v1.17 - Windows app`).
+
+New in v1.20 (released 2026-12-31 as a Windows .exe):
+
+- **Self-update progress no longer sticks at a percent**: `watchSelfUpdate()` in
+  `web/app.js` now treats a dropped or `idle` update status after the start as a restart.
+  The page shows "Restarting with the new app...", waits for `/api/config` to answer
+  with the new version (up to about 2 minutes), then reloads. If the old version answers
+  again, the page says the update did not finish instead of a false "did not answer".
+  Tests: `tests/selfupdate_ui_test.mjs` (4 new cases).
+- **New launcher after an update**: the new `.exe` server calls
+  `launcher.replace_old_launcher()` (`launcher.py`, `app.py` `main()`). It closes launcher
+  windows of the old `.exe` and opens the launcher window of the new `.exe` on the same
+  port, so the user sees the launcher with the new version. A normal start keeps the
+  open launcher window. Tests: 3 in `tests/test_selfupdate.py` (`ReplaceOldLauncherTest`).
+- **Windows `.exe` release v1.20**: `dist/PS5-AIO-Studio-v1.20.exe` (15,422,546 bytes,
+  SHA-256 `99f79d9a19b72f44601c4f0c31aae67387bb3b8cc4a6ff227b19d310350c21ea`) is attached
+  to the GitHub release `v1.20` (`PS5-AIO-Studio v1.20 - Windows app`). Live update
+  2026-12-31 on the real app (port 8765): v1.19 to v1.20, the server stopped, the new
+  version answered in 5.6 s, the old v1.18 launcher windows closed, and one
+  `PS5-AIO-Studio Launcher` window from `PS5-AIO-Studio-v1.20.exe` opened.
 
 New in v1.19 (released 2026-12-31 as a Windows .exe):
 

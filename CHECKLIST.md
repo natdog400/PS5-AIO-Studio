@@ -1760,3 +1760,34 @@ the real console.
   on ports 53/443, the DNS change on the PS5 and a console restart); etaHEN/OnionHEN live
   checks on those HENs; a heavy game dump and a full-size dump compare; a nexHEN restart
   test; and viewing the new UI cards in a browser.
+
+## v1.20 - Update progress fix and launcher swap after an update (2026-12-31)
+
+- [x] **Self-update progress display** - `web/app.js` `watchSelfUpdate()`: a failed
+  `/api/app/self-update` poll, or a job state `idle`, `done` or missing after the start,
+  counts as the restart step. The page shows "Restarting with the new app..." and no
+  longer keeps the last download percent. It waits for `/api/config` (up to about 120 s)
+  and reloads when the new version number answers (for a rebuilt exe of the same version,
+  when the server answers after it stopped). When only the old version answers again, the
+  page says "The app answered with v<old> again. The update did not finish." Tests:
+  `tests/selfupdate_ui_test.mjs` (poll miss + idle counted as restart, reload on new
+  version, old-version message, late new-version answer).
+- [x] **New launcher after an update** - `launcher.py`: `_launcher_windows()`,
+  `_close_window()` and `replace_old_launcher(port)`. The new `.exe` server calls it from
+  `app.main()`. It finds visible windows titled "PS5-AIO-Studio Launcher", closes the ones
+  that belong to a different `.exe` path with `WM_CLOSE`, and starts its own launcher
+  window (`--port <port>`) when none of its `.exe` is open. A normal start keeps the open
+  launcher window. It works from v1.19 to v1.20 because the check runs in the new `.exe`
+  server. Tests: 3 in `tests/test_selfupdate.py` (`ReplaceOldLauncherTest`).
+- [x] **Checks and release** - `py_compile` OK, `node --check web/app.js` OK, 811 Python
+  tests OK, `node tests/selfupdate_ui_test.mjs` OK. Version bumped to **1.20**
+  (`ps5link/__init__.py`). `PS5-AIO-Studio-v1.20.exe` (15,422,546 bytes, SHA-256
+  `99f79d9a19b72f44601c4f0c31aae67387bb3b8cc4a6ff227b19d310350c21ea`) built with `python
+  build_windows.py`; GitHub release `v1.20` (`PS5-AIO-Studio v1.20 - Windows app`), asset
+  `PS5-AIO-Studio-v1.20.exe` (asset id 975467494, matching SHA-256).
+- [x] **Live update on the real app (port 8765)** - `POST /api/app/self-update` from
+  v1.19: download reached 20%, the server stopped at 2.0 s, the new version 1.20 answered
+  at 5.6 s. `PS5-AIO-Studio-v1.20.exe` was saved next to the old exe in the repo root with
+  the matching SHA-256. The old v1.18 launcher windows (PIDs 9652, 8376) closed, and one
+  `PS5-AIO-Studio Launcher` window from `PS5-AIO-Studio-v1.20.exe --port 8765` opened
+  (PID 188580) next to the v1.20 server. The launcher window was not viewed by hand.
