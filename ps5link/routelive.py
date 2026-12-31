@@ -371,6 +371,21 @@ class LiveMixin:
             "ok": True, "message": "Save backup removed from this PC.", "backups": saves.list_backups(),
         })
 
+    def api_save_delete_ps5(self):
+        cfg = settings.load()
+        if not cfg.get("host"):
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        body = self.read_json()
+        res = saves.delete_ps5(
+            cfg,
+            str(body.get("user") or "").strip(), str(body.get("platform") or "").strip(),
+            str(body.get("titleId") or body.get("title_id") or "").strip(),
+            confirm=bool(body.get("confirm")),
+        )
+        out = {"ok": True, "backups": saves.list_backups(), "job": saves.job_status()}
+        out.update(res)
+        return self.send_json(200, out)
+
     def api_save_cancel(self):
         stopped = saves.cancel_job()
         return self.send_json(200, {

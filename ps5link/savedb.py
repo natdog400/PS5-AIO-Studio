@@ -276,3 +276,92 @@ def repair(client, user, platform, title_id, local_folder):
         pass
     shutil.rmtree(work, ignore_errors=True)
     return {"added": added, "updated": updated, "backup": backup, "skipped": ""}
+
+
+def remove(client, user, platform, title_id):
+    """Remove the console save list row(s) for `title_id` after its folder was deleted.
+
+    `client` is an open PS5FTP connection. The database is backed up to
+    data/backups/savedata/<user>/<platform>/ first, changed in memory, checked with
+    PRAGMA integrity_check, then written over savedata.db in place (same as repair).
+    Returns {"removed": [...], "backup": str, "skipped": str}. Raises SavedbError
+    when the database cannot be read or written safely; the row(s) are then not changed.
+    """
+    platform = str(platform or "").lower()
+    if platform != "ps5":
+        return {"removed": [], "backup": "",
+                "skipped": "The save list update works for PS5 saves only."}
+    title_id = str(title_id or "").strip()
+    db_remote = db_remote_path(user, platform)
+    try:
+        raw = client.download_bytes(db_remote, limit=16 * 1024 * 1024)
+    except ftpclient.FTPError as exc:
+        raise SavedbError("Cannot read the PS5 save list (%s): %s" % (db_remote, exc))
+    if not raw or not raw.startswith(b"SQLite format 3"):
+        raise SavedbError("The PS5 save list is not an SQLite database: %s" % db_remote)
+
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    backup_dir = os.path.join(settings.BACKUP_DIR, "savedata", str(user), platform)
+    os.makedirs(backup_dir, exist_ok=True)
+    backup = os.path.join(backup_dir, "savedata-%s-before-delete-%s.db" % (stamp, title_id))
+    bump = 1
+    while os.path.exists(backup):
+        bump += 1
+        backup = os.path.join(backup_dir, "savedata-%s-before-delete-%s-%d.db" % (stamp, title_id, bump))
+    with open(backup, "wb") as f:
+        f.write(raw)
+
+    db, path, work = _load_db(raw)
+    try:
+        try:
+            cols = [row[1] for row in db.execute("PRAGMA table_info(savedata)")]
+        except sqlite3.Error as exc:
+            raise SavedbError("Cannot read the savedata table: %s" % exc)
+        if "title_id" not in cols:
+            raise SavedbError("The savedata table has no title_id column.")
+        rows = db.execute(
+            "SELECT dir_name FROM savedata WHERE title_id = ? ORDER BY id", (title_id,)
+        ).fetchall()
+        removed = [str(r[0]) for r in rows if r and r[0] is not None]
+        if not rows:
+            shutil.rmtree(work, ignore_errors=True)
+            return {"removed": [], "backup": backup,
+                    "skipped": "The PS5 save list has no rows for %s." % title_id}
+        db.execute("DELETE FROM savedata WHERE title_id = ?", (title_id,))
+        db.commit()
+        check = db.execute("PRAGMA integrity_check").fetchone()
+        if not check or str(check[0]).lower() != "ok":
+            raise SavedbError("The changed save list did not pass the integrity check: %s" % (check[0] if check else "no answer"))
+    except sqlite3.Error as exc:
+        db.close()
+        shutil.rmtree(work, ignore_errors=True)
+        raise SavedbError("Cannot change the save list database: %s" % exc)
+    except SavedbError:
+        db.close()
+        shutil.rmtree(work, ignore_errors=True)
+        raise
+    db.close()
+
+    try:
+        # In place, like repair: the console's save service keeps savedata.db open.
+        client.upload(path, db_remote)
+    except ftpclient.FTPError as exc:
+        rollback = os.path.join(work, "before.db")
+        try:
+            with open(rollback, "wb") as f:
+                f.write(raw)
+            client.upload(rollback, db_remote)
+        except (OSError, ftpclient.FTPError):
+            pass
+        shutil.rmtree(work, ignore_errors=True)
+        raise SavedbError("Cannot write the PS5 save list: %s" % exc)
+    try:
+        client.chmod(db_remote, DB_MODE)
+    except ftpclient.FTPError:
+        pass
+    try:
+        client.delete(db_remote + "-corrupt", is_dir=False)
+    except ftpclient.FTPError:
+        pass
+    shutil.rmtree(work, ignore_errors=True)
+    return {"removed": removed, "backup": backup, "skipped": ""}

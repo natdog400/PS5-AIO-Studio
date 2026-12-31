@@ -420,7 +420,9 @@ class SummaryTests(Base):
 
     def test_status_includes_summary_and_keeps_other_keys(self):
         s = shellwatch.status()
-        self.assertEqual(set(s.keys()) - {"ok", "job", "records", "summary", "limits"}, set())
+        self.assertEqual(set(s.keys()) - {"ok", "job", "records", "summary", "limits", "canRestart", "restartFile"}, set())
+        self.assertFalse(s["canRestart"])
+        self.assertEqual(s["restartFile"], "")
         self.assertIn("summary", s)
         self.assertEqual(s["summary"]["samples"], 0)
         self.assertEqual(s["summary"]["verdict"], shellwatch.summarize([])["verdict"])

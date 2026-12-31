@@ -7,6 +7,7 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import uuid
 import concurrent.futures
@@ -20,6 +21,59 @@ from ps5link import (
 
 from ps5link.webutil import _backup_delete_lock, ApiError, safe_name, format_size, lib_files
 
+# Store update job state for GET /api/updates/apply/job. The POST stays blocking;
+# the server is threaded (ThreadingHTTPServer), so the page can poll progress.
+_update_lock = threading.Lock()
+_update_job = {
+    "state": "idle", "active": False, "item": "", "itemId": "",
+    "done": 0, "total": 0, "bytes": 0, "totalBytes": 0,
+    "message": "", "error": "", "ok": None,
+    "started": 0.0, "finished": 0.0, "updated": 0, "failed": 0, "items": [],
+}
+
+
+def update_job_reset():
+    """Forget the last store update job (tests or a clean start)."""
+    with _update_lock:
+        _update_job.update({
+            "state": "idle", "active": False, "item": "", "itemId": "",
+            "done": 0, "total": 0, "bytes": 0, "totalBytes": 0,
+            "message": "", "error": "", "ok": None,
+            "started": 0.0, "finished": 0.0, "updated": 0, "failed": 0, "items": [],
+        })
+
+
+def _update_set(**values):
+    with _update_lock:
+        _update_job.update(values)
+
+
+def _update_row(index, **values):
+    with _update_lock:
+        if 0 <= index < len(_update_job["items"]):
+            _update_job["items"][index].update(values)
+
+
+def update_job_status():
+    """Snapshot of the store update job with speed and eta (bytes per second)."""
+    with _update_lock:
+        snap = dict(_update_job)
+        snap["items"] = [dict(row) for row in _update_job["items"]]
+    active = snap.get("state") == "running"
+    snap["active"] = active
+    if active and snap.get("started"):
+        elapsed = max(0.2, time.time() - float(snap["started"]))
+        speed = float(snap.get("bytes") or 0) / elapsed
+        snap["speed"] = speed
+        remaining = max(0, int(snap.get("totalBytes") or 0) - int(snap.get("bytes") or 0))
+        snap["eta"] = int(remaining / speed) if speed > 1 else None
+    else:
+        snap["speed"] = 0.0
+        snap["eta"] = None
+    total = int(snap.get("totalBytes") or 0)
+    snap["percent"] = max(0, min(100, int(100 * int(snap.get("bytes") or 0) / total))) if total else 0
+    return snap
+
 
 class StoreMixin:
     def api_store_install(self):
@@ -29,8 +83,12 @@ class StoreMixin:
         tag = str(body.get("tag") or "").strip()
         return self.send_json(200, self.store_install(item_id, mode, tag or None))
 
-    def store_install(self, item_id, mode="library", tag=None):
-        """Download, check, install and maybe run a Store item. Returns the result."""
+    def store_install(self, item_id, mode="library", tag=None, progress=None):
+        """Download, check, install and maybe run a Store item. Returns the result.
+
+        progress(files_done, files_total, bytes_done, bytes_total) is called during an
+        app ZIP upload to the PS5 (None when the caller does not ask for it).
+        """
         if mode not in ("library", "ps5", "run"):
             raise ApiError(400, "Unknown install mode.")
         item = store.get_item(item_id)
@@ -81,7 +139,9 @@ class StoreMixin:
                     % ("app downloads" if is_app else "payload library"),
                 )
             if is_app:
-                app_folder, steps, app_info = self.install_app_zip(item, saved_path, cfg, release)
+                app_folder, steps, app_info = self.install_app_zip(
+                    item, saved_path, cfg, release, progress=progress
+                )
             else:
                 remote = posixpath.join(
                     ftpclient.norm(item.get("install_dir") or "/data/nexHEN/payloads"), name
@@ -278,13 +338,65 @@ class StoreMixin:
                     % ((item or {}).get("name") or app_id),
                 )
 
-    def install_app_zip(self, item, zip_path, cfg, release=None):
+    def _upload_tree_report(self, client, local_dir, remote_dir, on_progress=None):
+        """Upload a folder tree file by file and report progress.
+
+        on_progress(files_done, files_total, bytes_done, bytes_total) runs at the start
+        and during each file. Uses PS5FTP.upload(progress=...) so byte counts are real;
+        fake clients without upload() fall back to upload_tree.
+        """
+        base = ftpclient.norm(remote_dir)
+        client.makedirs(base)
+        entries = []
+        for current, dirs, files in os.walk(local_dir):
+            dirs.sort()
+            files.sort()
+            for filename in files:
+                full = os.path.join(current, filename)
+                rel = os.path.relpath(full, local_dir).replace("\\", "/")
+                try:
+                    size = os.path.getsize(full)
+                except OSError:
+                    size = 0
+                entries.append((full, rel, size))
+        total = len(entries)
+        total_bytes = sum(entry[2] for entry in entries)
+        if not hasattr(client, "upload"):
+            count = client.upload_tree(local_dir, remote_dir)
+            if on_progress:
+                on_progress(count, total or count, total_bytes, total_bytes)
+            return count
+        if on_progress:
+            on_progress(0, total, 0, total_bytes)
+        done = 0
+        sent = 0
+        for full, rel, size in entries:
+            target = posixpath.join(base, rel)
+            parent = posixpath.dirname(target)
+            if parent and parent != base:
+                client.makedirs(parent)
+            holder = [0]
+
+            def on_bytes(count, _holder=holder, _done=done, _sent=sent, _size=size):
+                _holder[0] += int(count)
+                if on_progress:
+                    on_progress(_done, total, _sent + min(_size, _holder[0]), total_bytes)
+
+            client.upload(full, target, progress=on_bytes)
+            done += 1
+            sent += size
+            if on_progress:
+                on_progress(done, total, total_bytes if done == total else sent, total_bytes)
+        return done
+
+    def install_app_zip(self, item, zip_path, cfg, release=None, progress=None):
         """Install a PS5 app ZIP over FTP. New installs copy to /data/homebrew/<app_id>.
 
         Updates are safe: the new files go to a staging folder outside /data/homebrew,
         are checked (file count, eboot.bin size and param.json version), then swap in
         with an atomic rename. The old folder moves to a backup folder and is put back
-        when anything fails.
+        when anything fails. progress(files_done, files_total, bytes_done, bytes_total)
+        reports the upload of the ZIP files to the PS5.
         """
         work = tempfile.mkdtemp(dir=settings.TMP_DIR)
         try:
@@ -314,6 +426,14 @@ class StoreMixin:
                     )
             local_count = sum(len(files) for _root, _dirs, files in os.walk(found))
             local_eboot = os.path.getsize(os.path.join(found, "eboot.bin"))
+
+            def report(done, total, sent, total_bytes):
+                if not progress:
+                    return
+                try:
+                    progress(done, total, sent, total_bytes)
+                except Exception:
+                    pass
             removed_backup = False
             left_backup = []
             refreshed_meta = 0
@@ -325,7 +445,7 @@ class StoreMixin:
                     except ftpclient.FTPError:
                         existing = False
                     if not existing:
-                        count = client.upload_tree(found, remote)
+                        count = self._upload_tree_report(client, found, remote, report)
                         installed_raw, _title = self._remote_param_version(client, remote)
                         steps = [
                             "installed to %s on the PS5 (%d files)" % (remote, count),
@@ -344,7 +464,7 @@ class StoreMixin:
                     stage_root = posixpath.join(self.APP_STAGING_ROOT, token)
                     staged = posixpath.join(stage_root, app_id)
                     try:
-                        count = client.upload_tree(found, staged)
+                        count = self._upload_tree_report(client, found, staged, report)
                     except ftpclient.FTPError as exc:
                         self._ftp_remove_stage(client, stage_root)
                         raise ApiError(
@@ -843,21 +963,72 @@ class StoreMixin:
             return self.send_json(200, {
                 "ok": True, "updated": 0, "failed": 0, "results": [], "message": "Nothing to update.",
             })
+        rows = [
+            {"key": item["key"], "name": item.get("name") or item["id"], "state": "waiting", "message": ""}
+            for item in items
+        ]
+        with _update_lock:
+            _update_job.update({
+                "state": "running", "active": True, "item": "", "itemId": "",
+                "done": 0, "total": 0, "bytes": 0, "totalBytes": 0,
+                "message": "Starting the update...", "error": "", "ok": None,
+                "started": time.time(), "finished": 0.0, "updated": 0, "failed": 0, "items": rows,
+            })
         results = []
-        for item in items:
-            try:
-                result = self.store_install(item["id"], "ps5" if item["scope"] == "ps5" else "library")
-                results.append({"key": item["key"], "ok": True, "message": result.get("message") or "Updated."})
-            except Exception as exc:
-                results.append({"key": item["key"], "ok": False, "message": str(exc)})
+        try:
+            for index, item in enumerate(items):
+                name = item.get("name") or item["id"]
+                _update_row(index, state="running")
+                _update_set(
+                    item=name, itemId=item["id"], done=0, total=0, bytes=0, totalBytes=0,
+                    message="Updating %s..." % name,
+                )
+
+                def on_progress(done, total, sent, total_bytes, _name=name):
+                    _update_set(
+                        done=int(done), total=int(total), bytes=int(sent), totalBytes=int(total_bytes),
+                        message="Uploading %s: %d of %d files..." % (_name, int(done), int(total)),
+                    )
+
+                try:
+                    result = self.store_install(
+                        item["id"], "ps5" if item["scope"] == "ps5" else "library",
+                        progress=on_progress,
+                    )
+                    row_message = result.get("message") or "Updated."
+                    results.append({"key": item["key"], "ok": True, "message": row_message})
+                    _update_row(index, state="done", message=row_message)
+                except Exception as exc:
+                    row_message = str(exc)
+                    results.append({"key": item["key"], "ok": False, "message": row_message})
+                    _update_row(index, state="error", message=row_message)
+                _update_set(
+                    updated=sum(1 for row in results if row["ok"]),
+                    failed=sum(1 for row in results if not row["ok"]),
+                )
+        except Exception as exc:
+            _update_set(
+                state="error", ok=False, error=str(exc), item="", itemId="",
+                message="The update stopped: %s" % exc, finished=time.time(),
+            )
+            raise
         done = sum(1 for row in results if row["ok"])
         failed = len(results) - done
         message = "Updated %d of %d item%s." % (done, len(results), "" if len(results) == 1 else "s")
         if failed:
             message += " %d failed: %s" % (failed, next(row["message"] for row in results if not row["ok"]))
+        _update_set(
+            state="done" if failed == 0 else "error", ok=(failed == 0),
+            error="" if failed == 0 else message, finished=time.time(),
+            message=message, updated=done, failed=failed, item="", itemId="",
+        )
         return self.send_json(200, {
             "ok": True, "updated": done, "failed": failed, "results": results, "message": message,
         })
+
+    def api_updates_apply_job(self):
+        """Progress of the store update started by POST /api/updates/apply (poll this)."""
+        return self.send_json(200, {"ok": True, "job": update_job_status()})
 
     # -- payload repositories and network app install ------------------------
 

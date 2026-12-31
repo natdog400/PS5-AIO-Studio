@@ -22,6 +22,8 @@ NO_HOST_MESSAGE = "No PS5 address is set. Open Settings and enter the IP address
 SKIP_MESSAGE = "Skipped: another save backup job is running."
 # Retry delay in seconds when the scheduled run found another backup job busy.
 BUSY_RETRY = 60
+# Keep this many failure/missed/recovered alerts in the state file (newest last).
+ALERTS_MAX = 20
 
 
 class SaveSchedError(Exception):
@@ -44,6 +46,7 @@ def _default_state():
         "skipped": 0,
         "failed": 0,
         "message": "",
+        "alerts": [],
     }
 
 
@@ -109,6 +112,20 @@ def _load_state_locked():
                     base[key] = int(value) if key != "lastRun" else float(value)
             elif isinstance(value, str):
                 base[key] = value
+        alerts = []
+        if isinstance(raw.get("alerts"), list):
+            for item in raw["alerts"]:
+                if not isinstance(item, dict):
+                    continue
+                kind = str(item.get("kind") or "").strip().lower()
+                if kind not in ("failed", "missed", "recovered"):
+                    continue
+                alerts.append({
+                    "time": str(item.get("time") or "")[:40],
+                    "kind": kind,
+                    "message": str(item.get("message") or "")[:300],
+                })
+        base["alerts"] = alerts[-ALERTS_MAX:]
         if not base["enabled"]:
             base["nextRun"] = 0
     _state.clear()
@@ -179,6 +196,17 @@ def _backup_all(cfg):
     return result
 
 
+def _append_alert_locked(kind, message, ts=None):
+    """Add one alert to the state list and keep only the newest ALERTS_MAX."""
+    alerts = _state.setdefault("alerts", [])
+    alerts.append({
+        "time": _now_text(ts or time.time()),
+        "kind": str(kind),
+        "message": str(message or "")[:300],
+    })
+    del alerts[:-ALERTS_MAX]
+
+
 def _record_result(result):
     now = time.time()
     state = str(result.get("state") or "error")
@@ -198,6 +226,20 @@ def _record_result(result):
                     _state[key] = int(result.get(key) or 0)
                 except (TypeError, ValueError):
                     _state[key] = 0
+        if state == "skipped":
+            pass
+        elif _state["lastResult"] == "ok":
+            alerts = _state.get("alerts") or []
+            if alerts and alerts[-1].get("kind") == "failed":
+                _append_alert_locked(
+                    "recovered",
+                    "The scheduled save backup works again. " + (_state["message"] or "A backup was saved."),
+                )
+        else:
+            _append_alert_locked(
+                "failed",
+                _state["error"] or _state["message"] or "The scheduled save backup failed.",
+            )
         _save_state_locked()
 
 
@@ -248,6 +290,28 @@ def _worker(ev):
             _save_state_locked()
 
 
+def _check_missed_locked():
+    """Record a 'missed' alert when the next run is overdue by more than one interval."""
+    if not _state.get("enabled"):
+        return
+    now = time.time()
+    due = float(_state.get("nextRun") or 0)
+    if not due or due > now:
+        return
+    every = float(_state.get("everyHours") or DEFAULT_HOURS)
+    if (now - due) <= every * 3600:
+        return
+    message = (
+        "Missed: the scheduled save backup was due at %s and did not run while the app was "
+        "closed. It will run now." % _now_text(due)
+    )
+    alerts = _state.get("alerts") or []
+    if alerts and alerts[-1].get("kind") == "missed" and alerts[-1].get("message") == message:
+        return
+    _append_alert_locked("missed", message)
+    _save_state_locked()
+
+
 def _maybe_resume():
     """After an app restart, start the saved schedule again when it is on."""
     with _lock:
@@ -264,6 +328,7 @@ def _maybe_resume():
                 _state["error"] = NO_HOST_MESSAGE
                 _save_state_locked()
             return
+        _check_missed_locked()
         ev = threading.Event()
         globals()["_event"] = ev
         _spawn(ev)
@@ -292,6 +357,7 @@ def status():
             "skipped": _state["skipped"],
             "failed": _state["failed"],
             "message": _state["message"],
+            "alerts": [dict(item) for item in _state.get("alerts") or []],
             "file": STATE_NAME,
             "dir": settings.SAVES_DIR,
         }

@@ -28,6 +28,11 @@ from ps5link.routefiles import FilesMixin
 from ps5link.routedump import DumpMixin
 from ps5link.routelive import LiveMixin
 from ps5link.routestore import StoreMixin
+from ps5link.routebackupall import BackupAllMixin
+from ps5link.routebackupcheck import BackupCheckMixin
+from ps5link.routebugreport import BugReportMixin
+from ps5link.routeclean import CleanMixin
+from ps5link.routestorage import StorageMixin
 from ps5link.webutil import ApiError, lib_files, safe_name
 
 ROOT = settings.ROOT
@@ -62,7 +67,7 @@ API_ERRORS = (
 )
 
 
-class Handler(FilesMixin, StoreMixin, LiveMixin, DumpMixin, BaseHTTPRequestHandler):
+class Handler(FilesMixin, StoreMixin, LiveMixin, DumpMixin, BackupAllMixin, BackupCheckMixin, BugReportMixin, CleanMixin, StorageMixin, BaseHTTPRequestHandler):
     server_version = "PS5AIOStudio/" + __version__
 
     def log_message(self, fmt, *args):
@@ -495,6 +500,24 @@ class Handler(FilesMixin, StoreMixin, LiveMixin, DumpMixin, BaseHTTPRequestHandl
                 return self.api_file_size(query)
             if route == "/api/files/upload-status":
                 return self.api_upload_status(query)
+            if route == "/api/bugreport":
+                return self.api_bugreport()
+            if route == "/api/bugreport.txt":
+                return self.api_bugreport_download()
+            if route == "/api/storage/overview":
+                return self.api_storage_overview(query)
+            if route == "/api/cleanup/preview":
+                return self.api_cleanup_preview()
+            if route == "/api/cleanup/job":
+                return self.api_cleanup_job()
+            if route == "/api/backup-all/job":
+                return self.api_backup_all_job()
+            if route == "/api/backups/verify":
+                return self.api_backupcheck_job()
+            if route == "/api/updates/apply/job":
+                return self.api_updates_apply_job()
+            if route == "/api/media/backup/job":
+                return self.api_media_backup_job()
             raise ApiError(404, "Not found.")
         except ApiError as exc:
             payload = {"ok": False, "error": str(exc)}
@@ -969,6 +992,23 @@ class Handler(FilesMixin, StoreMixin, LiveMixin, DumpMixin, BaseHTTPRequestHandl
                 return self.api_pkg_network()
             if route == "/api/store/network-app":
                 return self.api_store_network_app()
+            if route == "/api/shellwatch/restart":
+                body = self.read_json()
+                return self.send_json(200, shellwatch.restart_now(settings.load(), bool(body.get("confirm"))))
+            if route == "/api/saves/delete-ps5":
+                return self.api_save_delete_ps5()
+            if route == "/api/media/backup/start":
+                return self.api_media_backup_start()
+            if route == "/api/media/backup/cancel":
+                return self.api_media_backup_cancel()
+            if route == "/api/backup-all/start":
+                return self.api_backup_all_start()
+            if route == "/api/backup-all/cancel":
+                return self.api_backup_all_cancel()
+            if route == "/api/backups/verify/start":
+                return self.api_backupcheck_start()
+            if route == "/api/cleanup/start":
+                return self.api_cleanup_start()
             raise ApiError(404, "Not found.")
         except ApiError as exc:
             payload = {"ok": False, "error": str(exc)}

@@ -6,7 +6,7 @@ send payloads, install PKG files, manage files, and find guides.
 
 Right now it works with PS5 only. Other consoles can be added later.
 
-## What it does today (v1.18 released)
+## What it does today (v1.19 released)
 
 See `CHECKLIST.md` for the full feature list: what is done and what comes next.
 
@@ -25,7 +25,54 @@ Earlier: new in v1.17 (released 2026-12-28 as a Windows .exe):
   SHA-256 `671f5ef792658ebfe3c6d2dec94d6fe753d52534749a01df3e358fb33fb98b8d`) is attached
   to the GitHub release `v1.17` (`PS5-AIO-Studio v1.17 - Windows app`).
 
-New in v1.18 (released 2026-12-30 as a Windows .exe):
+New in v1.19 (released 2026-12-31 as a Windows .exe):
+
+- **Windows `.exe` release v1.19**: `dist/PS5-AIO-Studio-v1.19.exe` (15,415,519 bytes,
+  SHA-256 `031513f8d33fe248d5e1a04f50f3512f21b1cbdb2840c2f96b5d8be02f0667d2`) is attached
+  to the GitHub release `v1.19` (`PS5-AIO-Studio v1.19 - Windows app`). The exe started
+  with a temp data folder on port 8798 and returned version 1.19.
+- **Shell watch: Restart shsrv now**: the Processes page has a manual restart button when
+  a local `shsrv*.elf` is in `data/payloads`. `POST /api/shellwatch/restart` needs
+  `confirm: true`; it shares the 600 s cooldown with the auto-restart.
+- **Save safety**: `POST /api/saves/delete-ps5` makes a fresh PC backup first, then deletes
+  the save folder on the PS5 and its `savedata.db` rows (old DB copy kept). `delete_backup`
+  now reports folder remove errors. Restore checks every file size and returns
+  `restartHint` (a PS5 restart may be needed to see the save in the game). Live
+  2026-12-30: `PPSA21783` deleted in 43.6 s (6 files, 72.4 MB backed up, 3 DB rows removed),
+  then restored back in 9 s; `PPSA17221` was not touched.
+- **Progress and resume for long jobs**: Store update fills `GET
+  /api/updates/apply/job` (files, bytes, speed, ETA, message). Live: NFS Black Box v0.10
+  to v1.0.10 (1,837 files, 328 MB) was updated in 569 s and the progress job showed live
+  file and byte counts during the run. Save-to-PC copy reports `doneFiles`, `percent`, ETA
+  and the current file, and keeps files already copied on the PC (resume).
+- **USB copy and media backup-all**: USB copy checks the mount first (`df`) and gives a
+  clear message when the USB drive is not mounted. `POST /api/media/backup/start` saves
+  every capture to `data/backups/media/<stamp>/` with SHA-256 `index.json`, progress and
+  cancel. Live: 8 captures, 88.1 MB, 8 hashes in the index.
+- **Full backup wizard**: `POST /api/backup-all/start` runs trophies, saves, settings
+  export, game list and a PC size summary as one job. Live: done, 4 trophy folders (39
+  files, 34.4 MB), 2 saves (8 files, 284.0 MB), settings file, 1 game in the list, 305.2 MB
+  in total.
+- **PS5 cleanup tool**: `GET /api/cleanup/preview` lists only leftover app folders (staging,
+  old app copies, dumps with their info file, `.part` files); `POST /api/cleanup/start`
+  deletes only selected preview items after `confirm: true`. Live: preview took 6 s on a
+  real 15.2 GB dump (size from its info file); deleted a leftover staging folder and an old
+  app copy (1,009 files, 488.2 MB) with 0 errors.
+- **Backup health and schedule alerts**: `POST /api/backups/verify/start` does a quick or
+  deep check of saves, trophies and dumps and saves a hash manifest; the save schedule
+  shows `alerts` (failed, missed, recovered). Live: quick and deep checks passed with 0
+  missing and 0 changed.
+- **Storage overview**: `GET /api/storage/overview` shows PS5 free/used space, the largest
+  `/data` folders, PC backup and dump sizes and PC disk free. Live: 417.3 GB free of
+  872.7 GB; `/data/homebrew` 16.81 GB.
+- **Redacted bug report**: `GET /api/bugreport` and `/api/bugreport.txt` build a text report
+  from the watch log and kernel log with IP addresses, emails, serial-like IDs and user
+  paths removed.
+- **Tests**: 807 Python tests OK, 17 Node UI test files OK. The UI was not viewed in a
+  browser. `ps5link/ftpclient.py` now says "Cannot read the local file ... on this PC"
+  when a local file read fails during an upload, not "PS5 FTP error".
+
+Earlier: new in v1.18 (released 2026-12-30 as a Windows .exe):
 
 - **Windows `.exe` release v1.18**: `dist/PS5-AIO-Studio-v1.18.exe` (15,326,493 bytes,
   SHA-256 `1b2a59a1414bf38873f57b20478b7f27c60bd9b46d5f5d8617f1fca7df18ab04`) is attached

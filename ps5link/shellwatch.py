@@ -258,6 +258,63 @@ def _try_restart(cfg, alert):
     return restart
 
 
+def restart_now(cfg, confirm=False):
+    """Send the local shsrv payload to the ELF loader on demand (no download, no bare probe).
+
+    A manual restart uses the same local file and the same cooldown as the auto-restart,
+    so the PC does not send shsrv twice in a short time. Returns {attempted, ok, file,
+    message, logFile}.
+    """
+    cfg = dict(cfg or {})
+    host = str(cfg.get("host") or "").strip()
+    if not host:
+        raise ShellwatchError("No PS5 address is set. Open Settings and enter the IP address of your console.")
+    if not confirm:
+        raise ShellwatchError("Restarting shsrv needs confirm: true. Nothing was sent.")
+    path = _find_shsrv_payload()
+    if not path:
+        return {
+            "attempted": False, "ok": False, "file": "",
+            "message": "No shsrv payload (.elf) is in the PC payload library (data/payloads). "
+                       "Nothing was sent and nothing was downloaded.",
+            "logFile": "",
+        }
+    with _lock:
+        now = time.monotonic()
+        last = _restart_state.get("lastAttempt") or 0.0
+        left = int(RESTART_COOLDOWN - (now - last)) if last and now - last < RESTART_COOLDOWN else 0
+        if left > 0:
+            return {
+                "attempted": False, "ok": False, "file": os.path.basename(path),
+                "message": "shsrv was sent to the console less than %d s ago. Nothing was sent. "
+                           "Try again in %d s." % (RESTART_COOLDOWN, max(1, left)),
+                "logFile": "",
+            }
+        _restart_state["lastAttempt"] = now
+    result = _restart_shsrv(cfg)
+    restart = {
+        "kind": "restart", "time": _now_text(), "ok": bool(result.get("ok")),
+        "attempted": bool(result.get("attempted")), "file": result.get("file") or "",
+        "message": result.get("message") or "", "manual": True,
+    }
+    log_name = ""
+    with _lock:
+        if _job.get("active") and _job.get("file"):
+            log_name = _job["file"]
+    if not log_name:
+        try:
+            log_name = _new_file(LOG_PREFIX)
+        except OSError:
+            log_name = ""
+    if log_name:
+        _record_restart(log_name, restart)
+    return {
+        "attempted": bool(result.get("attempted")), "ok": bool(result.get("ok")),
+        "file": result.get("file") or "", "message": restart["message"],
+        "logFile": log_name,
+    }
+
+
 def _record_alert(file_name, alert):
     with _lock:
         try:
@@ -495,9 +552,11 @@ def status():
     job, records = _job_public()
     with _lock:
         summary = summarize(_records)
+    payload = _find_shsrv_payload()
     return {
         "ok": True, "job": job, "records": records, "summary": summary,
         "limits": {"min": MIN_INTERVAL, "max": MAX_INTERVAL, "default": DEFAULT_INTERVAL},
+        "canRestart": bool(payload), "restartFile": os.path.basename(payload) if payload else "",
     }
 
 

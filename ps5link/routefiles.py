@@ -13,7 +13,7 @@ import zipfile
 import urllib.parse
 
 from ps5link import (
-    ftpclient, hens, hexview, history, klog, mediapreview, payloadmeta, payloads, settings, shell, store,
+    ftpclient, hens, hexview, history, klog, media, mediapreview, payloadmeta, payloads, settings, shell, store,
 )
 
 from ps5link.webutil import (
@@ -22,6 +22,28 @@ from ps5link.webutil import (
 
 
 class FilesMixin:
+    def api_media_backup_start(self):
+        body = self.read_json()
+        kind = str(body.get("kind") or "all").strip().lower() or "all"
+        cfg = settings.load()
+        if not str(cfg.get("host") or "").strip():
+            raise ApiError(400, "No PS5 address is set. Open Settings and enter the IP address of your console.")
+        try:
+            job = media.start_backup(cfg, kind)
+        except media.MediaError as exc:
+            raise ApiError(400, str(exc))
+        return self.send_json(200, {"ok": True, "job": job})
+
+    def api_media_backup_job(self):
+        return self.send_json(200, {"ok": True, "job": media.backup_job_status()})
+
+    def api_media_backup_cancel(self):
+        stopped = media.cancel_backup()
+        return self.send_json(200, {
+            "ok": True, "job": media.backup_job_status(),
+            "message": "Stopping the capture backup..." if stopped else "No capture backup is running.",
+        })
+
     def api_file_list(self, path):
         with ftpclient.PS5FTP(settings.load()) as client:
             entries = client.listdir(path)

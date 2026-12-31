@@ -387,5 +387,128 @@ class BackupAllTests(FakeBackupBase):
         self.assertEqual(result["copied"], 0)
 
 
+class AlertTests(FakeBackupBase):
+    def test_failed_run_adds_a_failed_alert(self):
+        self.result = {"state": "error", "error": "FTP login failed", "message": "FTP login failed"}
+        savesched.start(5)
+        self.assertTrue(wait_for(lambda: savesched.status()["job"]["lastResult"] == "error"))
+        job = savesched.status()["job"]
+        alerts = job["alerts"]
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(alerts[0]["kind"], "failed")
+        self.assertIn("FTP login failed", alerts[0]["message"])
+        self.assertTrue(alerts[0]["time"])
+        self.assertEqual(self.read_json()["alerts"], alerts)
+        savesched.stop()
+
+    def test_success_after_failure_adds_a_recovered_alert(self):
+        calls = {"n": 0}
+
+        def flaky(_cfg):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return {"state": "error", "error": "The PS5 did not answer.", "message": "The PS5 did not answer."}
+            return dict(OK_RESULT)
+
+        self.result = flaky
+        savesched.start(1)
+        self.assertTrue(wait_for(lambda: savesched.status()["job"]["lastResult"] == "error"))
+        with savesched._lock:
+            savesched._state["nextRun"] = 0
+        self.assertTrue(wait_for(lambda: savesched.status()["job"]["lastResult"] == "ok"))
+        alerts = savesched.status()["job"]["alerts"]
+        self.assertEqual([a["kind"] for a in alerts], ["failed", "recovered"])
+        self.assertIn("works again", alerts[-1]["message"])
+        self.assertEqual(self.read_json()["alerts"], alerts)
+        savesched.stop()
+
+    def test_missed_run_is_detected_on_resume(self):
+        due = time.time() - 3 * 3600
+        with open(self.state_file(), "w", encoding="utf-8") as handle:
+            json.dump({"enabled": True, "everyHours": 2, "nextRun": due}, handle)
+        job = savesched.status()["job"]
+        self.assertTrue(job["enabled"])
+        alerts = job["alerts"]
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(alerts[0]["kind"], "missed")
+        self.assertIn("Missed", alerts[0]["message"])
+        self.assertIn("did not run while the app was closed", alerts[0]["message"])
+        self.assertEqual(self.read_json()["alerts"], alerts)
+        # The overdue run starts at once and succeeds; missed is not 'recovered' by itself.
+        self.assertTrue(wait_for(lambda: savesched.status()["job"]["lastResult"] == "ok"))
+        self.assertEqual([a["kind"] for a in savesched.status()["job"]["alerts"]], ["missed"])
+        savesched.stop()
+
+    def test_missed_then_failed_adds_a_failed_alert(self):
+        self.result = {"state": "error", "error": "The PS5 is off.", "message": "The PS5 is off."}
+        due = time.time() - 5 * 3600
+        with open(self.state_file(), "w", encoding="utf-8") as handle:
+            json.dump({"enabled": True, "everyHours": 2, "nextRun": due}, handle)
+        self.assertTrue(wait_for(lambda: savesched.status()["job"]["lastResult"] == "error"))
+        kinds = [a["kind"] for a in savesched.status()["job"]["alerts"]]
+        self.assertEqual(kinds, ["missed", "failed"])
+        savesched.stop()
+
+    def test_resume_within_one_interval_is_not_missed(self):
+        with open(self.state_file(), "w", encoding="utf-8") as handle:
+            json.dump({"enabled": True, "everyHours": 2, "nextRun": time.time() - 60}, handle)
+        job = savesched.status()["job"]
+        self.assertEqual(job["alerts"], [])
+        self.assertTrue(wait_for(lambda: savesched.status()["job"]["lastResult"] == "ok"))
+        self.assertEqual(savesched.status()["job"]["alerts"], [])
+        savesched.stop()
+
+    def test_future_next_run_is_not_missed(self):
+        with open(self.state_file(), "w", encoding="utf-8") as handle:
+            json.dump({"enabled": True, "everyHours": 2, "nextRun": time.time() + 3600}, handle)
+        job = savesched.status()["job"]
+        self.assertEqual(job["alerts"], [])
+        savesched.stop()
+
+    def test_old_state_file_without_alerts_loads(self):
+        with open(self.state_file(), "w", encoding="utf-8") as handle:
+            json.dump({"enabled": False, "everyHours": 6, "lastResult": "ok", "files": 3}, handle)
+        job = savesched.status()["job"]
+        self.assertEqual(job["alerts"], [])
+        self.assertEqual(job["everyHours"], 6)
+        self.assertEqual(job["files"], 3)
+
+    def test_bad_alerts_in_state_file_are_ignored(self):
+        with open(self.state_file(), "w", encoding="utf-8") as handle:
+            json.dump({"enabled": False, "alerts": [
+                "text", {"kind": "other", "message": "x"}, {"kind": "failed"},
+                {"kind": "missed", "time": "2026-12-30 10:00:00", "message": "late"},
+            ]}, handle)
+        alerts = savesched.status()["job"]["alerts"]
+        self.assertEqual(len(alerts), 2)
+        self.assertEqual(alerts[0], {"time": "", "kind": "failed", "message": ""})
+        self.assertEqual(alerts[1]["kind"], "missed")
+
+    def test_alerts_are_capped_at_twenty(self):
+        for index in range(25):
+            savesched._record_result({"state": "error", "error": "fail %d" % index, "message": "fail %d" % index})
+        alerts = savesched.status()["job"]["alerts"]
+        self.assertEqual(len(alerts), savesched.ALERTS_MAX)
+        self.assertEqual(len(alerts), 20)
+        self.assertEqual(alerts[0]["message"], "fail 5")
+        self.assertEqual(alerts[-1]["message"], "fail 24")
+        self.assertEqual(len(self.read_json()["alerts"]), 20)
+
+    def test_skipped_run_adds_no_alert(self):
+        savesched._record_result({"state": "skipped", "message": "Skipped: busy."})
+        self.assertEqual(savesched.status()["job"]["alerts"], [])
+
+    def test_missed_alert_is_not_added_twice_on_repeated_status_calls(self):
+        due = time.time() - 4 * 3600
+        with open(self.state_file(), "w", encoding="utf-8") as handle:
+            json.dump({"enabled": True, "everyHours": 2, "nextRun": due}, handle)
+        savesched.status()
+        savesched.status()
+        self.assertTrue(wait_for(lambda: savesched.status()["job"]["lastResult"] == "ok"))
+        kinds = [a["kind"] for a in savesched.status()["job"]["alerts"]]
+        self.assertEqual(kinds, ["missed"])
+        savesched.stop()
+
+
 if __name__ == "__main__":
     unittest.main()

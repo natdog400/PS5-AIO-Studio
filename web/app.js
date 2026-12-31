@@ -58,10 +58,10 @@ const state = {
   telemetry: { data: null, hours: 6, busy: false, error: "" },
   playtime: { job: null, history: null, timer: null, busy: false, error: "", loaded: false },
   trophies: { scan: null, backups: [], error: "", note: "", busy: false, loaded: false },
-  saves: { data: null, job: null, timer: null, loaded: false, error: "", busy: "", notified: 0, bulk: null, bulkNotified: 0, schedule: null, schedTimer: null, scheduleError: "" },
-  media: { items: [], total: 0, counts: {}, truncated: false, loaded: false, error: "", loading: false },
+  saves: { data: null, job: null, timer: null, loaded: false, error: "", busy: "", notified: 0, bulk: null, bulkNotified: 0, schedule: null, schedTimer: null, scheduleError: "", deleteNote: "", deleteBusy: "" },
+  media: { items: [], total: 0, counts: {}, truncated: false, loaded: false, error: "", loading: false, backupJob: null, backupTimer: null, backupBusy: false },
   launch: { titles: [], loaded: false, error: "", sources: [] },
-  updates: { items: [], loaded: false, loading: false, applying: false, error: "", time: 0 },
+  updates: { items: [], loaded: false, loading: false, applying: false, error: "", time: 0, progress: null, progressTimer: null },
   repos: { items: [], loaded: false, open: null, releases: {}, busy: "" },
   dumpcheck: { timer: null, active: false, state: "idle", result: null },
   dumpcompare: { timer: null, active: false, state: "idle", result: null, folder: "" },
@@ -93,10 +93,14 @@ const state = {
   pkgUploadIndex: 0,
   pkgUploadTotal: 0,
   procs: { list: [], loaded: false, error: "" },
-  shellWatch: { job: null, records: [], summary: null, timer: null, busy: false, file: "", error: "" },
+  shellWatch: { job: null, records: [], summary: null, timer: null, busy: false, file: "", error: "", restarting: false, restartNote: "" },
   ps5Payloads: { list: [], loaded: false, error: "" },
   appusb: { data: null, job: null, timer: null, busy: false, loading: false, error: "" },
   usbcopy: { job: null, timer: null, busy: false },
+  backupAll: { job: null, timer: null, busy: false },
+  backupCheck: { job: null, timer: null, busy: false, loaded: false, error: "", result: null },
+  cleanup: { data: null, job: null, timer: null, selected: new Set(), busy: false, error: "", loading: false },
+  storage: { data: null, error: "", loading: false, time: 0 },
   cheats: {
     index: [], sources: [], loaded: false, loadingIndex: false, indexError: "", time: 0, stale: false, errors: [],
     source: "all", q: "", limit: 40, pick: "",
@@ -1992,6 +1996,20 @@ function renderShellWatch() {
     // The watch reads this setting at start, so change it while stopped only.
     autoBox.disabled = active || !!(sw.busy);
   }
+  const restartBtn = $("#shellwatch-restart");
+  if (restartBtn) {
+    const can = !!(job && job.canRestart);
+    restartBtn.hidden = !can;
+    restartBtn.disabled = !!(sw.restarting || sw.busy);
+    if (can && job.restartFile) {
+      restartBtn.title = "Send " + job.restartFile + " from data/payloads to the ELF loader to start shsrv again. Shares a 10 minute cooldown with auto-restart.";
+    }
+  }
+  const restartNote = $("#shellwatch-restart-note");
+  if (restartNote) {
+    restartNote.hidden = !sw.restartNote;
+    restartNote.textContent = sw.restartNote || "";
+  }
   const note = $("#shellwatch-note");
   if (note) {
     if (sw.error) note.textContent = sw.error;
@@ -2147,6 +2165,28 @@ async function leakTest() {
     btn.disabled = false;
     if (btn.dataset.old) btn.innerHTML = btn.dataset.old;
   }
+}
+
+async function restartShellWatch() {
+  const sw = state.shellWatch;
+  const btn = $("#shellwatch-restart");
+  if (sw.restarting || (btn && btn.disabled)) return;
+  const file = (sw.job && sw.job.restartFile) || "";
+  if (!confirm("Restart the shell server (shsrv) now?\n\nThis sends " + (file || "a local shsrv*.elf from data/payloads") + " to the ELF loader (port 9021). A restart in the last 10 minutes is refused. Continue?")) return;
+  sw.restarting = true;
+  sw.restartNote = "";
+  if (btn) btn.disabled = true;
+  try {
+    const res = await postJSON("/api/shellwatch/restart", { confirm: true });
+    sw.restartNote = res.message || (res.ok ? "shsrv was sent to the ELF loader." : "shsrv was not sent.");
+    toast(sw.restartNote, res.ok ? "ok" : "err");
+  } catch (e) {
+    sw.restartNote = e.message;
+    toast(e.message, "err");
+  }
+  sw.restarting = false;
+  renderShellWatch();
+  await loadShellWatch();
 }
 
 function downloadShellWatch() {
@@ -5583,8 +5623,8 @@ function gamesActiveHtml(d, g) {
   const copyVisible = copy.state !== "idle" && (copy.active || copy.state === "error" || copy.state === "cancelled"
     || (copy.state === "done" && g.copyHidden !== copy.finishedAt));
   if (copyVisible) {
-    const total = Number(copy.totalBytes || 0), done = Number(copy.copiedBytes || 0);
-    const pct = total > 0 ? Math.max(0, Math.min(100, done / total * 100)) : 0;
+    const total = Number(copy.totalBytes || 0), done = Number(copy.copiedBytes != null ? copy.copiedBytes : (copy.doneBytes || 0));
+    const pct = copy.percent != null ? Math.max(0, Math.min(100, Number(copy.percent) || 0)) : (total > 0 ? Math.max(0, Math.min(100, done / total * 100)) : 0);
     const running = copy.state === "running";
     const indet = copy.state === "starting" || copy.state === "planning" || (running && total <= 0);
     const upload = copy.direction === "upload";
@@ -5622,7 +5662,7 @@ function gamesActiveHtml(d, g) {
         </div>
         ${chips ? '<div class="games-chips">' + chips + "</div>" : ""}
         ${copy.state === "error" ? "" : `
-        <div class="progress-line"><span>${total > 0 ? fmtBytes(done) + " / " + fmtBytes(total) + (copy.totalFiles ? " &middot; " + copy.filesDone + " / " + copy.totalFiles + " files" : "") : (indet ? readingText : "")}</span><span class="progress-pct">${indet ? "" : Math.round(pct) + "%"}</span></div>
+        <div class="progress-line"><span>${total > 0 ? fmtBytes(done) + " / " + fmtBytes(total) + (copy.totalFiles ? " &middot; " + (copy.doneFiles != null ? copy.doneFiles : copy.filesDone) + " / " + copy.totalFiles + " files" : "") : (indet ? readingText : "")}</span><span class="progress-pct">${indet ? "" : Math.round(pct) + "%"}</span></div>
         <div class="bar big"><div class="bar-fill ${indet ? "indeterminate" : ""}" style="width:${indet ? 35 : pct.toFixed(1)}%"></div></div>
         <div class="q-meta"><span>${speed > 0 ? "Speed " + gameFmtSpeed(speed) + (copy.eta != null ? " &middot; ETA " + gameFmtEta(copy.eta) : "") : ""}${skipNote}</span><span class="q-msg">${esc(copy.currentFile || "")}</span></div>`}
       </div>`);
@@ -6534,6 +6574,43 @@ function renderUpdates() {
     </div>`).join("");
 }
 
+function stopUpdatesProgress() {
+  if (state.updates.progressTimer) {
+    clearInterval(state.updates.progressTimer);
+    state.updates.progressTimer = null;
+  }
+}
+
+function renderUpdatesProgress() {
+  const box = $("#updates-progress");
+  if (!box) return;
+  const p = state.updates.progress;
+  if (!p) {
+    box.hidden = true;
+    box.textContent = "";
+    return;
+  }
+  const parts = [];
+  if (p.item || p.itemId) parts.push(p.item || p.itemId);
+  if (p.total) parts.push((p.done || 0) + " / " + p.total + " files");
+  else if (p.done) parts.push(p.done + " files");
+  if (p.bytes != null || p.totalBytes) parts.push(fmtBytes(p.bytes || 0) + (p.totalBytes ? " / " + fmtBytes(p.totalBytes) : ""));
+  if (p.speed > 0) parts.push(fmtBytes(Math.round(p.speed)) + "/s");
+  if (p.eta != null) parts.push("ETA " + gameFmtEta(p.eta));
+  else if (p.percent > 0) parts.push(p.percent + "%");
+  if (p.message) parts.push(p.message);
+  box.hidden = !parts.length;
+  box.textContent = parts.length ? "Updating: " + parts.join(" | ") : "";
+}
+
+async function pollUpdatesProgress() {
+  try {
+    const res = await api("/api/updates/apply/job");
+    state.updates.progress = res.job || null;
+  } catch (e) { /* keep the last line */ }
+  renderUpdatesProgress();
+}
+
 async function checkUpdates(btn, silent) {
   const u = state.updates;
   if (u.loading) return;
@@ -6572,12 +6649,19 @@ async function applyUpdates(keys) {
   if (!confirm("Download and install " + what + "? The PS5 must stay on until it finishes. Apps and payloads that run now are replaced.")) return;
   u.applying = true;
   renderUpdates();
+  u.progress = { state: "starting", message: "Preparing the update..." };
+  stopUpdatesProgress();
+  renderUpdatesProgress();
+  u.progressTimer = setInterval(pollUpdatesProgress, 1000);
   try {
     const res = await postJSON("/api/updates/apply", keys && keys.length ? { keys } : {});
     toast(res.message, "ok");
   } catch (e) {
     toast(e.message, "err");
   }
+  stopUpdatesProgress();
+  u.progress = null;
+  renderUpdatesProgress();
   u.applying = false;
   state.storeChecked = null;
   await checkUpdates(null, true);
@@ -7436,7 +7520,7 @@ function renderSavesJob() {
   box.hidden = false;
   box.innerHTML = `<div class="saves-job-row">
       <div class="qi-title"><b>${esc(job.titleId || "")} <span class="badge ${cls}">${label}</span></b>
-        <span>${esc(job.message || "")}${total ? " - " + done + " / " + total + " files - " + fmtBytes(job.bytesDone || 0) + " / " + fmtBytes(job.totalBytes || 0) : ""}</span></div>
+        <span>${esc(job.message || "")}${job.restartHint ? " - " + esc(job.restartHint) : ""}${total ? " - " + done + " / " + total + " files - " + fmtBytes(job.bytesDone || 0) + " / " + fmtBytes(job.totalBytes || 0) : ""}</span></div>
       ${running ? '<button class="btn btn-soft btn-sm danger" type="button" id="saves-job-cancel">' + icon("stop") + "<span>Stop</span></button>" : ""}
     </div>
     ${running ? '<div class="bar"><div class="bar-fill' + (total > 0 ? "" : " indeterminate") + '" style="width:' + (total > 0 ? pct.toFixed(1) : 35) + '%"></div></div>' : ""}`;
@@ -7468,6 +7552,11 @@ function renderSaves() {
   if (dir && data.dir) dir.textContent = data.dir;
   renderSaveBulk();
   renderSavesJob();
+  const delNote = $("#saves-del-note");
+  if (delNote) {
+    delNote.hidden = !s.deleteNote;
+    delNote.textContent = s.deleteNote || "";
+  }
   const job = s.job || data.job || {};
   const list = $("#saves-list");
   const saves = data.saves || [];
@@ -7490,6 +7579,7 @@ function renderSaves() {
           <div class="games-row-side">
             <button class="btn btn-primary btn-sm" type="button" data-save-backup="${esc(key)}"${job.active ? " disabled" : ""}>${icon("download")}<span>${row.hasBackup ? "Back up again" : "Back up to PC"}</span></button>
             ${row.hasBackup ? `<button class="btn btn-soft btn-sm" type="button" data-save-restore="${esc(key)}"${job.active ? " disabled" : ""}>${icon("upload")}<span>Restore</span></button>` : ""}
+            <button class="btn btn-soft btn-sm danger" type="button" data-save-del-ps5="${esc(key)}"${(job.active || s.deleteBusy === key) ? " disabled" : ""} title="Back up this save to the PC first, then delete it on the PS5.">${icon("trash")}<span>${s.deleteBusy === key ? "Deleting..." : "Delete on PS5"}</span></button>
           </div>
         </div>`;
       }).join("");
@@ -7637,6 +7727,20 @@ function renderSavesSchedule() {
   }
   if (j.message && j.lastResult !== "ok") lines.push(j.message);
   note.innerHTML = lines.map(esc).join("<br>");
+  const alertsBox = $("#savesched-alerts");
+  if (alertsBox) {
+    const alerts = Array.isArray(j.alerts) ? j.alerts : [];
+    if (!alerts.length) {
+      alertsBox.innerHTML = "";
+    } else {
+      const rows = alerts.slice(-5).reverse().map((a) => {
+        const cls = a.kind === "recovered" ? "b-green" : "b-amber";
+        const label = a.kind === "failed" ? "Failed" : a.kind === "missed" ? "Missed" : a.kind === "recovered" ? "Recovered" : "Alert";
+        return '<span class="badge ' + cls + '">' + label + "</span> " + esc(a.time || "") + (a.message ? " - " + esc(a.message) : "");
+      });
+      alertsBox.innerHTML = "<b>Scheduled backup alerts</b><br>" + rows.join("<br>");
+    }
+  }
 }
 
 async function startSavesSchedule(btn) {
@@ -7715,6 +7819,28 @@ async function deleteSaveBackup(key, btn) {
     toast(e.message, "err");
     if (btn) btn.disabled = false;
   }
+}
+
+async function deleteSavePs5(key, btn) {
+  const parts = String(key || "").split("|");
+  if (parts.length !== 3) return;
+  const [user, platform, titleId] = parts;
+  if (!confirm("Delete the " + titleId + " (" + platform.toUpperCase() + ") save on the PS5?\n\nThe app saves a fresh backup on this PC first. Only then it removes the save folder from the console" + (platform === "ps5" ? " and its rows from savedata.db." : ".") + " Close the game first.")) return;
+  if (btn && btn.disabled) return;
+  state.saves.deleteBusy = key;
+  state.saves.deleteNote = "";
+  renderSaves();
+  try {
+    const res = await postJSON("/api/saves/delete-ps5", { user, platform, title_id: titleId, confirm: true });
+    state.saves.deleteNote = res.message || "Save deleted on the PS5. A backup is on this PC.";
+    toast(state.saves.deleteNote, "ok");
+  } catch (e) {
+    state.saves.deleteNote = e.message;
+    toast(e.message, "err");
+  }
+  state.saves.deleteBusy = "";
+  await loadSaves(true);
+  renderSaves();
 }
 
 async function showSaveFiles(key) {
@@ -7853,6 +7979,104 @@ async function deleteMedia(path, name, btn) {
     toast(e.message, "err");
     if (btn) btn.disabled = false;
   }
+}
+
+/* ---------- back up all captures ---------- */
+
+function mediaBackupRunning(job) {
+  return !!(job && (job.active || job.state === "starting" || job.state === "running"));
+}
+
+function renderMediaBackup() {
+  const m = state.media;
+  const job = m.backupJob;
+  const note = $("#media-backup-note");
+  const start = $("#media-backup-start");
+  const cancel = $("#media-backup-cancel");
+  const running = mediaBackupRunning(job);
+  if (start) start.disabled = running || !!m.backupBusy;
+  if (cancel) cancel.hidden = !running;
+  if (!note) return;
+  if (!job || !job.state || job.state === "idle") {
+    note.hidden = true;
+    note.textContent = "";
+    return;
+  }
+  const lines = [];
+  const done = Number(job.filesDone || 0), total = Number(job.totalFiles || 0);
+  const bytes = Number(job.bytesDone || 0), totalBytes = Number(job.totalBytes || 0);
+  if (running) {
+    const pct = total > 0 ? Math.round(Math.min(100, done / total * 100)) : 0;
+    lines.push("Backing up captures: " + done + " of " + (total || "?") + " files - " + fmtBytes(bytes) + (totalBytes ? " / " + fmtBytes(totalBytes) : "") +
+      (total > 0 ? " (" + pct + "%)" : "") +
+      (job.speed > 0 ? " - " + fmtBytes(Math.round(job.speed)) + "/s" : "") +
+      (job.eta != null ? " - ETA " + gameFmtEta(job.eta) : "") +
+      (job.currentFile ? " - now " + job.currentFile : ""));
+  } else {
+    if (job.message) lines.push(job.message);
+    else if (job.state === "done") lines.push("Saved " + (job.files || 0) + " capture(s), " + fmtBytes(job.bytes || 0) + (job.folder ? " - in " + job.folder : ""));
+    else if (job.state === "cancelled") lines.push("Capture backup stopped.");
+    else if (job.state === "error") lines.push("Capture backup failed.");
+  }
+  const fails = Array.isArray(job.failures) ? job.failures : [];
+  if (fails.length) lines.push(fails.length + " file(s) failed: " + fails.map((f) => (f.name || "?") + " (" + (f.error || "failed") + ")").join("; "));
+  note.hidden = !lines.length;
+  note.innerHTML = lines.map(esc).join("<br>");
+}
+
+function stopMediaBackupPoll() {
+  if (state.media.backupTimer) {
+    clearTimeout(state.media.backupTimer);
+    state.media.backupTimer = null;
+  }
+}
+
+async function refreshMediaBackup(quiet) {
+  let job = null;
+  try {
+    const res = await api("/api/media/backup/job");
+    job = res.job || {};
+    const prev = state.media.backupJob;
+    state.media.backupJob = job;
+    if (prev && mediaBackupRunning(prev) && !mediaBackupRunning(job)) {
+      if (job.state === "done") toast(job.message || "Captures backed up.", "ok");
+      else if (job.state === "error") toast(job.message || "Capture backup failed.", "err");
+    }
+  } catch (e) {
+    if (!quiet) toast(e.message, "err");
+  }
+  renderMediaBackup();
+  stopMediaBackupPoll();
+  if (mediaBackupRunning(state.media.backupJob) && state.page === "media") {
+    state.media.backupTimer = setTimeout(() => { refreshMediaBackup(true); }, 1000);
+  }
+}
+
+async function startMediaBackup(btn) {
+  if (state.media.backupBusy) return;
+  state.media.backupBusy = true;
+  if (btn) btn.disabled = true;
+  try {
+    const res = await postJSON("/api/media/backup/start", { kind: "all" });
+    state.media.backupJob = res.job || res;
+    toast("Backing up all captures to this PC...", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  state.media.backupBusy = false;
+  renderMediaBackup();
+  if (mediaBackupRunning(state.media.backupJob)) refreshMediaBackup(true);
+}
+
+async function cancelMediaBackup() {
+  try {
+    const res = await postJSON("/api/media/backup/cancel", {});
+    if (res.job) state.media.backupJob = res.job;
+    toast(res.message || "Stopping the capture backup...", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  renderMediaBackup();
 }
 
 /* ---------- FPKG conversion with PS5 Dump Forge ---------- */
@@ -9538,6 +9762,379 @@ async function removePatchFile(btn) {
   }
 }
 
+/* ---------- back up everything (full backup wizard) ---------- */
+
+function backupAllRunning(job) {
+  return !!(job && (job.active || job.state === "starting" || job.state === "running"));
+}
+
+function stopBackupAllPoll() {
+  if (state.backupAll.timer) {
+    clearTimeout(state.backupAll.timer);
+    state.backupAll.timer = null;
+  }
+}
+
+function renderBackupAll() {
+  const b = state.backupAll;
+  const job = b.job || {};
+  const note = $("#backupall-note");
+  const stepsBox = $("#backupall-steps");
+  const start = $("#backupall-start"), cancel = $("#backupall-cancel");
+  const running = backupAllRunning(job);
+  if (start) start.disabled = running || !!b.busy;
+  if (cancel) cancel.hidden = !running;
+  if (note) {
+    const lines = [];
+    if (!job.state || job.state === "idle") {
+      lines.push("Backs up trophies, all saves, settings and a game list. Press Back up everything to start.");
+    } else {
+      if (job.message) lines.push(job.message);
+      if (job.error) lines.push("Error: " + job.error);
+      const sum = job.summary || {};
+      if (job.state === "done" && sum.totalBytes != null) {
+        lines.push("Backups on this PC now: " + fmtBytes(sum.totalBytes) + (sum.gamesCount != null ? " - " + sum.gamesCount + " game(s) in the list" : "") + (sum.settingsFile ? " - settings saved" : ""));
+      }
+    }
+    note.innerHTML = lines.map(esc).join("<br>");
+  }
+  if (stepsBox) {
+    const steps = Array.isArray(job.steps) ? job.steps : [];
+    stepsBox.innerHTML = steps.map((st) => {
+      const cls = st.state === "done" ? "b-green" : st.state === "error" ? "b-red" : st.state === "skipped" ? "b-gray" : st.state === "running" ? "b-cyan" : "b-gray";
+      const label = st.state === "done" ? "Done" : st.state === "error" ? "Failed" : st.state === "skipped" ? "Skipped" : st.state === "running" ? "Running" : "Waiting";
+      return '<div class="backupall-step"><span class="badge ' + cls + '">' + label + "</span> <b>" + esc(st.label || st.key || "") + "</b>" + (st.message ? ' <span class="muted small">' + esc(st.message) + "</span>" : "") + "</div>";
+    }).join("");
+  }
+}
+
+async function refreshBackupAll(quiet) {
+  try {
+    const res = await api("/api/backup-all/job");
+    const job = res.job || {};
+    const prev = state.backupAll.job;
+    state.backupAll.job = job;
+    if (prev && backupAllRunning(prev) && !backupAllRunning(job)) {
+      if (job.state === "done") toast(job.message || "Full backup done.", "ok");
+      else if (job.state === "error") toast(job.error || job.message || "Full backup failed.", "err");
+    }
+  } catch (e) {
+    if (!quiet) toast(e.message, "err");
+  }
+  renderBackupAll();
+  stopBackupAllPoll();
+  if (backupAllRunning(state.backupAll.job) && state.page === "media") {
+    state.backupAll.timer = setTimeout(() => { refreshBackupAll(true); }, 1000);
+  }
+}
+
+async function startBackupAll(btn) {
+  if (state.backupAll.busy) return;
+  if (!confirm("Back up everything to this PC now? This copies trophies, all saves, your settings and a game list. It reads the PS5 and does not change it.")) return;
+  state.backupAll.busy = true;
+  if (btn) btn.disabled = true;
+  try {
+    const res = await postJSON("/api/backup-all/start", {});
+    state.backupAll.job = res.job || res;
+    toast("Full backup started.", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  state.backupAll.busy = false;
+  renderBackupAll();
+  if (backupAllRunning(state.backupAll.job)) refreshBackupAll(true);
+}
+
+async function cancelBackupAll() {
+  try {
+    const res = await postJSON("/api/backup-all/cancel", {});
+    if (res.job) state.backupAll.job = res.job;
+    toast(res.message || "Stopping the full backup...", "ok");
+  } catch (e) {
+    toast(e.message, "err");
+  }
+  renderBackupAll();
+}
+
+/* ---------- backup health check ---------- */
+
+function backupCheckRunning(job) {
+  return !!(job && (job.active || job.state === "starting" || job.state === "running"));
+}
+
+function stopBackupCheckPoll() {
+  if (state.backupCheck.timer) {
+    clearTimeout(state.backupCheck.timer);
+    state.backupCheck.timer = null;
+  }
+}
+
+function backupCheckResultHtml(result) {
+  if (!result || typeof result !== "object") return "";
+  return Object.keys(result).map((kind) => {
+    const r = result[kind];
+    if (!r || typeof r !== "object") return "";
+    const ok = r.ok !== false;
+    const parts = ["<b>" + esc(kind) + "</b>", ok ? '<span class="badge b-green">OK</span>' : '<span class="badge b-red">Problem</span>'];
+    parts.push((r.backups || 0) + " backup(s), " + (r.files || 0) + " file(s), " + fmtBytes(r.bytes || 0));
+    if (r.missing) parts.push('<span class="text-red">' + r.missing + " missing</span>");
+    if (r.changed) parts.push('<span class="text-red">' + r.changed + " changed</span>");
+    if (r.errors) parts.push('<span class="text-red">' + r.errors + " error(s)</span>");
+    if (r.manifestSaved) parts.push("hashes saved for the next check");
+    if (r.compared) parts.push("compared with saved hashes");
+    (r.problems || []).slice(0, 3).forEach((p) => parts.push(esc(p)));
+    return parts.join(" &middot; ");
+  }).filter(Boolean).join("<br>");
+}
+
+function renderBackupCheck() {
+  const b = state.backupCheck;
+  const job = b.job || {};
+  const note = $("#backupcheck-note");
+  if (!note) return;
+  const running = backupCheckRunning(job);
+  const quick = $("#backupcheck-quick"), deep = $("#backupcheck-deep");
+  if (quick) quick.disabled = running || !!b.busy;
+  if (deep) deep.disabled = running || !!b.busy;
+  const lines = [];
+  if (b.error) lines.push(esc(b.error));
+  if (running) {
+    const done = Number(job.done || 0), total = Number(job.total || 0);
+    lines.push((job.message ? esc(job.message) + " " : "") + "Checking" + (job.deep ? " (deep, SHA-256)" : "") + ": " + done + " of " + (total || "?") + " files" +
+      (job.bytes != null ? " - " + fmtBytes(job.bytes) : "") + (job.current ? " - now " + esc(job.current) : ""));
+  } else if (job.state && job.state !== "idle") {
+    if (job.error) lines.push('<span class="text-red">' + esc(job.error) + "</span>");
+    if (job.message) lines.push(esc(job.message));
+    const html = backupCheckResultHtml(job.result || b.result);
+    if (html) lines.push(html);
+    if (job.finished) lines.push('<span class="muted small">Last check: ' + esc(new Date(job.finished * 1000).toLocaleString()) + (job.deep ? " (deep)" : " (quick)") + "</span>");
+  } else if (b.result) {
+    const html = backupCheckResultHtml(b.result);
+    if (html) lines.push(html);
+  } else if (!b.error) {
+    lines.push("No backup check yet. Press Verify backups.");
+  }
+  note.innerHTML = lines.join("<br>");
+  stopBackupCheckPoll();
+  if (running && state.page === "media") {
+    b.timer = setTimeout(() => { refreshBackupCheck(true); }, 1000);
+  }
+}
+
+async function refreshBackupCheck(quiet) {
+  try {
+    const res = await api("/api/backups/verify");
+    state.backupCheck.job = res.job || {};
+    if (res.job && res.job.result && Object.keys(res.job.result).length) state.backupCheck.result = res.job.result;
+    else if (res.last && res.last.result) state.backupCheck.result = res.last.result;
+    state.backupCheck.error = "";
+  } catch (e) {
+    if (!quiet) state.backupCheck.error = e.message;
+  }
+  renderBackupCheck();
+}
+
+async function startBackupCheck(deep, btn) {
+  if (state.backupCheck.busy) return;
+  state.backupCheck.busy = true;
+  if (btn) btn.disabled = true;
+  try {
+    const res = await postJSON("/api/backups/verify/start", { kind: "all", deep: !!deep });
+    state.backupCheck.job = res.job || res;
+    state.backupCheck.error = "";
+    toast(deep ? "Deep backup check started. It reads every file." : "Backup check started.", "ok");
+  } catch (e) {
+    state.backupCheck.error = e.message;
+    toast(e.message, "err");
+  }
+  state.backupCheck.busy = false;
+  renderBackupCheck();
+  if (backupCheckRunning(state.backupCheck.job)) refreshBackupCheck(true);
+}
+
+/* ---------- clean PS5 leftovers ---------- */
+
+function cleanupRunning(job) {
+  return !!(job && (job.active || job.state === "starting" || job.state === "running"));
+}
+
+function stopCleanupPoll() {
+  if (state.cleanup.timer) {
+    clearTimeout(state.cleanup.timer);
+    state.cleanup.timer = null;
+  }
+}
+
+function renderCleanup() {
+  const c = state.cleanup;
+  const note = $("#cleanup-note");
+  const list = $("#cleanup-list");
+  const delBtn = $("#cleanup-delete");
+  const allBox = $("#cleanup-selectall");
+  const data = c.data;
+  const cands = data ? (data.candidates || []) : [];
+  if (note) {
+    const lines = [];
+    if (c.error) lines.push("Error: " + c.error);
+    if (data) {
+      if (data.safeNote) lines.push(data.safeNote);
+      if (data.capped) lines.push("The scan stopped early (too many entries). Run it again after you delete some.");
+      if (!cands.length) lines.push("No leftovers found. The PS5 is clean.");
+      else lines.push(cands.length + " leftover item(s): " + (data.totalFiles || 0) + " file(s), " + fmtBytes(data.totalBytes || 0) + ". Pick what to delete, then press Delete selected.");
+      if ((data.errors || []).length) lines.push("Scan note: " + data.errors.join("; "));
+    } else if (!c.error && !c.loading) {
+      lines.push("Press Scan leftovers to look for old app copies, staging folders, dumps and part files made by this app.");
+    }
+    const job = c.job;
+    if (job && job.state && job.state !== "idle") {
+      if (cleanupRunning(job)) lines.push("Deleting: " + (job.done || 0) + " of " + (job.total || 0) + " item(s)" + (job.path ? " - " + job.path : "") + "...");
+      else lines.push("Last clean: " + (job.message || job.state) + (job.freedBytes != null ? " Freed " + fmtBytes(job.freedBytes) + "." : "") + ((job.errors || []).length ? " " + job.errors.length + " error(s)." : ""));
+    }
+    note.innerHTML = lines.map(esc).join("<br>");
+  }
+  if (list) {
+    list.innerHTML = cands.length ? cands.map((cand) => {
+      const on = c.selected.has(cand.path);
+      return '<label class="check cleanup-row"><input type="checkbox" data-cleanup-pick="' + esc(cand.path) + '"' + (on ? " checked" : "") + '><span><b>' + esc(cand.label || cand.path) + '</b> <span class="muted small">' + esc(cand.path) + " &middot; " + esc(cand.kind || "") + " &middot; " + (cand.files || 0) + " file(s) &middot; " + fmtBytes(cand.bytes || 0) + (cand.empty ? " &middot; empty" : "") + (cand.reason ? " &middot; " + esc(cand.reason) : "") + "</span></span></label>";
+    }).join("") : "";
+  }
+  if (allBox) {
+    allBox.disabled = !cands.length;
+    allBox.checked = cands.length > 0 && c.selected.size >= cands.length;
+  }
+  if (delBtn) {
+    const busy = cleanupRunning(c.job) || !!c.busy;
+    delBtn.hidden = !cands.length;
+    delBtn.disabled = busy || !c.selected.size;
+    delBtn.innerHTML = icon("trash") + "<span>Delete selected" + (c.selected.size ? " (" + c.selected.size + ")" : "") + "</span>";
+  }
+}
+
+async function scanCleanup(btn) {
+  const c = state.cleanup;
+  if (c.loading) return;
+  c.loading = true;
+  c.error = "";
+  if (btn) btn.disabled = true;
+  try {
+    const data = await api("/api/cleanup/preview");
+    c.data = data;
+    const keep = new Set((data.candidates || []).map((cand) => cand.path));
+    Array.from(c.selected).forEach((p) => { if (!keep.has(p)) c.selected.delete(p); });
+  } catch (e) {
+    c.error = e.message;
+    c.data = null;
+    c.selected.clear();
+  }
+  c.loading = false;
+  if (btn && document.body.contains(btn)) btn.disabled = false;
+  renderCleanup();
+}
+
+async function refreshCleanupJob(quiet) {
+  const c = state.cleanup;
+  try {
+    const res = await api("/api/cleanup/job");
+    const job = res.job || {};
+    const prev = c.job;
+    c.job = job;
+    if (prev && cleanupRunning(prev) && !cleanupRunning(job)) {
+      if (job.state === "done") toast(job.message || "Leftovers removed.", "ok");
+      else if (job.state === "error") toast(job.error || job.message || "Clean failed.", "err");
+      c.selected.clear();
+      renderCleanup();
+      await scanCleanup();
+      return;
+    }
+  } catch (e) {
+    if (!quiet) c.error = e.message;
+  }
+  renderCleanup();
+  stopCleanupPoll();
+  if (cleanupRunning(c.job) && state.page === "files") {
+    c.timer = setTimeout(() => { refreshCleanupJob(true); }, 1000);
+  }
+}
+
+async function startCleanup(btn) {
+  const c = state.cleanup;
+  if (c.busy || !c.selected.size) return;
+  const paths = Array.from(c.selected);
+  const cands = (c.data && c.data.candidates) || [];
+  const picked = cands.filter((cand) => c.selected.has(cand.path));
+  const files = picked.reduce((n, cand) => n + Number(cand.files || 0), 0);
+  const bytes = picked.reduce((n, cand) => n + Number(cand.bytes || 0), 0);
+  if (!confirm("Delete " + paths.length + " item(s) (" + files + " file(s), " + fmtBytes(bytes) + ") on the PS5?\n\nOnly the selected leftovers made by this app are removed. This cannot be undone.")) return;
+  c.busy = true;
+  if (btn) btn.disabled = true;
+  try {
+    const res = await postJSON("/api/cleanup/start", { paths, confirm: true });
+    c.job = res.job || res;
+    c.error = "";
+    toast("Deleting the selected leftovers...", "ok");
+  } catch (e) {
+    c.error = e.message;
+    toast(e.message, "err");
+  }
+  c.busy = false;
+  renderCleanup();
+  if (cleanupRunning(c.job)) refreshCleanupJob(true);
+}
+
+/* ---------- storage overview ---------- */
+
+function renderStorage() {
+  const s = state.storage;
+  const note = $("#storage-note");
+  const body = $("#storage-body");
+  if (note) {
+    if (s.error) note.textContent = s.error;
+    else if (s.loading && !s.data) note.textContent = "Reading free space...";
+    else note.textContent = "";
+  }
+  if (!body) return;
+  const d = s.data;
+  if (!d) { body.innerHTML = ""; return; }
+  const con = d.console || {};
+  const pc = d.pc || {};
+  const lines = [];
+  if (con.reachable) {
+    lines.push('<div class="storage-line"><b>PS5 free space</b> ' + fmtBytes(con.freeBytes || 0) + " free of " + fmtBytes(con.totalBytes || 0) + (con.usedBytes != null ? " &middot; " + fmtBytes(con.usedBytes) + " used" : "") + "</div>");
+  } else {
+    lines.push('<div class="storage-line"><b>PS5 free space</b> ' + esc(con.error || "The shell server did not answer. Free space on the PS5 is not known now.") + "</div>");
+  }
+  const folders = Array.isArray(d.ps5Folders) ? d.ps5Folders.slice(0, 8) : [];
+  if (folders.length) {
+    lines.push('<div class="muted small" style="margin-top:6px"><b>Biggest folders in /data on the PS5</b>' + (d.ps5FoldersTruncated ? " (list capped)" : "") + ":</div>");
+    lines.push(folders.map((f) => '<div class="storage-line">' + esc(f.path) + " &middot; " + (f.note === "not measured" ? "size not measured" : fmtBytes(f.bytes || 0)) + (f.files != null ? " &middot; " + f.files + " file(s)" : "") + (f.note && f.note !== "measured" && f.note !== "not measured" ? ' <span class="muted small">(' + esc(f.note) + ")</span>" : "") + "</div>").join(""));
+  } else if (d.ps5FoldersError) {
+    lines.push('<div class="muted small">Cannot read /data on the PS5: ' + esc(d.ps5FoldersError) + "</div>");
+  }
+  lines.push('<div class="muted small" style="margin-top:8px"><b>On this PC</b>' + (pc.partial ? " (size pass stopped early, sizes may be low)" : "") + ":</div>");
+  lines.push('<div class="storage-line">Backups ' + fmtBytes(pc.backupsBytes || 0) + " &middot; Saves " + fmtBytes(pc.savesBytes || 0) + " &middot; Dumps " + fmtBytes(pc.dumpsBytes || 0) + " &middot; Logs " + fmtBytes(pc.logsBytes || 0) + "</div>");
+  lines.push('<div class="storage-line">Total backups on this PC: <b>' + fmtBytes(pc.totalPcBackupsBytes != null ? pc.totalPcBackupsBytes : ((pc.backupsBytes || 0) + (pc.savesBytes || 0) + (pc.dumpsBytes || 0))) + "</b>" + (pc.diskFreeBytes != null ? " &middot; PC disk free " + fmtBytes(pc.diskFreeBytes) + " of " + fmtBytes(pc.diskTotalBytes || 0) : "") + "</div>");
+  if (d.time) lines.push('<div class="muted small">Read at ' + esc(d.time) + (d.cached ? " (saved copy; press Refresh for a new read)" : "") + "</div>");
+  body.innerHTML = lines.join("");
+}
+
+async function loadStorage(refresh, btn) {
+  const s = state.storage;
+  if (s.loading) return;
+  s.loading = true;
+  if (btn) btn.disabled = true;
+  renderStorage();
+  try {
+    const data = await api("/api/storage/overview" + (refresh ? "?refresh=1" : ""));
+    s.data = data;
+    s.error = "";
+  } catch (e) {
+    s.error = e.message;
+  }
+  s.loading = false;
+  if (btn && document.body.contains(btn)) btn.disabled = false;
+  renderStorage();
+}
+
 /* ---------- routing and events ---------- */
 
 function showPage(name) {
@@ -9559,8 +10156,9 @@ function showPage(name) {
   else stopMonitorPolling();
   if (name === "media") startSavesPolling();
   else stopSavesPolling();
-  if (name !== "files") { stopAppUsbPoll(); stopUsbCopyPoll(); }
+  if (name !== "files") { stopAppUsbPoll(); stopUsbCopyPoll(); stopCleanupPoll(); }
   if (name !== "processes") stopShellWatchPoll();
+  if (name !== "media") { stopBackupAllPoll(); stopMediaBackupPoll(); stopBackupCheckPoll(); }
   loadPage(name);
 }
 
@@ -9987,7 +10585,7 @@ async function appUsbCancel() {
 
 async function loadPage(name) {
   try {
-    if (name === "dashboard") await loadDashboard();
+    if (name === "dashboard") { await loadDashboard(); loadStorage(false); }
     else if (name === "jailbreak") await loadJailbreak();
     else if (name === "store") await loadStore();
     else if (name === "games") { await loadGames(); refreshDumpCheck(); refreshForge(); refreshDumpCompare(); loadDlcemu(); }
@@ -9998,9 +10596,9 @@ async function loadPage(name) {
     else if (name === "hen") await loadHen();
     else if (name === "services") await loadServices();
     else if (name === "logs") { renderLogsStatus(); await refreshLogs(); }
-    else if (name === "files") { await loadFiles(state.files.path || "/"); updateUsbFields(); loadUsbDrives(); loadAppUsb(); loadUsbCopyJob(); }
+    else if (name === "files") { await loadFiles(state.files.path || "/"); updateUsbFields(); loadUsbDrives(); loadAppUsb(); loadUsbCopyJob(); refreshCleanupJob(true); renderCleanup(); }
     else if (name === "monitor") { await loadMonitor(); loadTelemetry(); loadPlaytime(); }
-    else if (name === "media") { await loadSaves(); await loadMedia(); refreshSaveBulk(); loadSavesSchedule(); loadTrophies(); }
+    else if (name === "media") { await loadSaves(); await loadMedia(); refreshSaveBulk(); loadSavesSchedule(); loadTrophies(); refreshMediaBackup(true); refreshBackupCheck(true); refreshBackupAll(true); renderBackupAll(); }
     else if (name === "guides") await loadGuides();
     else if (name === "settings") await loadSettings();
   } catch (e) {
@@ -10499,6 +11097,19 @@ document.addEventListener("click", async (ev) => {
   if (mediaPlay) { toggleMediaPlay(mediaPlay.dataset.mediaPlay); return; }
   const mediaDel = ev.target.closest("[data-media-del]");
   if (mediaDel) { deleteMedia(mediaDel.dataset.mediaDel, mediaDel.dataset.mediaName || "this capture", mediaDel); return; }
+  const saveDelPs5 = ev.target.closest("[data-save-del-ps5]");
+  if (saveDelPs5) { deleteSavePs5(saveDelPs5.dataset.saveDelPs5, saveDelPs5); return; }
+  const swRestart = ev.target.closest("#shellwatch-restart");
+  if (swRestart) { restartShellWatch(); return; }
+  if (ev.target.closest("#media-backup-start")) { startMediaBackup(ev.target.closest("#media-backup-start")); return; }
+  if (ev.target.closest("#media-backup-cancel")) { cancelMediaBackup(); return; }
+  if (ev.target.closest("#backupcheck-quick")) { startBackupCheck(false, ev.target.closest("#backupcheck-quick")); return; }
+  if (ev.target.closest("#backupcheck-deep")) { startBackupCheck(true, ev.target.closest("#backupcheck-deep")); return; }
+  if (ev.target.closest("#backupall-start")) { startBackupAll(ev.target.closest("#backupall-start")); return; }
+  if (ev.target.closest("#backupall-cancel")) { cancelBackupAll(); return; }
+  if (ev.target.closest("#cleanup-scan")) { scanCleanup(ev.target.closest("#cleanup-scan")); return; }
+  if (ev.target.closest("#cleanup-delete")) { startCleanup(ev.target.closest("#cleanup-delete")); return; }
+  if (ev.target.closest("#storage-refresh")) { loadStorage(true, ev.target.closest("#storage-refresh")); return; }
 
   if (ev.target.closest("#log-debug")) { toggleLogDebug(); return; }
   if (ev.target.closest("#log-snapshot")) { snapshotLogs(ev.target.closest("#log-snapshot")); return; }
@@ -10792,6 +11403,20 @@ document.addEventListener("change", (ev) => {
     return;
   }
   if (ev.target.id === "media-kind") { loadMedia(); return; }
+  if (ev.target.id === "cleanup-selectall") {
+    const on = ev.target.checked;
+    state.cleanup.selected.clear();
+    if (on && state.cleanup.data) (state.cleanup.data.candidates || []).forEach((cand) => state.cleanup.selected.add(cand.path));
+    renderCleanup();
+    return;
+  }
+  const cleanPick = ev.target.closest("[data-cleanup-pick]");
+  if (cleanPick) {
+    if (cleanPick.checked) state.cleanup.selected.add(cleanPick.dataset.cleanupPick);
+    else state.cleanup.selected.delete(cleanPick.dataset.cleanupPick);
+    renderCleanup();
+    return;
+  }
   if (ev.target.id === "tel-hours") { state.telemetry.hours = Number(ev.target.value) || 6; loadTelemetry(); return; }
   if (ev.target.id === "file-select-all") {
     const on = ev.target.checked;

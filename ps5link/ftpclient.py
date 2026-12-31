@@ -304,15 +304,30 @@ class PS5FTP:
             def read(self, size=-1):
                 if should_cancel and should_cancel():
                     raise FTPCancelled("The copy was cancelled.")
-                chunk = self.handle.read(size)
+                try:
+                    chunk = self.handle.read(size)
+                except OSError as exc:
+                    raise FTPError(
+                        "Cannot read the local file %s on this PC: %s"
+                        % (os.path.basename(local_path), exc)
+                    ) from exc
                 if chunk and progress:
                     progress(len(chunk))
                 return chunk
 
         try:
-            with open(local_path, "rb") as local:
+            local = open(local_path, "rb")
+        except OSError as exc:
+            raise FTPError(
+                "Cannot read the local file %s on this PC: %s"
+                % (os.path.basename(local_path), exc)
+            ) from exc
+        try:
+            with local:
                 self.ftp.storbinary("STOR " + target, Reader(local), blocksize=256 * 1024)
         except FTPCancelled:
+            raise
+        except FTPError:
             raise
         except ftplib.all_errors as exc:
             raise _wrap(exc) from exc

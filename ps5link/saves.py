@@ -180,6 +180,7 @@ _job = {
     "active": False, "action": "", "state": "idle", "message": "", "error": "",
     "user": "", "platform": "", "titleId": "", "filesDone": 0, "totalFiles": 0,
     "bytesDone": 0, "totalBytes": 0, "started": 0, "finished": 0, "cancel": False,
+    "restartHint": "",
 }
 
 
@@ -255,6 +256,25 @@ def _download_tree(client, remote, local, job):
                 _job["bytesDone"] += int(entry.get("size") or 0)
 
 
+def _verify_restored(client, remote, uploaded):
+    """Return the relative paths of uploaded files that are missing or have a wrong size."""
+    if not uploaded:
+        return []
+    seen = {}
+    stack = [remote]
+    try:
+        while stack:
+            path = stack.pop()
+            for entry in client.listdir(path):
+                if entry.get("dir"):
+                    stack.append(entry["path"])
+                else:
+                    seen[posixpath.relpath(entry["path"], remote)] = int(entry.get("size") or -1)
+    except ftpclient.FTPError as exc:
+        raise SavesError("The restored files could not be checked on the PS5: %s" % exc) from exc
+    return sorted(rel for rel, size in uploaded.items() if seen.get(rel) != size)
+
+
 def _backup_worker(cfg, user, platform, title_id):
     remote = _remote_base(user, platform, title_id)
     work = os.path.join(settings.TMP_DIR, uuid.uuid4().hex)
@@ -327,6 +347,7 @@ def _restore_worker(cfg, user, platform, title_id):
                 _set_job(message="Writing files to the PS5...")
             client.makedirs(remote)
             _chmod_quiet(client, remote, 0o700)
+            uploaded = {}
             stack = [(dest, remote)]
             while stack:
                 local_dir, remote_dir = stack.pop()
@@ -344,9 +365,24 @@ def _restore_worker(cfg, user, platform, title_id):
                             raise _Cancelled()
                         client.upload(full, target)
                         _chmod_quiet(client, target, 0o600)
+                        size = os.path.getsize(full)
+                        uploaded[posixpath.relpath(target, remote)] = size
                         with _job_lock:
                             _job["filesDone"] += 1
-                            _job["bytesDone"] += os.path.getsize(full)
+                            _job["bytesDone"] += size
+            # Check that every restored file is on the PS5 with the backup size.
+            _set_job(message="Checking the restored files on the PS5...")
+            bad = _verify_restored(client, remote, uploaded)
+            if bad:
+                sample = ", ".join(bad[:5])
+                _set_job(
+                    active=False, state="error",
+                    error="%d file(s) on the PS5 do not match the backup size: %s" % (len(bad), sample),
+                    message="Restore finished, but %d file(s) on the PS5 do not match the backup size: %s" % (len(bad), sample),
+                    finished=time.time(),
+                )
+                return
+            restart_hint = "Restart the PS5 if the restored save does not show or load in the game yet."
             # Put the save back into the console's save list (savedata.db).
             _set_job(message="Updating the PS5 save list (savedata.db)...")
             repair_note = ""
@@ -362,14 +398,16 @@ def _restore_worker(cfg, user, platform, title_id):
                     repair_note = " " + rep["skipped"]
             except Exception as exc:  # the files are on the PS5; only the list update failed
                 repair_note = " The PS5 save list was not updated: %s" % exc
-        message = "Restored %s %s (%d files) to the PS5." % (
+        message = "Restored %s %s (%d files) to the PS5; every file matched the backup size." % (
             title_id, "PS5" if platform == "ps5" else "PS4", total_files
         )
         message += repair_note
+        if restart_hint not in message:
+            message += " " + restart_hint
         if pre_backup:
             message += " The save that was on the console is kept at %s." % pre_backup.replace("\\", "/")
         _set_job(
-            active=False, state="done", message=message,
+            active=False, state="done", message=message, restartHint=restart_hint,
             filesDone=total_files, totalFiles=total_files, bytesDone=total_bytes, totalBytes=total_bytes,
             finished=time.time(),
         )
@@ -397,7 +435,7 @@ def _start(cfg, action, user, platform, title_id):
             "active": True, "action": action, "state": "running", "message": "Starting...",
             "error": "", "user": user, "platform": platform, "titleId": title_id,
             "filesDone": 0, "totalFiles": 0, "bytesDone": 0, "totalBytes": 0,
-            "started": time.time(), "finished": 0, "cancel": False,
+            "started": time.time(), "finished": 0, "cancel": False, "restartHint": "",
         })
     target = _backup_worker if action == "backup" else _restore_worker
     thread = threading.Thread(target=target, args=(cfg, user, platform, title_id), name="save-" + action, daemon=True)
@@ -416,14 +454,145 @@ def start_restore(cfg, user, platform, title_id):
     return _start(cfg, "restore", user, platform, title_id)
 
 
+def _child_under(root, path):
+    """Normalize `path` and refuse anything outside `root`."""
+    root = ftpclient.norm(root)
+    path = ftpclient.norm(path)
+    if root != "/" and path != root and not path.startswith(root.rstrip("/") + "/"):
+        raise SavesError("Refusing to change a path outside the save folder.")
+    return path
+
+
+def _delete_tree(client, remote, depth=0):
+    """Delete the files and subfolders under `remote` (not `remote` itself)."""
+    if depth > 32:
+        raise SavesError("The save folder is nested too deeply to remove safely.")
+    files, size = 0, 0
+    for entry in client.listdir(remote):
+        name = str(entry.get("name") or "")
+        if not name or name in (".", "..") or "/" in name or "\\" in name:
+            raise SavesError("The save folder has an unsafe file name: %r" % name[:80])
+        path = _child_under(remote, posixpath.join(remote, name))
+        if entry.get("dir"):
+            count, total = _delete_tree(client, path, depth + 1)
+            client.delete(path, is_dir=True)
+            files += count
+            size += total
+        else:
+            client.delete(path, is_dir=False)
+            files += 1
+            size += int(entry.get("size") or 0)
+    return files, size
+
+
+def _fresh_backup(cfg, user, platform, title_id):
+    """Back up the save to the PC now (blocking). Return (files, size, backup_dir)."""
+    remote = _remote_base(user, platform, title_id)
+    work = os.path.join(settings.TMP_DIR, uuid.uuid4().hex)
+    counter = {"cancel": False, "filesDone": 0, "bytesDone": 0}
+    try:
+        with ftpclient.PS5FTP(cfg) as client:
+            try:
+                client.listdir(remote)
+            except ftpclient.FTPError as exc:
+                raise SavesError("The save folder was not found on the PS5 (%s). Nothing was deleted." % exc) from exc
+            _download_tree(client, remote, work, counter)
+        files, size = _count_local(work)
+        if not files:
+            raise SavesError("The save folder on the PS5 has no files. Nothing was deleted.")
+        meta = {
+            "user": user, "platform": platform, "titleId": title_id,
+            "files": files, "size": size,
+            "backedUp": time.strftime("%Y-%m-%d %H:%M"),
+            "source": remote,
+        }
+        with open(os.path.join(work, META_NAME), "w", encoding="utf-8") as f:
+            json.dump(meta, f, indent=2)
+        dest = _backup_dir(user, platform, title_id)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        old = dest + ".old-" + uuid.uuid4().hex[:6]
+        if os.path.isdir(dest):
+            os.replace(dest, old)
+        os.replace(work, dest)
+        shutil.rmtree(old, ignore_errors=True)
+        return files, size, dest
+    except SavesError:
+        shutil.rmtree(work, ignore_errors=True)
+        raise
+    except Exception as exc:
+        shutil.rmtree(work, ignore_errors=True)
+        raise SavesError("The save could not be backed up to this PC: %s. Nothing was deleted." % exc) from exc
+
+
+def delete_ps5(cfg, user, platform, title_id, confirm=False):
+    """Delete one save on the PS5 after keeping a fresh backup on this PC.
+
+    The backup is made first and checked; when it fails, nothing on the PS5 changes.
+    Then the save folder is removed over FTP and the savedata.db row(s) for the title
+    are removed when the database can be updated safely (PS5 saves only).
+    """
+    user, platform, title_id = _check_parts(user, platform, title_id)
+    if not confirm:
+        raise SavesError("Set confirm to true to delete a save on the PS5. This cannot be undone.")
+    with _job_lock:
+        if _job["active"]:
+            raise SavesError("A save backup or restore is already running. Wait for it to finish.")
+    settings.ensure_dirs()
+    backup_files, backup_bytes, backup_dir = _fresh_backup(cfg, user, platform, title_id)
+    remote = _remote_base(user, platform, title_id)
+    db_updated = False
+    db_note = ""
+    try:
+        with ftpclient.PS5FTP(cfg) as client:
+            try:
+                client.listdir(remote)
+            except ftpclient.FTPError as exc:
+                raise SavesError("The save folder was not found on the PS5. The fresh backup is on this PC.") from exc
+            remote_files, remote_bytes = _delete_tree(client, remote)
+            client.delete(remote, is_dir=True)
+            try:
+                rep = savedb.remove(client, user, platform, title_id)
+                if rep.get("removed"):
+                    db_updated = True
+                    db_note = (
+                        " The PS5 save list was updated (%d row(s) removed; savedata.db copy kept at %s)."
+                        % (len(rep.get("removed") or []), (rep.get("backup") or "").replace("\\", "/"))
+                    )
+                elif rep.get("skipped"):
+                    db_note = " " + str(rep["skipped"])
+            except Exception as exc:  # the files are gone and backed up; only the list update failed
+                db_note = " The PS5 save list was not updated: %s" % exc
+    except SavesError:
+        raise
+    except Exception as exc:
+        raise SavesError(
+            "The save folder was not fully removed: %s. The fresh backup on this PC is kept." % exc
+        ) from exc
+    message = "Deleted %s %s on the PS5 (%d files, %s). A fresh backup is on this PC (%d files, %s)." % (
+        title_id, "PS5" if platform == "ps5" else "PS4", remote_files, _fmt(remote_bytes),
+        backup_files, _fmt(backup_bytes),
+    )
+    message += db_note
+    return {
+        "ok": True, "user": user, "platform": platform, "titleId": title_id,
+        "backupFiles": backup_files, "backupBytes": backup_bytes,
+        "remoteFiles": remote_files, "remoteBytes": remote_bytes,
+        "dbUpdated": db_updated, "dbNote": db_note.strip(),
+        "backupDir": backup_dir, "message": message,
+    }
+
+
 def delete_backup(user, platform, title_id):
     folder = _backup_dir(user, platform, title_id)
     if not os.path.isdir(folder):
-        raise SavesError("That save backup is not on this PC.")
+        return True
     with _job_lock:
         if _job["active"] and _job["user"] == user and _job["platform"] == platform and _job["titleId"] == title_id:
             raise SavesError("That save is being copied right now. Wait for it to finish.")
-    shutil.rmtree(folder, ignore_errors=True)
+    try:
+        shutil.rmtree(folder)
+    except OSError as exc:
+        raise SavesError("Cannot remove the save backup folder on this PC: %s" % exc) from exc
     # clean up empty parent folders
     for path in (os.path.dirname(folder), os.path.dirname(os.path.dirname(folder))):
         try:

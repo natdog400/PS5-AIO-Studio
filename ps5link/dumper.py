@@ -636,6 +636,15 @@ def copy_status():
     else:
         snap["speed"] = 0.0
         snap["eta"] = None
+    # Progress aliases for the UI: done = files and bytes handled (copied or skipped
+    # as already on this PC), percent of totalBytes.
+    snap["doneFiles"] = int(snap.get("filesDone") or 0)
+    snap["doneBytes"] = int(snap.get("copiedBytes") or 0)
+    total_bytes = int(snap.get("totalBytes") or 0)
+    if total_bytes > 0 and snap["state"] in ("running", "done"):
+        snap["percent"] = max(0, min(100, int(100 * snap["doneBytes"] / total_bytes)))
+    else:
+        snap["percent"] = 0
     return snap
 
 
@@ -972,10 +981,17 @@ def _copy_worker(ftp_cfg, items, title):
                     except OSError:
                         info_note = " The info file of a folder could not be saved."
 
+        with _copy_lock:
+            skipped_total = int(_copy.get("skippedFiles") or 0)
+        resume_note = ""
+        if skipped_total:
+            resume_note = " Resumed: %d file%s already on this PC %s kept." % (
+                skipped_total, "" if skipped_total == 1 else "s", "was" if skipped_total == 1 else "were",
+            )
         _copy_set(
             state="done", finishedAt=time.time(), verified=True, currentFile="",
-            message="Copied %d files (%s) from %s to this PC. The sizes match the files on the PS5.%s" % (
-                total_files, _fmt_size(total_bytes), _folders_label(items), info_note,
+            message="Copied %d files (%s) from %s to this PC. The sizes match the files on the PS5.%s%s" % (
+                total_files, _fmt_size(total_bytes), _folders_label(items), resume_note, info_note,
             ),
         )
         message = "Saved the PS5 dump %s to this PC (%s, %s)." % (

@@ -102,6 +102,31 @@ def _check_mount(mount):
     return mount
 
 
+def _check_mounted(cfg, client, mount):
+    """Stop before any write when `df` shows the USB drive is not mounted.
+
+    When shsrv does not answer, the mount folder must still exist on the PS5.
+    """
+    try:
+        info = parse_df(shell.run(cfg, "df"))
+    except Exception:
+        info = {}
+    if info:
+        if mount not in info:
+            raise UsbCopyError(
+                "The USB drive %s is not mounted on the PS5 now. Connect a USB drive and pick it in the list again. Nothing was copied."
+                % mount
+            )
+        return
+    try:
+        client.listdir(mount)
+    except ftpclient.FTPError:
+        raise UsbCopyError(
+            "The USB drive %s is not mounted on the PS5 now. Connect a USB drive and pick it in the list again. Nothing was copied."
+            % mount
+        )
+
+
 def _safe_name(name):
     name = str(name or "").strip()
     if not name or name in (".", "..") or "/" in name or "\\" in name or "\x00" in name or ":" in name:
@@ -457,6 +482,7 @@ def _run_copy(cfg, spec, update=None, add=None, cancelled=None):
                 client.listdir(mount)
             except ftpclient.FTPError:
                 raise UsbCopyError("The USB drive %s is not mounted on the PS5 now." % mount)
+            _check_mounted(cfg, client, mount)
             _clean_remote_parts(client, posixpath.join(mount, USB_ROOT))
             if direction == "to_usb":
                 if kind == "pc_payloads":
@@ -485,7 +511,12 @@ def _run_copy(cfg, spec, update=None, add=None, cancelled=None):
                         ) if todo else "Checking the files already on the USB drive...",
                     )
                     if todo:
-                        client.makedirs(target_root)
+                        try:
+                            client.makedirs(target_root)
+                        except ftpclient.FTPError as exc:
+                            raise UsbCopyError(
+                                "Cannot create the folder %s on the USB drive. %s" % (target_root, exc)
+                            )
                     copied, copied_bytes = [], 0
                     for path, name, size in todo:
                         if cancelled():
@@ -529,7 +560,12 @@ def _run_copy(cfg, spec, update=None, add=None, cancelled=None):
                         ) if todo else "Checking the files already on the USB drive...",
                     )
                     if todo:
-                        client.makedirs(target_root)
+                        try:
+                            client.makedirs(target_root)
+                        except ftpclient.FTPError as exc:
+                            raise UsbCopyError(
+                                "Cannot create the folder %s on the USB drive. %s" % (target_root, exc)
+                            )
                     copied, copied_bytes = [], 0
                     for remote_path, rel, size in todo:
                         if cancelled():

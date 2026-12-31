@@ -190,6 +190,20 @@
           </div>
         </div>
         <div id="updates-list" class="updates-list muted small">Open this page with the PS5 on to check installed items.</div>
+        <div id="updates-progress" class="muted small" hidden></div>
+      </div>
+
+      <div class="card pop" style="--d:275ms">
+        <div class="card-head">
+          <div class="head-icon tint-cyan"><svg class="icon"><use href="#i-server"/></svg></div>
+          <div class="head-text">
+            <h2>Storage</h2>
+            <p class="muted small">Free space on the PS5 (read over shsrv when it answers) and the size of backups, saves and dumps on this PC. Read-only.</p>
+          </div>
+          <button id="storage-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+        <div id="storage-note" class="muted small"></div>
+        <div id="storage-body" class="storage-body"></div>
       </div>
 
       <div class="card pop" style="--d:280ms">
@@ -703,9 +717,11 @@
           <button id="shellwatch-start" class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Start watch</span></button>
           <button id="shellwatch-stop" class="btn btn-soft btn-sm" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg><span>Stop watch</span></button>
           <button id="shellwatch-leak" class="btn btn-soft btn-sm danger" type="button"><svg class="icon"><use href="#i-bolt"/></svg><span>Leak test (10 connects)</span></button>
+          <button id="shellwatch-restart" class="btn btn-soft btn-sm" type="button" hidden><svg class="icon"><use href="#i-refresh"/></svg><span>Restart shsrv now</span></button>
           <label class="check" title="When a sample fails, send a local shsrv*.elf from data/payloads to the ELF loader (port 9021), at most once every 10 minutes. A stall alert is always recorded. Stop the watch before you change this."><input id="shellwatch-auto-restart" type="checkbox"><span>Auto-restart shsrv after a stall</span></label>
         </div>
         <p id="shellwatch-note" class="muted small">Each check opens one shell connection. On nexHEN that can start a <code>sh</code> process, so do not use a short interval for a long time. The leak test opens 10 bare connections on purpose and can stop shsrv until a PS5 reboot.</p>
+        <p id="shellwatch-restart-note" class="muted small" hidden></p>
         <pre id="shellwatch-alerts" class="term" style="margin-bottom:10px" hidden></pre>
         <pre id="shellwatch-summary" class="term" style="margin-bottom:10px" hidden></pre>
         <pre id="shellwatch-list" class="term" hidden></pre>
@@ -1164,6 +1180,22 @@
         </div>
         <p id="appusb-result" class="muted small"></p>
       </div>
+      <div class="card pop" style="--d:80ms">
+        <div class="card-head">
+          <div class="head-icon tint-amber"><svg class="icon"><use href="#i-trash"/></svg></div>
+          <div class="head-text">
+            <h2>Clean PS5 leftovers</h2>
+            <p class="muted small">Finds folders this app made on the PS5 that are no longer needed: old app backup copies, empty staging folders, finished game dumps and leftover part files. Scan first, pick what to delete, then confirm. Nothing outside this list can be deleted.</p>
+          </div>
+          <div class="queue-head-actions">
+            <label class="check"><input id="cleanup-selectall" type="checkbox" disabled><span>Select all</span></label>
+            <button id="cleanup-scan" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-search"/></svg><span>Scan leftovers</span></button>
+            <button id="cleanup-delete" class="btn btn-soft btn-sm danger" type="button" hidden><svg class="icon"><use href="#i-trash"/></svg><span>Delete selected</span></button>
+          </div>
+        </div>
+        <div id="cleanup-note" class="muted small"></div>
+        <div id="cleanup-list" class="cleanup-list"></div>
+      </div>
     </section>
 
     <!-- Monitor -->
@@ -1285,6 +1317,7 @@
           <div id="saves-bulk-note" class="muted small"></div>
         </div>
         <div id="saves-job" class="saves-job" hidden></div>
+        <p id="saves-del-note" class="muted small" hidden></p>
         <div id="saves-list" class="games-list"></div>
         <div class="saves-pc-head">
           <div><b>Backups on this PC</b><span class="muted small">Saved in <code id="saves-dir">data/saves</code>.</span></div>
@@ -1310,6 +1343,36 @@
           <button id="savesched-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
         </div>
         <div id="savesched-note" class="muted small"></div>
+        <div id="savesched-alerts" class="muted small"></div>
+      </div>
+      <div class="card pop" style="--d:60ms">
+        <div class="card-head">
+          <div class="head-icon tint-green"><svg class="icon"><use href="#i-archive"/></svg></div>
+          <div class="head-text">
+            <h2>Back up everything</h2>
+            <p class="muted small">One press backs up trophies, all saves, your settings and a game list to this PC, then shows the total size. It reads the PS5 over FTP and writes only on this PC.</p>
+          </div>
+          <div class="queue-head-actions">
+            <button id="backupall-start" class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-download"/></svg><span>Back up everything</span></button>
+            <button id="backupall-cancel" class="btn btn-soft btn-sm danger" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg><span>Stop</span></button>
+          </div>
+        </div>
+        <div id="backupall-note" class="muted small"></div>
+        <div id="backupall-steps" class="backupall-steps"></div>
+      </div>
+      <div class="card pop" style="--d:70ms">
+        <div class="card-head">
+          <div class="head-icon tint-amber"><svg class="icon"><use href="#i-shield"/></svg></div>
+          <div class="head-text">
+            <h2>Backup health check</h2>
+            <p class="muted small">Checks the backups on this PC under <code>data/saves</code>, <code>data/backups/trophies</code> and <code>data/dumps</code>. The quick check compares file counts, sizes and the last saved hashes. The deep check reads every file and compares its SHA-256 (slow for big dumps).</p>
+          </div>
+          <div class="queue-head-actions">
+            <button id="backupcheck-quick" class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-shield"/></svg><span>Verify backups</span></button>
+            <button id="backupcheck-deep" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-search"/></svg><span>Deep check</span></button>
+          </div>
+        </div>
+        <div id="backupcheck-note" class="muted small"></div>
       </div>
       <div class="card pop" style="--d:80ms">
         <div class="card-head">
@@ -1325,10 +1388,13 @@
               <option value="video">Video clips</option>
             </select>
             <span id="media-count" class="pill">0</span>
+            <button id="media-backup-start" class="btn btn-primary btn-sm" type="button" title="Save every screenshot and video clip to data/backups/media on this PC with size checks and SHA-256"><svg class="icon"><use href="#i-download"/></svg><span>Back up all captures</span></button>
+            <button id="media-backup-cancel" class="btn btn-soft btn-sm danger" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg><span>Stop</span></button>
             <button id="media-refresh" class="btn btn-soft btn-sm" type="button"><svg class="icon"><use href="#i-refresh"/></svg><span>Refresh</span></button>
           </div>
         </div>
         <div id="media-notice" class="notice soft" hidden></div>
+        <div id="media-backup-note" class="muted small" hidden></div>
         <div id="media-list" class="games-list"></div>
       </div>
       <div class="card pop" style="--d:160ms">
@@ -1760,6 +1826,16 @@
           </div>
           <div id="app-update-result" class="muted small"></div>
           <button id="app-update-install" class="btn btn-primary btn-sm" type="button" hidden style="margin-top:8px"><svg class="icon"><use href="#i-download"/></svg><span>Download and restart</span></button>
+        </div>
+        <div class="card pop" style="--d:150ms">
+          <div class="card-head">
+            <div class="head-icon tint-amber"><svg class="icon"><use href="#i-file"/></svg></div>
+            <div class="head-text">
+              <h2>Bug report</h2>
+              <p class="muted small">Downloads a plain text report with the app version, the shell watch summary and recent log lines. IP addresses, user names, paths and secrets are removed. Read it before you share it.</p>
+            </div>
+            <a id="bugreport-link" class="btn btn-soft btn-sm" href="/api/bugreport.txt" download><svg class="icon"><use href="#i-download"/></svg><span>Download bug report</span></a>
+          </div>
         </div>
         <div class="card pop" style="--d:160ms">
           <div class="card-head">
